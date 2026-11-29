@@ -68,6 +68,13 @@ pub fn gather(
         })
         .collect();
     let sessions = ctx.steam.sessions();
+    let performance = {
+        let mine: Vec<&crate::crashmatch::Session> = sessions
+            .iter()
+            .filter(|s| s.app_id == game.app_id)
+            .collect();
+        crate::perf::for_game(&ctx.paths, &mine)
+    };
     let events_for_switch = events.clone();
     let crash_refs: Vec<&CrashEvent> = events.iter().collect();
     let working = crate::insights::working_games(&sessions, &crash_refs, &game.app_id, 60, now)
@@ -107,6 +114,8 @@ pub fn gather(
         proton_layer,
         has_proton_log: proton_log.is_some(),
         is_unity: !unity_logs.is_empty(),
+        engine: crate::engine::detect(&game.install_dir),
+        performance,
         run_graphics,
         uses_proton: ctx.steam.compatdata(game).is_some()
             || ctx.steam.compat_tool(&game.app_id).is_some(),
@@ -176,11 +185,7 @@ pub(crate) fn sentence_case(s: &str) -> String {
 }
 
 pub fn summary(ev: &Evidence, suggestions: &[Suggestion]) -> Summary {
-    let crashes = history::runs(
-        &ev.sessions,
-        &ev.app_id,
-        &ev.events.iter().collect::<Vec<_>>(),
-    );
+    let crashes = ev.runs(&ev.events.iter().collect::<Vec<_>>());
     let trouble = history::trouble(&crashes);
     let game_crashes = ev.game_events().len();
     let last_launch = ev.launches.last();

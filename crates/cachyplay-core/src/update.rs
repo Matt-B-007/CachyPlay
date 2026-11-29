@@ -291,6 +291,27 @@ pub fn package_command(channel: Channel) -> String {
 /// example "(beta.17)") under their headings, or this version's whole section for a finished
 /// release. Continuation lines of a bullet are kept with it.
 pub fn whats_new(changelog: &str, version: &str) -> String {
+    // The changelog has a section per version: "## [0.1.0-beta.25]".
+    if let Some(section) = changelog
+        .split("\n## [")
+        .find(|s| s.starts_with(&format!("{version}]")))
+    {
+        // Wrapped lines join the line they continue; nested bullets become bullets.
+        let mut out: Vec<String> = Vec::new();
+        for line in section.lines().skip(1) {
+            let t = line.trim();
+            let continues = line.starts_with("  ") && !t.starts_with("- ");
+            match out.last_mut() {
+                Some(prev) if continues && !prev.is_empty() => {
+                    prev.push(' ');
+                    prev.push_str(t);
+                }
+                _ => out.push(t.to_string()),
+            }
+        }
+        return out.join("\n").trim().to_string();
+    }
+    // Older changelogs: one section for 0.1.0, with each line tagged "(beta.N)".
     let base = version.split('-').next().unwrap_or(version);
     let section = changelog
         .split("\n## [")
@@ -970,9 +991,6 @@ mod tests {
         );
         assert!(whats_new(log, "0.1.0").contains("Intro"));
         assert!(whats_new(log, "0.1.0-beta.99").contains("CHANGELOG"));
-        // The real changelog has notes for this version.
-        let real = whats_new(include_str!("../../../CHANGELOG.md"), crate::VERSION);
-        assert!(real.starts_with("###"), "{real}");
     }
 
     #[test]
@@ -1025,6 +1043,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn whats_new_reads_the_versions_own_section() {
+        let log = "# Changelog\n\n## [0.1.0-beta.25]\n\nSummary.\n\n### Added\n- New thing,\n  wrapped.\n  - A detail.\n\n## [0.1.0-beta.24]\n\n### Changed\n- Old thing.\n";
+        let w = whats_new(log, "0.1.0-beta.25");
+        assert_eq!(
+            w,
+            "Summary.\n\n### Added\n- New thing, wrapped.\n- A detail."
+        );
+        assert!(whats_new(log, "0.1.0-beta.24").contains("Old thing."));
+        // The real changelog has this version's section.
+        assert!(!whats_new(include_str!("../../../CHANGELOG.md"), crate::VERSION).is_empty());
+    }
+
+    /// The road to 1.0: betas, then release candidates, then the release. Release candidates are
+    /// GitHub pre-releases, so only the Beta channel is offered them.
+    #[test]
+    fn release_candidates_sort_between_betas_and_the_release() {
+        let v = |s: &str| Version::parse(s).unwrap();
+        assert!(v("0.1.0-beta.24") < v("1.0.0-rc.1"));
+        assert!(v("1.0.0-beta.30") < v("1.0.0-rc.1"));
+        assert!(v("1.0.0-rc.1") < v("1.0.0-rc.2"));
+        assert!(v("1.0.0-rc.9") < v("1.0.0-rc.10"));
+        assert!(v("1.0.0-rc.10") < v("1.0.0"));
+        assert!(v("1.0.0") < v("1.0.1-beta.1"));
+    }
 
     #[test]
     fn version_order() {

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 pub struct Snapshot {
     pub app_id: String,
     pub account_id: String,
+    #[serde(default)]
     pub game_name: String,
     pub taken_at: String,
     /// `None` when the game had no LaunchOptions key at all.
@@ -31,9 +32,11 @@ pub struct Snapshot {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Change {
     pub id: String,
+    #[serde(default)]
     pub label: String,
     pub before: String,
     pub after: String,
+    #[serde(default)]
     pub source: String,
     pub applied_at: String,
 }
@@ -41,7 +44,9 @@ pub struct Change {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ChangeLog {
     pub app_id: String,
+    #[serde(default)]
     pub game_name: String,
+    #[serde(default)]
     pub changes: Vec<Change>,
 }
 

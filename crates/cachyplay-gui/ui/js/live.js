@@ -79,6 +79,7 @@ function dismissCrash() {
 
 function redrawBanners() {
   if (!state.overview) return;
+  updateNotices();
   if (state.detail && state.selected) renderMain();
   else renderEmptyMain();
 }

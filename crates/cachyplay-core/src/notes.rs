@@ -16,6 +16,7 @@ pub const KINDS: &[&str] = &[
     "glitches",
     "crash",
     "network",
+    "quit",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -43,6 +44,7 @@ impl RunNote {
             "glitches" => "You said the graphics glitched",
             "crash" => "You said it crashed",
             "network" => "You said it was network lag",
+            "quit" => "You said you closed it yourself",
             _ => return None,
         })
     }

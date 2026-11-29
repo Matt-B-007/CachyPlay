@@ -37,6 +37,67 @@ pub struct Insights {
     pub applied: Vec<AppliedItem>,
     /// Changes made since the game last started (to warn before stacking another).
     pub changed_since_start: Vec<String>,
+    pub performance: PerfView,
+}
+
+/// Frame-time recordings for the window: the Overview's Performance card and History.
+#[derive(Debug, Clone, Serialize)]
+pub struct PerfView {
+    /// MangoHud is installed, so starts can be recorded.
+    pub available: bool,
+    /// "off", "next" or "every".
+    pub mode: &'static str,
+    /// Newest first, at most six.
+    pub recordings: Vec<crate::perf::Recorded>,
+    /// The newest fix checked against the recordings before and after it.
+    pub compare: Option<crate::perf::Compare>,
+    /// Recording every start, but it has run smoothly since: no need to keep recording.
+    pub stop_hint: bool,
+    /// The player said a start felt laggy, and its recording was smooth: likely the connection.
+    pub connection: Option<String>,
+}
+
+fn perf_view(ctx: &crate::manage::Ctx, ev: &Evidence) -> PerfView {
+    let recs = &ev.performance;
+    let mode = crate::perf::mode(&ctx.paths, &ev.app_id);
+    let compare = ev
+        .fixes
+        .fixes
+        .iter()
+        .filter(|f| !f.temporary)
+        .filter_map(|f| Some((f, crate::clock::wall(&f.applied_at)?)))
+        .max_by_key(|x| x.1)
+        .and_then(|(f, at)| {
+            let cause =
+                f.id.starts_with("frame_cap")
+                    .then_some(crate::perf::Cause::Heat);
+            crate::perf::compare(recs, &f.label, at, cause)
+        });
+    let last_two_smooth =
+        !recs.is_empty() && recs.iter().rev().take(2).all(|r| r.recording.smooth());
+    let connection = recs.iter().rev().find_map(|r| {
+        let laggy = ev
+            .notes
+            .get(r.start)
+            .is_some_and(|n| matches!(n.kind.as_str(), "network" | "stutter"));
+        (laggy && r.recording.smooth()).then(|| {
+            format!(
+                "You said it felt laggy, but the frames were smooth the whole time ({:.0} FPS at the slowest moments). The lag was most likely the connection or the game's server, which CachyPlay can't see.",
+                r.recording.low_fps
+            )
+        })
+    });
+    PerfView {
+        available: ev
+            .layers
+            .iter()
+            .any(|l| l.name.to_lowercase().contains("mangohud")),
+        mode,
+        recordings: recs.iter().rev().take(6).cloned().collect(),
+        compare,
+        stop_hint: mode == "every" && last_two_smooth,
+        connection,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -217,13 +278,22 @@ pub(crate) fn worked_elsewhere(
             let Some(other) = ctx.steam.find_game(&s.app_id) else {
                 continue;
             };
+            // Only a spelling the other game's engine reads shows it really ran that way.
+            let engine = crate::engine::detect(&other.install_dir);
+            if !s
+                .args
+                .iter()
+                .any(|a| crate::engine::same_option(engine, a, probe))
+            {
+                continue;
+            }
             let crashed_with_it = events.iter().any(|e| {
                 e.app_id.as_deref() == Some(s.app_id.as_str())
                     && sessions.iter().any(|x| {
                         x.app_id == s.app_id
                             && x.args
                                 .iter()
-                                .any(|a| crate::progress::same_option(a, probe))
+                                .any(|a| crate::engine::same_option(engine, a, probe))
                             && e.at >= x.start
                             && x.end.is_none_or(|end| e.at <= end)
                     })
@@ -287,7 +357,7 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             id: f.id.clone(),
             label: f.label.clone(),
             since: parse(&f.applied_at)
-                .map(|d| d.strftime("%b %-d %H:%M").to_string())
+                .map(crate::clock::short)
                 .unwrap_or_default(),
             worse: suggestions
                 .iter()
@@ -303,10 +373,7 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             kind: "proton",
             id: format!("proton:{tool}"),
             label: format!("Switch to {}", crate::compat::friendly(tool)),
-            since: ev
-                .switched_at
-                .map(|d| d.strftime("%b %-d %H:%M").to_string())
-                .unwrap_or_default(),
+            since: ev.switched_at.map(crate::clock::short).unwrap_or_default(),
             worse: None,
             temporary: false,
         });
@@ -358,6 +425,7 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
         .find(|s| s.app_id == game.app_id)
         .and_then(|s| s.tool.as_deref().map(crate::compat::friendly));
     Insights {
+        performance: perf_view(ctx, &ev),
         developer_report: crate::outreach::developer_report(&ev, driver.as_deref(), gpu.as_deref()),
         discussions_url: crate::outreach::discussions_url(&game.app_id),
         this_setup: crate::insights::WorkingGame {

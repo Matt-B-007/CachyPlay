@@ -35,14 +35,14 @@ pub struct FindCause {
 }
 
 fn day(t: crate::clock::DateTime) -> String {
-    t.strftime("%b %-d %H:%M").to_string()
+    crate::clock::short(t)
 }
 
 /// Options tried by editing Steam's launch options: (settings and game options, start, crashed?,
 /// seconds).
 fn steam_tries(ev: &Evidence) -> Vec<(Vec<String>, crate::clock::DateTime, bool, i64)> {
     let crashes: Vec<_> = ev.events.iter().collect();
-    history::runs(&ev.sessions, &ev.app_id, &crashes)
+    ev.runs(&crashes)
         .into_iter()
         .filter(|r| {
             (!r.session.settings.is_empty() || !r.session.args.is_empty())
@@ -70,7 +70,11 @@ fn steam_tries(ev: &Evidence) -> Vec<(Vec<String>, crate::clock::DateTime, bool,
 
 /// The parts of a fix found in a list of launch-option words: settings exactly, game options in
 /// any spelling (`-dx12` for `-force-d3d12`).
-fn fix_parts_in(f: &crate::fixes::Fix, words: &[String]) -> Vec<String> {
+fn fix_parts_in(
+    engine: crate::engine::Engine,
+    f: &crate::fixes::Fix,
+    words: &[String],
+) -> Vec<String> {
     let mut found: Vec<String> = f
         .env
         .iter()
@@ -78,7 +82,10 @@ fn fix_parts_in(f: &crate::fixes::Fix, words: &[String]) -> Vec<String> {
         .filter(|kv| words.contains(kv))
         .collect();
     for a in &f.args {
-        if let Some(w) = words.iter().find(|w| crate::progress::same_option(w, a)) {
+        if let Some(w) = words
+            .iter()
+            .find(|w| crate::engine::same_option(engine, w, a))
+        {
             found.push(w.clone());
         }
     }
@@ -103,13 +110,13 @@ pub fn mark_steam_tries(ev: &Evidence, out: &mut [Suggestion]) {
         if parts(&f) == 0 || s.status == Status::DidntHelp {
             continue;
         }
-        let matches = |set: &Vec<String>| !fix_parts_in(&f, set).is_empty();
+        let matches = |set: &Vec<String>| !fix_parts_in(ev.engine, &f, set).is_empty();
         // In Steam's launch options right now: CachyPlay doesn't need to add it.
-        let now_in = fix_parts_in(&f, &own);
+        let now_in = fix_parts_in(ev.engine, &f, &own);
         if now_in.len() == parts(&f) {
             let with: Vec<_> = tries
                 .iter()
-                .filter(|t| fix_parts_in(&f, &t.0).len() == parts(&f))
+                .filter(|t| fix_parts_in(ev.engine, &f, &t.0).len() == parts(&f))
                 .collect();
             if !with.iter().any(|t| t.2) {
                 s.in_steam = true;
@@ -138,7 +145,7 @@ pub fn mark_steam_tries(ev: &Evidence, out: &mut [Suggestion]) {
         }
         if let Some((set, at, _, _)) = tries.iter().find(|t| t.2 && matches(&t.0)) {
             s.status = Status::DidntHelp;
-            let part = fix_parts_in(&f, set);
+            let part = fix_parts_in(ev.engine, &f, set);
             s.why.push(if part.len() < parts(&f) {
                 format!(
                     "You tried {} in Steam's launch options ({}), and it crashed anyway.",
@@ -174,7 +181,7 @@ pub fn mark_steam_tries(ev: &Evidence, out: &mut [Suggestion]) {
 fn earlier_tries(ev: &Evidence, label: &str) -> Option<String> {
     let want = format!("Fix: {label}");
     let crashes: Vec<_> = ev.events.iter().collect();
-    let runs = history::runs(&ev.sessions, &ev.app_id, &crashes);
+    let runs = ev.runs(&crashes);
     let with: Vec<_> = ev
         .launches
         .iter()
@@ -227,7 +234,7 @@ pub fn ruled_out(ev: &Evidence, out: &[Suggestion]) -> Vec<String> {
         .collect();
     // Proton: the same crash on two or more versions.
     let crashes: Vec<_> = ev.events.iter().collect();
-    let runs = history::runs(&ev.sessions, &ev.app_id, &crashes);
+    let runs = ev.runs(&crashes);
     let mut crashed_tools: Vec<String> = runs
         .iter()
         .filter(|r| r.outcome == Outcome::Crashed)
@@ -532,6 +539,58 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
         });
     }
 
+    // Heat stutter in the recordings: cap the frame rate a little under what the game averages, so
+    // the GPU runs cooler and stops slowing down. Likely once two recordings agree.
+    if let Some(last) = ev.performance.last() {
+        let heat = |r: &crate::perf::Recorded| r.recording.count(crate::perf::Cause::Heat) >= 3;
+        if heat(last) {
+            if let Some(cap) = crate::perf::cap_for(last.recording.avg_fps) {
+                let seen = ev.performance.iter().filter(|r| heat(r)).count();
+                let env = crate::perf::cap_env(cap);
+                let env: Vec<(&str, &str)> =
+                    env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                let mut why: Vec<String> = last
+                    .recording
+                    .findings
+                    .iter()
+                    .filter(|f| f.cause == crate::perf::Cause::Heat)
+                    .map(|f| f.evidence.clone())
+                    .collect();
+                why.push(if seen >= 2 {
+                    format!("It happened in {seen} recordings, so it isn't a one-off.")
+                } else {
+                    "Seen in one recording so far. Record another start to confirm.".into()
+                });
+                why.push(format!(
+                    "Capping a little under the {:.0} FPS it averages keeps the GPU cooler, so it stops slowing down.",
+                    last.recording.avg_fps
+                ));
+                out.push(Suggestion {
+                    id: "frame_cap".into(),
+                    title: format!("Cap the frame rate at {cap} FPS"),
+                    why,
+                    fix: Some(fix(
+                        "frame_cap",
+                        &format!("Capped at {cap} FPS"),
+                        &env,
+                        false,
+                    )),
+                    steps: vec![
+                        "Also worth checking: the case airflow and the GPU fan curve.".into(),
+                    ],
+                    status: status("frame_cap"),
+                    priority: 30,
+                    confidence: if seen >= 2 {
+                        Confidence::Likely
+                    } else {
+                        Confidence::Possible
+                    },
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
     // Stutter or lag: record FPS and frame times on the next start.
     let lag = ev.notes.notes.values().any(|n| n.kind == "stutter");
     if lag {
@@ -546,7 +605,7 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
             fix: mango.then(|| fix(
                 "record_performance",
                 "Record performance (one start)",
-                &[("MANGOHUD", "1"), ("MANGOHUD_CONFIG", "no_display,autostart_log=1,log_duration=0")],
+                &[("MANGOHUD", "1"), ("MANGOHUD_CONFIG", crate::perf::MANGOHUD_CONFIG)],
                 true,
             )),
             steps: if mango {

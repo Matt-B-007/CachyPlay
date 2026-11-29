@@ -15,10 +15,17 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
+/// Fixes for how smoothly a game runs (a frame-rate cap), not for crashes: they don't start a new
+/// round of crash testing or count as the crash fix being tested.
+pub fn for_performance(id: &str) -> bool {
+    id.starts_with("frame_cap")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct Fix {
     /// The suggestion this came from, e.g. "disable_vulkan_layers".
     pub id: String,
+    #[serde(default)]
     pub label: String,
     #[serde(default)]
     pub env: BTreeMap<String, String>,

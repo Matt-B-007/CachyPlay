@@ -291,6 +291,8 @@ function historyTab(d) {
   const ins = insightsFor(d.summary.app_id);
   const out = [];
   if (ins && ins.progress && ins.progress.fix_label) out.push(countingCard(d, ins.progress));
+  out.push(...perfHistory(d, ins));
+  out.push(startsChartCard(d));
   const items = (ins && ins.timeline) || [];
   out.push(card("starts",
     h("h2", { class: "card-title" }, "Recent starts"),
@@ -325,10 +327,19 @@ function historyTab(d) {
   return out;
 }
 
+/* A time for people to read, the same way the core writes it: "Today, 9:37 PM", "Yesterday, …",
+   then "Nov 27, 9:37 PM". 12- or 24-hour follows the system, as the core decides (app_info). */
 function when(iso) {
   const t = new Date(iso);
   if (isNaN(t)) return iso;
-  return t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const hour12 = state.appInfo ? !!state.appInfo.hour12 : undefined;
+  const time = t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12 });
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const day = t.toDateString() === today.toDateString() ? "Today"
+    : t.toDateString() === yesterday.toDateString() ? "Yesterday"
+    : t.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
 }
 
 function duration(secs) {

@@ -2,37 +2,92 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.0-beta.25]
 
-Beta builds: v0.1.0-beta.1 (core + command line), v0.1.0-beta.2 (desktop app, updates, bug reports),
-v0.1.0-beta.3 (bug reports name the crashing game, privacy fixes),
-v0.1.0-beta.4 (suggested fixes worked out from crashes, logs and your system),
-v0.1.0-beta.5 (see and keep your game settings without CachyPlay),
-v0.1.0-beta.6 (new layout: game list on the left, one clear status and button per game, tabs),
-v0.1.0-beta.7 (one-command installer, working update button, OBS game capture),
-v0.1.0-beta.8 (installer falls back to the newest beta; OBS test fix),
-v0.1.0-beta.9 (plain-language diagnosis, Fix it, PC check, Proton history, settings page, themes),
-v0.1.0-beta.10 (crash times no longer depend on the PC's time zone; dependency updates),
-v0.1.0-beta.11 (graphics card vs built-in chip, crash history across restarts, accurate bug reports,
-automatic releases), v0.1.0-beta.12 (status steps, live updates, Try these settings, Steam handling,
-Find the cause, GPU logging; never published because a test failed on GitHub),
-v0.1.0-beta.13 (everything from beta.12, plus the test fix), v0.1.0-beta.14 (every change
-undoable and remembered, no constant refreshing, reliable start records, per-game fixes),
-v0.1.0-beta.15 (never published: a script check failed on GitHub), v0.1.0-beta.16 (everything
-planned for beta.15: the window never freezes, signed updates, one window, crash notice; plus the
-script fix), v0.1.0-beta.17 (the family look: new colours, fonts, icons and logo, Help menu,
-Ctrl+K search, keyboard shortcuts, first-run tour, standard update/report/uninstall dialogs,
-optional tray icon), v0.1.0-beta.18 (fixes from testing beta.17: no empty band at the top, the
-new icon shows in KDE, clearer Steam status, better Proton and driver advice), v0.1.0-beta.19
-(a tidy-up with no behaviour changes: smaller code files, the GPL-3.0-or-later licence, licence
-checks), v0.1.0-beta.20 (the redesign: library home, progress track, mission brief, recent starts
-chart; games that work with a fix show green and name it; Keep this fix in Steam; dates and
-times moved from chrono to jiff), v0.1.0-beta.21 (43 fixes from testing beta.20: a fix typed
-into Steam counts as a fix, big-screen and tour repairs, working games no longer look broken),
-v0.1.0-beta.22 (credit goes to what every clean start had in common; a running test shows a
-timer; help for games before their first crash; report and self-test fixes), v0.1.0-beta.23
-(lighter on CPU and memory, the game's own log decides the graphics mode, fixes from a full
-audit, leftovers removed).
+Lag spike detection, a calmer and more consistent game page, and advice you can trust: an option
+the game ignores no longer counts as a fix.
+
+### Added
+- **Lag spike detection.** Record a start ("Record next start") or every start of a game (History
+  tab). MangoHud logs every frame with nothing shown on screen; it has to be installed.
+  CachyPlay then:
+  - measures spikes against the game's own usual frame, not a fixed number (at 144 FPS a 30 ms
+    frame is a visible hitch, at 30 FPS it's normal), and leaves loading screens out;
+  - says what each spike had in common: shaders being built (right after the start or a new
+    area), the GPU slowing down (its clock drops at the spike: heat or a power limit), memory
+    running out, or something in the background on a timer;
+  - leads with one sentence ("Mostly shaders being built early on, plus the GPU slowing down from
+    heat around minute 41"), then the numbers in plain words: noticeable freezes and small
+    hitches, and how often;
+  - draws each recording as a chart, one colour per cause, with the GPU clock on the same time
+    axis, and lists the causes biggest first, each with Likely or Possible and what to do;
+  - checks the next recording after a fix: "Heat hitches 7 to 0, slowest 1% 84 to 109 FPS";
+  - suggests stopping "Record every start" once the game runs smoothly;
+  - says so when you felt lag but the frames were smooth: then it's likely the connection.
+  Each recording is analysed once; the result is kept next to it.
+- **A frame-rate cap for heat stutter**, in one click: a little under what the game averages
+  (116 FPS for a game averaging 118), through DXVK and VKD3D-Proton's own limiters. It's offered as
+  Likely once two recordings agree, and it doesn't restart crash testing.
+- **"What happened?" after a short start.** When a game closes within a minute right after a
+  change, the game page asks: it crashed, the screen stayed black, or I closed it myself. "Closed
+  it myself" takes that start out of the evidence; a crash or black screen counts against the
+  change.
+- **The game page's new Overview.** Two cards in every state: Stability (what's happening now:
+  the live run while testing, with a clean-run bar that fills as you play, the last 10 starts,
+  fixes in place) and Performance (the latest recording, or how to make one), then Recent starts.
+  Above them, one sentence says what to do and a quiet line says what the game runs on
+  ("GE-Proton11-12, Direct3D 12"). A broken game still gets "Fix it", Up next and Ruled out; a
+  working one keeps "Keep in Steam".
+- **Notices.** App-wide messages (Steam is open, driver crashes in several games) sit behind a
+  Notices button in the header instead of above every game. Library still shows them in full.
+- **CachyPlay knows a game's engine** (Unity or Unreal, from its files) and which spelling of a
+  graphics option it reads.
+- `scripts/demo/make-demo.py` builds a demo home folder from scratch, with dates worked out from
+  now, for screenshots and trying the window.
+- docs/PRIVACY.md (what CachyPlay reads and writes, and that nothing leaves the PC unless you send
+  it) and docs/USER-GUIDE.md.
+
+### Changed
+- **One time format everywhere**: "Today, 9:37 PM", "Yesterday, …", then "Nov 27, 9:37 PM",
+  12- or 24-hour as your system's language uses. The game page, History, fix notes and the
+  reasons CachyPlay gives all agree.
+- **Quieter orange**: links that only move between pages are underlined text, and history events
+  ("Turned on: …") are no longer orange. Orange is for doing something.
+- The Steam status in the header shows the account on its own line ("Signed in as Matt").
+- The track under a game's name keeps one short line per step; the live run moved to the
+  Stability card.
+- The starts chart moved to the top of History ("Starts at a glance").
+- Saved files: every field added after the first version can be missing, so older files keep
+  loading; a test reads the smallest file each older version could have written, and one from a
+  newer version.
+- The changelog has one section per version, and "What's new" shows the whole section for the
+  version you're on.
+
+### Fixed
+- **`-dx12` typed in Steam for a Unity game counted as the Direct3D 12 fix.** Unity only reads
+  `-force-d3d12`. Such starts no longer get the credit, aren't counted as "the fix is in Steam", and
+  no longer stop CachyPlay adding `-force-d3d12` when it starts the game (so the fix was never
+  applied). The "worked in your other games" hint checks each game's engine too. Games whose
+  engine CachyPlay doesn't recognise count every spelling, as before.
+- A start row could read "clean run 9 of 3"; past three it just says "clean run".
+- "Didn't count" in the start strip was too faint to see; it's outlined now.
+- The update checker is tested to put release candidates between the last beta and the release
+  (`1.0.0-beta.30` < `1.0.0-rc.1` < `1.0.0`).
+
+## [0.1.0-beta.24]
+
+The three biggest source files split into smaller ones, with no change in what the app does.
+
+### Changed
+- **Smaller source files (beta.24), no change in behaviour**: progress.rs, report.rs and the
+  window's main.rs, each 1,500–1,700 lines, are split into modules by topic (which change gets the
+  credit, the starts timeline, PC facts for reports, redaction, and the window's commands grouped
+  by area). Every line of code is the same; only where it lives changed. All 202 tests pass
+  unchanged.
+
+## [0.1.0-beta.23]
+
+Lighter on CPU and memory, the game's own log decides the graphics mode, fixes from a full audit, leftovers removed.
 
 ### Added
 - **The game's own log decides the graphics mode (beta.23)**: for the last two starts of a Unity
@@ -45,256 +100,6 @@ audit, leftovers removed).
 - **A note when the same mode is typed twice (beta.23)**: if your own Steam options have `-dx12`
   and CachyPlay adds `-force-d3d12`, Your game settings says the game reads `-force-d3d12` and
   `-dx12` can be removed.
-- **Credit for what actually made the difference (beta.22)**: CachyPlay compares every start
-  since the last crash: its own fixes, the options in Steam's launch line and the Proton build.
-  It credits what all of them had and no crashing start had, even when that's something you typed
-  into Steam (like `-dx12`) while CachyPlay was testing its own fixes. When several things fit,
-  it says it can't tell which one helped instead of picking the newest change.
-- **Run timer (beta.22)**: while a game that's testing a fix is running, the progress track shows
-  "This run: 12 of 20 min" and updates every minute. When the run is long enough, CachyPlay says
-  so (and sends a desktop notification): it counts as a clean run once you quit.
-- **Heads-up for new games (beta.22)**: when a game that hasn't had a problem yet is the same
-  kind as games on this PC that needed Direct3D 12 (same Unity version and graphics mode), its
-  page offers to turn Direct3D 12 on before it crashes. The game has to have been started once.
-- **Turn CachyPlay on for new games (beta.22)**: an optional setting (off by default) that turns
-  CachyPlay on for games installed from then on. Games you already have are left alone.
-- **Moon Sweepers fix file (beta.22)**: CachyPlay starts it in Direct3D 12 on NVIDIA cards
-  (confirmed on driver 620.73).
-- **Each start's own Steam launch options (beta.22)** in bug reports and on the History tab.
-- **A fix typed into Steam counts as a fix (beta.21)**: if a game crashed, you added something
-  like `-dx12` to its launch options in Steam, and it has run clean since, CachyPlay shows "Works
-  with a fix: Direct3D 12" and where the fix lives, even if CachyPlay never applied anything.
-- **Dismiss on the driver-crash banner (beta.21)**: hides it until something changes.
-- **Library and Keep this fix in Steam in Ctrl+K (beta.21)**.
-- **Library home (beta.20)**: the window opens on Library: games that need you with their next
-  step, this PC at a glance (graphics, system, PC check, CachyPlay), and every game as a tile.
-  Click **CachyPlay** at the top left or **Library** in the game list to come back.
-- **Progress track (beta.20)**: a game's page shows where it is: Crashed → Try a fix → Testing
-  (clean runs so far) → Works with a fix.
-- **Mission brief (beta.20)**: what happened, why and what to do, side by side, with one main
-  button.
-- **Recent starts chart (beta.20)**: one bar per start (height = minutes played, green ran fine,
-  red crashed), outlined when CachyPlay was off, with a marker for each fix or update. Click a
-  bar for that start's details.
-- **Up next and Ruled out (beta.20)**: the next suggestions with a Try button, and everything
-  already crossed off, side by side under the chart.
-- **Keep this fix in Steam (beta.20)**: for a game that works with a fix, the page shows where
-  the fix lives (added by CachyPlay, in Steam's launch options) and can write it into Steam's
-  launch options, so the game keeps working with CachyPlay off. Undo puts everything back. It
-  waits for Steam to close if Steam is open.
-- **Driver and kernel in the top bar (beta.20)**: e.g. "NVIDIA 620.73 · Kernel 7.3.6-3".
-- **Bigger big-screen mode (beta.20)**: everything 50% larger, with controller hints at the
-  bottom: A choose, B back, X Library, Y report a problem, LB/RB previous or next game.
-- **Help menu (beta.17)**: the **?** button at the top right has Report a problem, What's new,
-  Keyboard shortcuts, Show the tour and About, in the same place as in the other apps.
-- **Search everything with Ctrl+K (beta.17)**: games, the open game's fixes, every Settings
-  section, and actions like Report a problem, Check for updates or Close Steam for me.
-- **Keyboard shortcuts (beta.17)**: Ctrl+K search, Ctrl+, Settings, **?** this list, F1 the Help
-  menu, **/** search games, Esc back, Ctrl+Q quit. Buttons show their shortcut when you hover.
-- **First-run tour (beta.17)**: five short steps (the game list and its traffic lights, What
-  happened, Fix it, the Fixes tab, Settings). It starts by itself only on a new install, can be
-  skipped, and is always in Help › Show the tour. After an update, CachyPlay offers What's new
-  instead.
-- **Report a problem (beta.17)**: one dialog for every report: a short summary, what happened, and
-  a preview of what's included, then **Save to file**, **Copy report** or **Open log folder**.
-  Sending is a separate step: **Open on GitHub** (fills in the summary and system details and asks
-  you to attach the file; it says when only the owner can see the repository), **NVIDIA forum**,
-  or the game's **Steam discussions**. Tell NVIDIA, Tell the developer, every error message and the
-  "closed unexpectedly" notice open it. Reports now start with the app, version, channel, install
-  type, distro, desktop, Wayland/X11 and kernel.
-- **Skip this version (beta.17)**: in the update dialog, with Undo. Settings › Updates shows when
-  CachyPlay last checked, and the daily check can be turned off.
-- **Tray icon (beta.17, optional)**: off unless turned on in Settings › General. Lit while a game
-  runs, a red badge when CachyPlay is off for the game you're playing, an amber dot while a fix is
-  being tested, a change waits for Steam, or an update is ready, a red dot after a crash, grey when
-  Steam isn't found. It needs libayatana-appindicator (CachyPlay says so if it's missing). When the
-  tray is off, a crash while CachyPlay is in the background shows a desktop notification.
-- **Undo right in the message (beta.17)**: resetting a game's Windows files or shader cache, and
-  turning CachyPlay off for a game, show an Undo button in the message that confirms it.
-- **Signed updates (beta.16)**: every release is signed, and CachyPlay checks the signature (two
-  built-in keys: the one GitHub uses and an offline backup) as well as the checksum. A release
-  without a signature isn't offered, and a tampered one is refused with nothing changed. Releases
-  are published as drafts first, so an update is never seen half-uploaded. Releases from before
-  beta.16 can't be installed by the updater any more; **Go back** still works from the copy on your
-  PC. Checksums are now in `SHA256SUMS`; `SHA256SUMS.txt` is still published for beta.14 and older,
-  until no supported version needs it.
-- **The new version checks itself before it's installed (beta.16)**: `--self-test --quick` (starts,
-  finds its files, reads your settings; no network) runs on the download before it replaces the
-  current version. If it fails, you keep the version you have.
-- **One window (beta.16)**: opening CachyPlay while it's already open brings the open window to the
-  front instead of starting a second copy. The launch helper Steam uses is never affected.
-- **"CachyPlay closed unexpectedly last time" (beta.16)**: with **Report** and **Dismiss**, when the
-  app didn't close normally. A crash trace is saved when CachyPlay itself crashed (the last 10 are
-  kept), and errors in the window are written to the log. Logging out or shutting down closes it
-  normally, so that doesn't count.
-- **Standard command-line flags (beta.16)**: `--self-test` (same as `doctor`), `--self-test --quick`,
-  `--report`, `--update`, `--rollback`, `--uninstall`. The installer gains `--version X` and
-  `--uninstall`, and checks signatures when minisign is installed.
-- **Install and release scripts pass shellcheck (beta.16)**: GitHub now checks `install.sh` and the
-  release scripts with shellcheck on every push. beta.15 was never published because its check
-  found one line in `scripts/version-guard.sh` written in a way that's easy to misread; it's now a
-  plain `if`.
-- **One check script (beta.16)**: `scripts/check.sh` runs exactly what CI runs, and CI runs only
-  that script, so a check that passes before a release passes on GitHub too. Rust is pinned in
-  `rust-toolchain.toml` and shellcheck to 0.11.0, so a new tool release can't break CI overnight.
-  CI steps are named for what they run.
-- **Public DNS fallback (beta.16)**: if the PC's DNS can't find GitHub, updates try again through
-  public DNS over HTTPS before giving up.
-- **Applied for this game (beta.14)**: one card listing every fix, your settings, Proton switch and
-  shader cache CachyPlay applies to a game, each with Undo, plus Undo all. It no longer disappears
-  when a suggestion stops matching (Direct3D 12 couldn't be undone in the app).
-- **Every try remembered (beta.14)**: a change that crashed, black-screened, or was undone because it
-  made things worse stays ruled out for that game, with the reason and a date, and isn't offered
-  again until you choose **Try again**. Undo asks why: made things worse, didn't help, or just
-  testing. The timeline shows when each change went on and off.
-- **Broken graphics modes spotted (beta.14)**: when a forced mode makes the game log missing shader
-  pieces or the same rendering error over and over (SHRED A BILLION in Direct3D 12), that mode is
-  ruled out for the game on the first start.
-- **One change at a time (beta.14)**: CachyPlay asks before a second change goes in before the game
-  has started, and the status names every change being tested together.
-- **"Black screen" (beta.14)** in What happened?, counted as a problem even without a driver crash.
-- **Status steps (beta.12)**: Testing the fix → Seems to work → Works with a fix, naming the fix.
-  A clean run is twice the longest recent crash time (10–60 minutes); "Works with a fix" needs 3
-  clean runs, or 2 adding up to an hour. Crashes from before the fix no longer keep a game red, every
-  start in Steam's log counts (CachyPlay on or off), and a crash in the last seconds of a start counts
-  against it. Online-only problems count only online starts.
-- **Live updates (beta.12)**: the app refreshes by itself when a game starts, ends or crashes, shows
-  "Playing now, 12 of 18 min", and follows Steam opening, closing ("Steam is closing…") or hiding in
-  the tray.
-- **Try these settings (beta.12)**: per-game settings and game options applied at launch, without
-  touching Steam's launch options. Works with Steam open, and counts as a tested change.
-  `cachyplay try <appid> "..."`.
-- **Steam handling (beta.12)**: turning CachyPlay on or off, switching Proton and resetting Windows
-  files wait for Steam to close and then happen by themselves; **Close Steam for me** and **Open
-  Steam**; **Put CachyPlay back** when its part of the launch options was replaced in Steam.
-- **Recent starts timeline (beta.12)**: plain outcomes, crashes inside their starts, what was on
-  for each start, clean-run progress, dividers for fixes, Proton switches, driver and game updates,
-  details on click, and **What happened?** (ran fine, stutter, glitches, crashed, network lag;
-  online or offline).
-- **Find the cause (beta.12)**: the tests in order with what's ruled out, including settings tried in
-  Steam's launch options. Confidence labels Likely / Possible / Long shot that move with the
-  evidence, "what would prove it" on each suggestion, and the last remaining suspect rising.
-- **New suggestions (beta.12)**: fresh shader cache (with Undo), NVIDIA raw-access-chains off for Xid
-  109 hangs, performance recording (MangoHud, one start), "it only happens online", **Big step: go
-  back to the previous NVIDIA driver** (only when the evidence fits and the old driver is in pacman's
-  cache; never automatic; undo first), and **Report it to NVIDIA** after the same error 3 times, with
-  ready-made text. Fixes that worked for another game on this PC are offered with that evidence.
-- **GPU log (beta.12)**: temperature, power and clocks every 2 seconds while a game runs, summed up
-  in bug reports ("cool and steady", "waiting on stuck work", or "hot").
-- **Driver timeline (beta.12)**: "first crash came 4 days after nvidia-utils 620.73.04 was installed;
-  it ran 3 times before without driver errors", in reports and the driver suggestion.
-- **Use the graphics card (beta.11)**: on PCs that also have a graphics chip built into the
-  processor or motherboard, CachyPlay points the games it's on for at the graphics card (NVIDIA:
-  PRIME offload settings; AMD/Intel cards: Mesa's device selection; DirectX games through DXVK and
-  VKD3D too). On by default, with a switch per game. Settings you set yourself win.
-- **Which chip each start used (beta.11)**: shown in the game's History, and the game page says so
-  near the top if a game ran on the built-in chip.
-- **Monitor check (beta.11)**: the PC check warns when the monitor is plugged into the motherboard
-  instead of the graphics card. Laptops are recognised and get a note instead.
-- **Crash history across restarts (beta.11)**: graphics driver crashes are remembered for 30 days.
-  Before, the kernel log only reached back two starts of the PC.
-- **Fuller general bug reports (beta.11)**: every game and its state, PC check and self-test
-  results, the driver and kernel update timeline, hardware hints (like a USB device that fails to
-  start every time), and every installed graphics and gaming package.
-- **Delete old copies of Windows files (beta.11)** set aside by resets, with the space they use; the
-  PC check says how much space they take. `cachyplay reset-prefix all --delete-kept`.
-- **Switch to Stable now (beta.11)**: on a beta that's newer than the newest stable, choosing Stable
-  offers to install that stable version straight away. `cachyplay update --to-stable`.
-- **Automatic releases (beta.11)**: pushing a new version number to GitHub tests, tags and
-  publishes it by itself. Nothing is published if a test fails, and a version that would rank below
-  an existing release is refused.
-- **Three-line summary (beta.9)** at the top of every game: what happened, why (with how sure
-  CachyPlay is: Likely, Possible or Not sure yet), and what to do. One **Fix it** button applies the
-  most likely one-click fix, and says what it will try.
-- **Traffic lights (beta.9)** in the game list: green runs fine, yellow works with (or is trying) a
-  fix, red not working, grey not played lately.
-- **"Did it work?" (beta.9)**: after playing with a fix, CachyPlay asks once. The answer beats its
-  own guess and decides the next suggestion. While a fix is being tried, no other fix is stacked.
-- **Learning from games that work (beta.9)**: a comparison card puts a broken game next to games
-  that ran long and clean on the same PC (Proton version, graphics mode, launch options), and
-  offers settings a working game uses, one at a time.
-- **Proton history (beta.9)**: which Proton each start used and how it went; one-click switch with
-  Undo; "you've tried 3 versions, switching won't help"; help installing proton-cachyos or
-  GE-Proton when they're missing.
-- **Game-update detection (beta.9)**: when a game broke right after its own update and other
-  games still run fine, CachyPlay says so instead of blaming the driver.
-- **Unity tips (beta.9)**: reads the game's own log; suggests trying `-force-d3d12` /
-  `-force-vulkan` for Direct3D 11 games that crash, and turning off the game's own frame
-  generation.
-- **Anti-cheat warning (beta.9)** before anyone tries fixes that can't work.
-- **PC check (beta.9)**: games on NTFS drives, missing 32-bit drivers, two graphics chips, NVIDIA
-  mode-setting, game performance mode, ntsync, memory map limit. Problems show as a banner with a
-  command to copy. Also in `cachyplay doctor`.
-- **Reset the game's Windows files (beta.9)** (Proton prefix): set aside, never deleted, with Undo.
-  Also `cachyplay reset-prefix <appid> [--undo]`.
-- **Tell the developer (beta.9)**: a short, specific report (version, when it broke, driver errors,
-  graphics mode, Proton versions tried, games that work) with Copy and a link to the game's Steam
-  discussions. **Share that this worked** opens a prefilled GitHub issue for fixes that helped.
-- **Optional ProtonDB rating (beta.9)**, off by default; only the game's number is sent; kept a week.
-- **Settings page (beta.9)** with a sidebar (Updates, PC check, Display, Privacy, OBS, your game
-  settings, self-test, restore and uninstall), **light theme**, **KDE accent color**, and
-  **big-screen mode** with controller support for the TV / Big Picture.
-- **Self-test (beta.9)**: Settings → About & self-test, or `cachyplay doctor`.
-- `cachyplay worked <appid> <fix> yes|no` answers "Did it work?" from the terminal.
-- One-command installer (beta.7): `sh install.sh` in the unzipped folder. It downloads the
-  ready-made build of that version from GitHub Releases (checksum-checked), or builds it on your PC
-  if there isn't one, after asking to install the build tools. Also works piped from `gh api` with
-  nothing downloaded, and inside release downloads. Opens CachyPlay when done.
-- OBS game capture (beta.7): a switch per game (game → Settings tab) or for every game, which
-  starts games through `obs-gamecapture` so OBS's Game Capture source records just the game.
-  Skipped if obs-vkcapture isn't installed, kept on uninstall with "Keep the settings",
-  `cachyplay obs <appid|all> on|off` in the terminal.
-- New app layout (beta.6): a searchable game list on the left with crashing games pinned under
-  "Needs attention"; each game opens with one plain sentence about its state and one main button
-  (for example "Apply recommended fix"); Overview, Fixes, Settings and History tabs; icon buttons for
-  bug reports and settings; a banner when the graphics driver crashed in several games, which points
-  at the driver or a shared add-on rather than the games. Arrow keys move through the game list and tabs.
-- Desktop app (`cachyplay-gui`, Tauri 2): game library with Steam cover art and status badges, a
-  launch-path view, a before/after changes table with plain-English reasons, an on/off switch per game,
-  a crash card after failed launches, one-click bug reports, Install, Restore all, and Uninstall.
-- Core engine (`cachyplay-core`) and command-line tool (`cachyplay`).
-- Native Steam discovery: libraries, installed games, logged-in account (per-account handling).
-- Byte-preserving `localconfig.vdf` editing with snapshots, atomic writes, verification and 5 rotating backups.
-- `apply` / `undo` / `restore-all`: adds a fail-open launch wrapper while keeping the user's own launch options.
-- Launch wrapper `cachyplay run`: applies fix files, records runtime and exit code, falls back to an unmodified launch on any error.
-- Fix-file format (schema 1) with a fixed list of actions, allowed-variable list and hardware conditions.
-- Detection of user tweaks: renamed files/folders, drop-in DLL and ASI mods, own launch options.
-- Timestamped, redacted bug report zip on the Desktop with known crash-pattern matching.
-- `install` copies a downloaded build to `~/.local/bin`; `uninstall` restores every game first.
-- Refuses to edit games while Steam is running, under Flatpak Steam, or when not installed.
-
-- Updates from GitHub Releases with a Stable or Beta channel: two clicks in the app, or `cachyplay update`.
-  Downloads are checked against SHA-256 checksums and test-run before installing; the previous version
-  is kept for one-click roll back. AUR installs show the paru command instead.
-- Bug reports screen: list of saved reports, general (not game-specific) reports, link to GitHub issues.
-- Desktop notification when a game closes early.
-
-- Bug reports name the game that crashed: GPU driver errors in the kernel log are matched against
-  Steam's record of which game was running, and CachyPlay's own launches. A general report is filed
-  under the most recently crashed game automatically.
-- Bug reports list GPU crashes newest first, explain NVIDIA Xid codes in plain English, and flag when
-  several different games hit driver errors (a driver or system problem, not one broken game).
-- Game reports include the game's Unity `Player.log`, when Steam last updated the game, which Proton
-  version it uses, the kernel log from the previous boot, recent driver upgrades from pacman's log,
-  the full Vulkan GPU list and loaded Vulkan layers.
-
-- Suggested fixes: CachyPlay works out what to try from GPU crashes, which games were affected,
-  Vulkan add-ons loaded into every game, driver upgrades, game updates and the game's own logs. No AI
-  and no internet: fixed rules, each showing the evidence behind it. Fixes for one game apply with
-  one click and can be undone; system-wide steps (driver rollback, GPU clocks) are explained, never
-  done automatically. CachyPlay tracks whether a fix worked after the next launch. Also in bug
-  reports and `cachyplay suggest` / `cachyplay fix`.
-- Detects always-on third-party Vulkan add-ons (implicit layers) from their manifests and can turn
-  them off for one game (`VK_LOADER_LAYERS_DISABLE`).
-- "Crashed recently" badge and crash card for games the GPU driver crashed in, even when CachyPlay
-  isn't turned on for them.
-
-- "Your game settings" in Settings, and on each game: every setting CachyPlay applies, written as a
-  Steam launch-options line you can copy, plus "Save a copy to Desktop" (`CachyPlay game settings.txt`).
-  Also `cachyplay settings [--export]`.
-- Uninstall can keep the settings that made your games work: each game's settings are written straight
-  into its Steam launch options (no CachyPlay needed) and a copy is saved to the Desktop. On by
-  default in the app; `cachyplay uninstall --keep-settings` in the terminal.
 
 ### Changed
 - **Lighter on CPU and memory (beta.23)**:
@@ -324,6 +129,45 @@ audit, leftovers removed).
   of offering it as a one-click fix.
 - **Ctrl+K finds more (beta.23)**: settings sections answer to more words, like "backup",
   "controller", "kernel" or "reset".
+
+### Fixed
+- **beta.23** (from a full audit of beta.22):
+  - A game running with CachyPlay off was invisible in the starts chart.
+  - The timer said "It counts once you quit" for a start that won't count (CachyPlay off and the
+    fix not in Steam, or a game started before CachyPlay was turned on). It now says the run
+    won't count and what to do, and the "clean run reached" notice only shows for a run that
+    counts.
+  - The History tab's status card was squashed into a thin pill (it shared a name with the update
+    progress bar). It now just says how a clean run is counted, with the online-only choice.
+  - A suggestion's steps showed as pills instead of a numbered list.
+  - History rows had a stray orange dash before "Turned on".
+  - Long statuses in the game list wrapped to two lines; they now end in "…", with the full text
+    on hover.
+  - "Your game settings" could add a game option that was already in the line.
+
+## [0.1.0-beta.22]
+
+Credit goes to what every clean start had in common; a running test shows a timer; help for games before their first crash; report and self-test fixes.
+
+### Added
+- **Credit for what actually made the difference (beta.22)**: CachyPlay compares every start
+  since the last crash: its own fixes, the options in Steam's launch line and the Proton build.
+  It credits what all of them had and no crashing start had, even when that's something you typed
+  into Steam (like `-dx12`) while CachyPlay was testing its own fixes. When several things fit,
+  it says it can't tell which one helped instead of picking the newest change.
+- **Run timer (beta.22)**: while a game that's testing a fix is running, the progress track shows
+  "This run: 12 of 20 min" and updates every minute. When the run is long enough, CachyPlay says
+  so (and sends a desktop notification): it counts as a clean run once you quit.
+- **Heads-up for new games (beta.22)**: when a game that hasn't had a problem yet is the same
+  kind as games on this PC that needed Direct3D 12 (same Unity version and graphics mode), its
+  page offers to turn Direct3D 12 on before it crashes. The game has to have been started once.
+- **Turn CachyPlay on for new games (beta.22)**: an optional setting (off by default) that turns
+  CachyPlay on for games installed from then on. Games you already have are left alone.
+- **Moon Sweepers fix file (beta.22)**: CachyPlay starts it in Direct3D 12 on NVIDIA cards
+  (confirmed on driver 620.73).
+- **Each start's own Steam launch options (beta.22)** in bug reports and on the History tab.
+
+### Changed
 - **Direct3D 12 goes first (beta.22)** for Unity games that hang with NVIDIA Xid 109 when
   similar games on this PC were fixed by it (marked Likely once two were).
 - **A fix that's already in Steam's launch options (beta.22)** is shown as there ("It's in your
@@ -336,6 +180,30 @@ audit, leftovers removed).
 - **Driver advice is more careful (beta.22)**: it only says a game "stopped crashing once an
   NVIDIA Vulkan feature was switched off" when starts without that switch didn't also get past
   the old crash point.
+
+### Fixed
+- **False "CachyPlay isn't installed" (beta.22)** in self-tests and bug reports made from the
+  window: it checked the window program's location instead of the `cachyplay` command.
+- **"Switched to GE-Proton: applied, not tried yet" after hours on it (beta.22)**.
+- **Bug reports (beta.22)**: Steam's shader pre-compiler is named as such (it showed as
+  "unknown game (process fossilize_repla)"); the auto-picked game's reason is accurate; the
+  self-test names games instead of AppIDs; the Games list says when CachyPlay was removed from a
+  game's launch options in Steam; no clean-run length or "No Proton log" note for a game with
+  nothing to test; "8–9 s" instead of "8 s–9 s"; no repeated version line or repeated "CachyPlay
+  is off"; days are rounded.
+
+## [0.1.0-beta.21]
+
+43 fixes from testing beta.20: a fix typed into Steam counts as a fix, big-screen and tour repairs, working games no longer look broken.
+
+### Added
+- **A fix typed into Steam counts as a fix (beta.21)**: if a game crashed, you added something
+  like `-dx12` to its launch options in Steam, and it has run clean since, CachyPlay shows "Works
+  with a fix: Direct3D 12" and where the fix lives, even if CachyPlay never applied anything.
+- **Dismiss on the driver-crash banner (beta.21)**: hides it until something changes.
+- **Library and Keep this fix in Steam in Ctrl+K (beta.21)**.
+
+### Changed
 - **A game that works looks like it works (beta.21)**: no "Did it help?" once clean runs have
   answered it, the Fixes tab says "Nothing to fix right now" (other ideas are folded away), and
   History no longer offers "Tell NVIDIA" or "Tell the developer". The header counts clean runs
@@ -344,12 +212,52 @@ audit, leftovers removed).
   next, and no number on the Fixes tab.
 - **Every launch-time fix must be in Steam for a CachyPlay-off start to count (beta.21)**, not
   only the newest one.
-- **Undo for Keep this fix in Steam stays available after CachyPlay is switched back on
-  (beta.21)**, and the switch is disabled while another change for the game waits for Steam.
 - **Library (beta.21)**: "Needs you" and "Testing a fix" are separate sections, the search box
   filters the tiles too, and the CachyPlay card shows the real update state.
 - **Recent starts chart (beta.21)**: every day is labelled, the whole column is clickable, the
   legend explains every colour, and clicking a bar scrolls History to that start.
+
+### Fixed
+- **"null" under the game's cover (beta.21)**: shown on games without a progress track.
+- **Big-screen mode (beta.21)**: the game header no longer overlaps itself, and the controller
+  hints stay at the bottom when Settings is open.
+- **First-run tour (beta.21)**: it opens a game first, so every step points at something.
+- **A fix is never added twice (beta.21)**: when it's in Steam's launch options and CachyPlay is
+  on, CachyPlay leaves its copy out (also when spelled differently, like `-dx12`).
+- **Messages show above an open dialog (beta.21)**, and an old message's Undo button goes away
+  when a newer message arrives.
+- **Smaller fixes (beta.21)**: the game list and the game's page agree on its status; launch
+  options never wrap after a hyphen; What's new shows code words properly; "Sweepers'" instead
+  of "Sweepers's"; a kept fix isn't listed as "[your tweaks]"; clearer wording on the Settings
+  tab and in bug reports; pre-release kernels show their "rc" part; times with an unusual
+  offset spelling are read exactly as before the jiff change.
+
+## [0.1.0-beta.20]
+
+The redesign: library home, progress track, mission brief, recent starts chart; games that work with a fix show green and name it; Keep this fix in Steam; dates and times moved from chrono to jiff.
+
+### Added
+- **Library home (beta.20)**: the window opens on Library: games that need you with their next
+  step, this PC at a glance (graphics, system, PC check, CachyPlay), and every game as a tile.
+  Click **CachyPlay** at the top left or **Library** in the game list to come back.
+- **Progress track (beta.20)**: a game's page shows where it is: Crashed → Try a fix → Testing
+  (clean runs so far) → Works with a fix.
+- **Mission brief (beta.20)**: what happened, why and what to do, side by side, with one main
+  button.
+- **Recent starts chart (beta.20)**: one bar per start (height = minutes played, green ran fine,
+  red crashed), outlined when CachyPlay was off, with a marker for each fix or update. Click a
+  bar for that start's details.
+- **Up next and Ruled out (beta.20)**: the next suggestions with a Try button, and everything
+  already crossed off, side by side under the chart.
+- **Keep this fix in Steam (beta.20)**: for a game that works with a fix, the page shows where
+  the fix lives (added by CachyPlay, in Steam's launch options) and can write it into Steam's
+  launch options, so the game keeps working with CachyPlay off. Undo puts everything back. It
+  waits for Steam to close if Steam is open.
+- **Driver and kernel in the top bar (beta.20)**: e.g. "NVIDIA 620.73 · Kernel 7.3.6-3".
+- **Bigger big-screen mode (beta.20)**: everything 50% larger, with controller hints at the
+  bottom: A choose, B back, X Library, Y report a problem, LB/RB previous or next game.
+
+### Changed
 - **Works with a fix is green, and names the fix (beta.20)**: "Works with a fix: Direct3D 12".
   Amber now only means a fix is being tested.
 - **Game list grouped (beta.20)**: Needs you, Testing a fix, Working, Other games. Old crashes no
@@ -366,6 +274,16 @@ audit, leftovers removed).
   (RUSTSEC-2026-0543). No behaviour change: every date and time comes out as before, and saved
   files from older versions read back the same. This was done first and checked on its own (full
   checks, every existing test unchanged) before the rest of beta.20.
+
+### Fixed
+- **No more words split in the middle (beta.20)**: lists of facts and launch options only break
+  long paths, not ordinary words.
+
+## [0.1.0-beta.19]
+
+A tidy-up with no behaviour changes: smaller code files, the GPL-3.0-or-later licence, licence checks.
+
+### Changed
 - **Licence (beta.19)**: From this version CachyPlay is GPL-3.0-or-later; earlier releases remain
   MIT. Every source file now starts with an `SPDX-License-Identifier: GPL-3.0-or-later` line, and
   `scripts/check.sh` checks both that and, with `cargo deny`, that every dependency's licence works
@@ -382,6 +300,72 @@ audit, leftovers removed).
   dialog (summary, what happened, the details lines, the saved file), and the pull request
   checklist uses `scripts/check.sh`. The known `cargo audit` warnings are listed in RELEASING.md
   with where each comes from.
+
+## [0.1.0-beta.18]
+
+Fixes from testing beta.17: no empty band at the top, the new icon shows in KDE, clearer Steam status, better Proton and driver advice.
+
+### Fixed
+- **Empty band at the top of the window (beta.18)**: beta.17 hid its icon set with an inline style,
+  which the window's security rules ignore on some systems, leaving 150 px of empty space above the
+  top bar. It's now hidden by the stylesheet and by its size, and a test stops inline styles
+  coming back.
+- **The new logo shows in KDE (beta.18)**: the icon is now named after the app
+  (`io.github.matt-b-007.cachyplay`, like the menu entry), the old `cachyplay` icons are removed,
+  and the desktop is told when icons change. KDE kept showing the old cyan icon from its own copy
+  until you logged out. The AUR package installs the menu entry and icons under the same name.
+- **Steam status colours (beta.18)**: green when Steam is open and CachyPlay can read it, grey when
+  it's closed (nothing wrong: every change can be made now), amber while it's closing or changes are
+  waiting, red when Steam isn't found. Closed used to be green.
+- **"Not working" is always red (beta.18)**: the status next to the game's name used the game
+  list's light, so it could say "Not working" in amber while a fix waited to be tried.
+- **Proton advice (beta.18)**: CachyPlay never suggests the Proton a game already crashed on, and a
+  switch to that same Proton is crossed off straight away ("already crashed on this Proton 6 times
+  before the switch"). Before, Halo Infinite was "switched" to proton-cachyos-slr, the build all
+  six crashes happened on, and CachyPlay waited for a test. Names for the same build match
+  (`GE-Proton11-11-x86_64` = `GE-Proton11-11`). Reports show when CachyPlay switched a game's Proton.
+- **Driver advice looks at the first crash (beta.18)**: "Check whether a driver update caused this"
+  named the newest update, even one installed after every crash (Nov 26 for Halo's Nov 25 crashes).
+  It now names the closest graphics update *before* the game's first crash, counting a kernel's
+  NVIDIA module rebuild (for Halo: linux-cachyos-nvidia-open 7.3.6-2, 9 hours before), says when the
+  driver version itself last changed, and says if the game ran after that update without crashing,
+  and whether those runs were long enough to clear it. Updates that only came after the crashes are
+  ruled out. The driver timeline in reports and the "go back to the older driver" step use the same
+  rules, and only count real driver packages (not nvidia-settings or OpenCL).
+
+## [0.1.0-beta.17]
+
+The family look: new colours, fonts, icons and logo, Help menu, Ctrl+K search, keyboard shortcuts, first-run tour, standard update/report/uninstall dialogs, optional tray icon.
+
+### Added
+- **Help menu (beta.17)**: the **?** button at the top right has Report a problem, What's new,
+  Keyboard shortcuts, Show the tour and About, in the same place as in the other apps.
+- **Search everything with Ctrl+K (beta.17)**: games, the open game's fixes, every Settings
+  section, and actions like Report a problem, Check for updates or Close Steam for me.
+- **Keyboard shortcuts (beta.17)**: Ctrl+K search, Ctrl+, Settings, **?** this list, F1 the Help
+  menu, **/** search games, Esc back, Ctrl+Q quit. Buttons show their shortcut when you hover.
+- **First-run tour (beta.17)**: five short steps (the game list and its traffic lights, What
+  happened, Fix it, the Fixes tab, Settings). It starts by itself only on a new install, can be
+  skipped, and is always in Help › Show the tour. After an update, CachyPlay offers What's new
+  instead.
+- **Report a problem (beta.17)**: one dialog for every report: a short summary, what happened, and
+  a preview of what's included, then **Save to file**, **Copy report** or **Open log folder**.
+  Sending is a separate step: **Open on GitHub** (fills in the summary and system details and asks
+  you to attach the file; it says when only the owner can see the repository), **NVIDIA forum**,
+  or the game's **Steam discussions**. Tell NVIDIA, Tell the developer, every error message and the
+  "closed unexpectedly" notice open it. Reports now start with the app, version, channel, install
+  type, distro, desktop, Wayland/X11 and kernel.
+- **Skip this version (beta.17)**: in the update dialog, with Undo. Settings › Updates shows when
+  CachyPlay last checked, and the daily check can be turned off.
+- **Tray icon (beta.17, optional)**: off unless turned on in Settings › General. Lit while a game
+  runs, a red badge when CachyPlay is off for the game you're playing, an amber dot while a fix is
+  being tested, a change waits for Steam, or an update is ready, a red dot after a crash, grey when
+  Steam isn't found. It needs libayatana-appindicator (CachyPlay says so if it's missing). When the
+  tray is off, a crash while CachyPlay is in the background shows a desktop notification.
+- **Undo right in the message (beta.17)**: resetting a game's Windows files or shader cache, and
+  turning CachyPlay off for a game, show an Undo button in the message that confirms it.
+
+### Changed
 - **The family look (beta.17)**: the same colours, corners, spacing and type as Gimbot, Sluice,
   StowLock and Stream Preflight: navy-tinted dark and light backgrounds, cards with a faint accent
   edge, small accent corner brackets on the focused card and the selected game, a soft glow only on
@@ -416,6 +400,42 @@ audit, leftovers removed).
   terminal, never with NO_COLOR. A different shellcheck version on a PC is a note, not a failure
   (GitHub still requires the pinned one).
 
+## [0.1.0-beta.16]
+
+Everything planned for beta.15: the window never freezes, signed updates, one window, crash notice; plus the script fix.
+
+### Added
+- **Signed updates (beta.16)**: every release is signed, and CachyPlay checks the signature (two
+  built-in keys: the one GitHub uses and an offline backup) as well as the checksum. A release
+  without a signature isn't offered, and a tampered one is refused with nothing changed. Releases
+  are published as drafts first, so an update is never seen half-uploaded. Releases from before
+  beta.16 can't be installed by the updater any more; **Go back** still works from the copy on your
+  PC. Checksums are now in `SHA256SUMS`; `SHA256SUMS.txt` is still published for beta.14 and older,
+  until no supported version needs it.
+- **The new version checks itself before it's installed (beta.16)**: `--self-test --quick` (starts,
+  finds its files, reads your settings; no network) runs on the download before it replaces the
+  current version. If it fails, you keep the version you have.
+- **One window (beta.16)**: opening CachyPlay while it's already open brings the open window to the
+  front instead of starting a second copy. The launch helper Steam uses is never affected.
+- **"CachyPlay closed unexpectedly last time" (beta.16)**: with **Report** and **Dismiss**, when the
+  app didn't close normally. A crash trace is saved when CachyPlay itself crashed (the last 10 are
+  kept), and errors in the window are written to the log. Logging out or shutting down closes it
+  normally, so that doesn't count.
+- **Standard command-line flags (beta.16)**: `--self-test` (same as `doctor`), `--self-test --quick`,
+  `--report`, `--update`, `--rollback`, `--uninstall`. The installer gains `--version X` and
+  `--uninstall`, and checks signatures when minisign is installed.
+- **Install and release scripts pass shellcheck (beta.16)**: GitHub now checks `install.sh` and the
+  release scripts with shellcheck on every push. beta.15 was never published because its check
+  found one line in `scripts/version-guard.sh` written in a way that's easy to misread; it's now a
+  plain `if`.
+- **One check script (beta.16)**: `scripts/check.sh` runs exactly what CI runs, and CI runs only
+  that script, so a check that passes before a release passes on GitHub too. Rust is pinned in
+  `rust-toolchain.toml` and shellcheck to 0.11.0, so a new tool release can't break CI overnight.
+  CI steps are named for what they run.
+- **Public DNS fallback (beta.16)**: if the PC's DNS can't find GitHub, updates try again through
+  public DNS over HTTPS before giving up.
+
+### Changed
 - **The window never freezes (beta.16)**: everything that reads the disk, Steam or other programs now
   runs in the background, not on the window's thread (46 actions moved), so scanning a big library
   or checking the PC no longer stops the window responding.
@@ -435,83 +455,26 @@ audit, leftovers removed).
   `<hostname>`), `<ip>` for every IP address, `<secret>` (was `<redacted>`), Windows-style paths
   with the drive letter, and GitHub tokens and Bearer tokens are now hidden too.
 
-### Reliability (beta.9)
-- Every change to Steam's files is checked after writing: if anything other than the intended
-  setting changed, or the file doesn't read back as written, the original is put back.
-- If Steam's settings file is in a format CachyPlay doesn't know, it changes nothing and keeps only
-  its read-only features until an update supports it.
-- A copy of CachyPlay's settings is kept before a new version first uses them.
-- Launch records and logs are trimmed so they never fill a drive (bug reports are never deleted).
-- The background update check asks GitHub at most once a day; every feature but updates works offline.
-- Optional release signing (minisign): once a key is set up, unsigned updates are refused.
-- Tests for the launch helper's speed and every way it could fail, for your real Moon Sweepers case,
-  for Steam libraries with spaces and symlinks; CI on an Arch-based system; dependency audit and
-  automatic dependency updates; `scripts/release-check.sh`, RELEASING.md and SUPPORT.md.
+## [0.1.0-beta.14]
+
+Every change undoable and remembered, no constant refreshing, reliable start records, per-game fixes.
+
+### Added
+- **Applied for this game (beta.14)**: one card listing every fix, your settings, Proton switch and
+  shader cache CachyPlay applies to a game, each with Undo, plus Undo all. It no longer disappears
+  when a suggestion stops matching (Direct3D 12 couldn't be undone in the app).
+- **Every try remembered (beta.14)**: a change that crashed, black-screened, or was undone because it
+  made things worse stays ruled out for that game, with the reason and a date, and isn't offered
+  again until you choose **Try again**. Undo asks why: made things worse, didn't help, or just
+  testing. The timeline shows when each change went on and off.
+- **Broken graphics modes spotted (beta.14)**: when a forced mode makes the game log missing shader
+  pieces or the same rendering error over and over (SHRED A BILLION in Direct3D 12), that mode is
+  ruled out for the game on the first start.
+- **One change at a time (beta.14)**: CachyPlay asks before a second change goes in before the game
+  has started, and the status names every change being tested together.
+- **"Black screen" (beta.14)** in What happened?, counted as a problem even without a driver crash.
 
 ### Fixed
-- **beta.23** (from a full audit of beta.22):
-  - A game running with CachyPlay off was invisible in the starts chart.
-  - The timer said "It counts once you quit" for a start that won't count (CachyPlay off and the
-    fix not in Steam, or a game started before CachyPlay was turned on). It now says the run
-    won't count and what to do, and the "clean run reached" notice only shows for a run that
-    counts.
-  - The History tab's status card was squashed into a thin pill (it shared a name with the update
-    progress bar). It now just says how a clean run is counted, with the online-only choice.
-  - A suggestion's steps showed as pills instead of a numbered list.
-  - History rows had a stray orange dash before "Turned on".
-  - Long statuses in the game list wrapped to two lines; they now end in "…", with the full text
-    on hover.
-  - "Your game settings" could add a game option that was already in the line.
-- **False "CachyPlay isn't installed" (beta.22)** in self-tests and bug reports made from the
-  window: it checked the window program's location instead of the `cachyplay` command.
-- **"Switched to GE-Proton: applied, not tried yet" after hours on it (beta.22)**.
-- **Bug reports (beta.22)**: Steam's shader pre-compiler is named as such (it showed as
-  "unknown game (process fossilize_repla)"); the auto-picked game's reason is accurate; the
-  self-test names games instead of AppIDs; the Games list says when CachyPlay was removed from a
-  game's launch options in Steam; no clean-run length or "No Proton log" note for a game with
-  nothing to test; "8–9 s" instead of "8 s–9 s"; no repeated version line or repeated "CachyPlay
-  is off"; days are rounded.
-- **"null" under the game's cover (beta.21)**: shown on games without a progress track.
-- **Big-screen mode (beta.21)**: the game header no longer overlaps itself, and the controller
-  hints stay at the bottom when Settings is open.
-- **First-run tour (beta.21)**: it opens a game first, so every step points at something.
-- **A fix is never added twice (beta.21)**: when it's in Steam's launch options and CachyPlay is
-  on, CachyPlay leaves its copy out (also when spelled differently, like `-dx12`).
-- **Messages show above an open dialog (beta.21)**, and an old message's Undo button goes away
-  when a newer message arrives.
-- **Smaller fixes (beta.21)**: the game list and the game's page agree on its status; launch
-  options never wrap after a hyphen; What's new shows code words properly; "Sweepers'" instead
-  of "Sweepers's"; a kept fix isn't listed as "[your tweaks]"; clearer wording on the Settings
-  tab and in bug reports; pre-release kernels show their "rc" part; times with an unusual
-  offset spelling are read exactly as before the jiff change.
-- **No more words split in the middle (beta.20)**: lists of facts and launch options only break
-  long paths, not ordinary words.
-- **Empty band at the top of the window (beta.18)**: beta.17 hid its icon set with an inline style,
-  which the window's security rules ignore on some systems, leaving 150 px of empty space above the
-  top bar. It's now hidden by the stylesheet and by its size, and a test stops inline styles
-  coming back.
-- **The new logo shows in KDE (beta.18)**: the icon is now named after the app
-  (`io.github.matt-b-007.cachyplay`, like the menu entry), the old `cachyplay` icons are removed,
-  and the desktop is told when icons change. KDE kept showing the old cyan icon from its own copy
-  until you logged out. The AUR package installs the menu entry and icons under the same name.
-- **Steam status colours (beta.18)**: green when Steam is open and CachyPlay can read it, grey when
-  it's closed (nothing wrong: every change can be made now), amber while it's closing or changes are
-  waiting, red when Steam isn't found. Closed used to be green.
-- **"Not working" is always red (beta.18)**: the status next to the game's name used the game
-  list's light, so it could say "Not working" in amber while a fix waited to be tried.
-- **Proton advice (beta.18)**: CachyPlay never suggests the Proton a game already crashed on, and a
-  switch to that same Proton is crossed off straight away ("already crashed on this Proton 6 times
-  before the switch"). Before, Halo Infinite was "switched" to proton-cachyos-slr, the build all
-  six crashes happened on, and CachyPlay waited for a test. Names for the same build match
-  (`GE-Proton11-11-x86_64` = `GE-Proton11-11`). Reports show when CachyPlay switched a game's Proton.
-- **Driver advice looks at the first crash (beta.18)**: "Check whether a driver update caused this"
-  named the newest update, even one installed after every crash (Nov 26 for Halo's Nov 25 crashes).
-  It now names the closest graphics update *before* the game's first crash, counting a kernel's
-  NVIDIA module rebuild (for Halo: linux-cachyos-nvidia-open 7.3.6-2, 9 hours before), says when the
-  driver version itself last changed, and says if the game ran after that update without crashing,
-  and whether those runs were long enough to clear it. Updates that only came after the crashes are
-  ruled out. The driver timeline in reports and the "go back to the older driver" step use the same
-  rules, and only count real driver packages (not nvidia-settings or OpenCL).
 - Constant refreshing (beta.14): the app no longer redraws every few seconds because Steam writes to
   its console log; only games starting or ending, crashes and changes count. While a game runs,
   only the "Playing now" card ticks over, and opened starts stay open.
@@ -531,9 +494,53 @@ audit, leftovers removed).
 - Reports (beta.14): the "several games" section says where each game stands; game update times are
   in local time (they were UTC); Proton names are plain ("GE-Proton11-11"); "Share that this worked"
   only appears once a fix reaches "Works with a fix" or you confirm it.
+
+## [0.1.0-beta.13]
+
+Everything from beta.12, plus the test fix.
+
+### Fixed
 - Tests and launch helper (beta.13): starting a program that was written a moment earlier no longer
   fails with "Text file busy"; it waits a moment and tries again. This made one test fail on GitHub
   and kept beta.12 from being published.
+
+## [0.1.0-beta.12]
+
+Status steps, live updates, Try these settings, Steam handling, Find the cause, GPU logging; never published because a test failed on GitHub.
+
+### Added
+- **Status steps (beta.12)**: Testing the fix → Seems to work → Works with a fix, naming the fix.
+  A clean run is twice the longest recent crash time (10–60 minutes); "Works with a fix" needs 3
+  clean runs, or 2 adding up to an hour. Crashes from before the fix no longer keep a game red, every
+  start in Steam's log counts (CachyPlay on or off), and a crash in the last seconds of a start counts
+  against it. Online-only problems count only online starts.
+- **Live updates (beta.12)**: the app refreshes by itself when a game starts, ends or crashes, shows
+  "Playing now, 12 of 18 min", and follows Steam opening, closing ("Steam is closing…") or hiding in
+  the tray.
+- **Try these settings (beta.12)**: per-game settings and game options applied at launch, without
+  touching Steam's launch options. Works with Steam open, and counts as a tested change.
+  `cachyplay try <appid> "..."`.
+- **Steam handling (beta.12)**: turning CachyPlay on or off, switching Proton and resetting Windows
+  files wait for Steam to close and then happen by themselves; **Close Steam for me** and **Open
+  Steam**; **Put CachyPlay back** when its part of the launch options was replaced in Steam.
+- **Recent starts timeline (beta.12)**: plain outcomes, crashes inside their starts, what was on
+  for each start, clean-run progress, dividers for fixes, Proton switches, driver and game updates,
+  details on click, and **What happened?** (ran fine, stutter, glitches, crashed, network lag;
+  online or offline).
+- **Find the cause (beta.12)**: the tests in order with what's ruled out, including settings tried in
+  Steam's launch options. Confidence labels Likely / Possible / Long shot that move with the
+  evidence, "what would prove it" on each suggestion, and the last remaining suspect rising.
+- **New suggestions (beta.12)**: fresh shader cache (with Undo), NVIDIA raw-access-chains off for Xid
+  109 hangs, performance recording (MangoHud, one start), "it only happens online", **Big step: go
+  back to the previous NVIDIA driver** (only when the evidence fits and the old driver is in pacman's
+  cache; never automatic; undo first), and **Report it to NVIDIA** after the same error 3 times, with
+  ready-made text. Fixes that worked for another game on this PC are offered with that evidence.
+- **GPU log (beta.12)**: temperature, power and clocks every 2 seconds while a game runs, summed up
+  in bug reports ("cool and steady", "waiting on stuck work", or "hot").
+- **Driver timeline (beta.12)**: "first crash came 4 days after nvidia-utils 620.73.04 was installed;
+  it ran 3 times before without driver errors", in reports and the driver suggestion.
+
+### Fixed
 - Window icon (beta.12): the title bar and taskbar show the CachyPlay icon instead of KDE's white
   "W". The menu entry is now named after the app's ID (plus a hidden alias), and the app fixes up
   older installs by itself.
@@ -545,9 +552,36 @@ audit, leftovers removed).
 - Advice (beta.12): a setting after `%command%` is no longer called "does nothing" when CachyPlay
   applies it anyway. The "Keep these settings" line moves misplaced settings in front without
   duplicates and warns that pasting it turns CachyPlay off.
-- Driver downgrades appear in the driver timeline (pacman's "downgraded" lines).
 - Dependabot removed (beta.12): one CI row on main and one Release row per version tag in Actions;
   `cargo audit` in CI still fails on libraries with known security problems.
+
+## [0.1.0-beta.11]
+
+Graphics card vs built-in chip, crash history across restarts, accurate bug reports, automatic releases.
+
+### Added
+- **Use the graphics card (beta.11)**: on PCs that also have a graphics chip built into the
+  processor or motherboard, CachyPlay points the games it's on for at the graphics card (NVIDIA:
+  PRIME offload settings; AMD/Intel cards: Mesa's device selection; DirectX games through DXVK and
+  VKD3D too). On by default, with a switch per game. Settings you set yourself win.
+- **Which chip each start used (beta.11)**: shown in the game's History, and the game page says so
+  near the top if a game ran on the built-in chip.
+- **Monitor check (beta.11)**: the PC check warns when the monitor is plugged into the motherboard
+  instead of the graphics card. Laptops are recognised and get a note instead.
+- **Crash history across restarts (beta.11)**: graphics driver crashes are remembered for 30 days.
+  Before, the kernel log only reached back two starts of the PC.
+- **Fuller general bug reports (beta.11)**: every game and its state, PC check and self-test
+  results, the driver and kernel update timeline, hardware hints (like a USB device that fails to
+  start every time), and every installed graphics and gaming package.
+- **Delete old copies of Windows files (beta.11)** set aside by resets, with the space they use; the
+  PC check says how much space they take. `cachyplay reset-prefix all --delete-kept`.
+- **Switch to Stable now (beta.11)**: on a beta that's newer than the newest stable, choosing Stable
+  offers to install that stable version straight away. `cachyplay update --to-stable`.
+- **Automatic releases (beta.11)**: pushing a new version number to GitHub tests, tags and
+  publishes it by itself. Nothing is published if a test fails, and a version that would rank below
+  an existing release is refused.
+
+### Fixed
 - 32-bit driver check (beta.11): no more "32-bit AMD driver missing" on PCs with an NVIDIA card and
   a Ryzen processor's built-in graphics. It now checks the driver library and pacman's records
   instead of a file name Mesa changed, and only for the chip games draw on.
@@ -559,31 +593,178 @@ audit, leftovers removed).
 - Updates (beta.11) never offer a release that has no download attached.
 - Theme (beta.11): "Follow my desktop" reads the desktop's own setting, and is dark when it doesn't
   say (before, it often turned light).
+
+## [0.1.0-beta.10]
+
+Crash times no longer depend on the PC's time zone; dependency updates.
+
+### Fixed
 - Crash times (beta.10) are kept as the wall-clock time they were written, like Steam's own log,
   instead of being converted to the PC's current time zone. Before, a time-zone or daylight-saving
   change could stop crashes from lining up with the game that was running; it also made two tests
   fail on GitHub's UTC machines. Tests now also run in another time zone in CI.
 - Dependencies updated (beta.10): zip 9, toml 1, base64 0.23, minisign-verify 0.3,
   actions/checkout v7, action-gh-release v3.
+
+## [0.1.0-beta.9]
+
+Plain-language diagnosis, Fix it, PC check, Proton history, settings page, themes.
+
+### Added
+- **Three-line summary (beta.9)** at the top of every game: what happened, why (with how sure
+  CachyPlay is: Likely, Possible or Not sure yet), and what to do. One **Fix it** button applies the
+  most likely one-click fix, and says what it will try.
+- **Traffic lights (beta.9)** in the game list: green runs fine, yellow works with (or is trying) a
+  fix, red not working, grey not played lately.
+- **"Did it work?" (beta.9)**: after playing with a fix, CachyPlay asks once. The answer beats its
+  own guess and decides the next suggestion. While a fix is being tried, no other fix is stacked.
+- **Learning from games that work (beta.9)**: a comparison card puts a broken game next to games
+  that ran long and clean on the same PC (Proton version, graphics mode, launch options), and
+  offers settings a working game uses, one at a time.
+- **Proton history (beta.9)**: which Proton each start used and how it went; one-click switch with
+  Undo; "you've tried 3 versions, switching won't help"; help installing proton-cachyos or
+  GE-Proton when they're missing.
+- **Game-update detection (beta.9)**: when a game broke right after its own update and other
+  games still run fine, CachyPlay says so instead of blaming the driver.
+- **Unity tips (beta.9)**: reads the game's own log; suggests trying `-force-d3d12` /
+  `-force-vulkan` for Direct3D 11 games that crash, and turning off the game's own frame
+  generation.
+- **Anti-cheat warning (beta.9)** before anyone tries fixes that can't work.
+- **PC check (beta.9)**: games on NTFS drives, missing 32-bit drivers, two graphics chips, NVIDIA
+  mode-setting, game performance mode, ntsync, memory map limit. Problems show as a banner with a
+  command to copy. Also in `cachyplay doctor`.
+- **Reset the game's Windows files (beta.9)** (Proton prefix): set aside, never deleted, with Undo.
+  Also `cachyplay reset-prefix <appid> [--undo]`.
+- **Tell the developer (beta.9)**: a short, specific report (version, when it broke, driver errors,
+  graphics mode, Proton versions tried, games that work) with Copy and a link to the game's Steam
+  discussions. **Share that this worked** opens a prefilled GitHub issue for fixes that helped.
+- **Optional ProtonDB rating (beta.9)**, off by default; only the game's number is sent; kept a week.
+- **Settings page (beta.9)** with a sidebar (Updates, PC check, Display, Privacy, OBS, your game
+  settings, self-test, restore and uninstall), **light theme**, **KDE accent color**, and
+  **big-screen mode** with controller support for the TV / Big Picture.
+- **Self-test (beta.9)**: Settings → About & self-test, or `cachyplay doctor`.
+
+### Changed
+- Every change to Steam's files is checked after writing: if anything other than the intended
+  setting changed, or the file doesn't read back as written, the original is put back.
+- If Steam's settings file is in a format CachyPlay doesn't know, it changes nothing and keeps only
+  its read-only features until an update supports it.
+- A copy of CachyPlay's settings is kept before a new version first uses them.
+- Launch records and logs are trimmed so they never fill a drive (bug reports are never deleted).
+- The background update check asks GitHub at most once a day; every feature but updates works offline.
+- Optional release signing (minisign): once a key is set up, unsigned updates are refused.
+- Tests for the launch helper's speed and every way it could fail, for your real Moon Sweepers case,
+  for Steam libraries with spaces and symlinks; CI on an Arch-based system; dependency audit and
+  automatic dependency updates; `scripts/release-check.sh`, RELEASING.md and SUPPORT.md.
+
+### Fixed
 - Launches are recorded when they start (beta.9), so a game that hangs after a GPU crash shows as
   "running or stopped responding" instead of "CachyPlay isn't turned on".
-- The driver-update list includes every NVIDIA package (nvidia-utils, lib32-nvidia-utils,
-  nvidia-settings, …), Mesa's Vulkan drivers and CachyOS kernels with NVIDIA modules (beta.9).
 - Steam libraries listed through a symlink are no longer counted twice (beta.9).
+
+## [0.1.0-beta.8]
+
+Installer falls back to the newest beta; OBS test fix.
+
+### Fixed
 - Installer (beta.8): when no stable release exists yet, it installs the newest beta instead of
   stopping with "Couldn't find a CachyPlay release", and its error now says why nothing was found.
 - Tests (beta.8): the OBS capture test no longer fails on PCs that have obs-vkcapture installed.
+
+## [0.1.0-beta.7]
+
+One-command installer, working update button, OBS game capture.
+
+### Added
+- One-command installer (beta.7): `sh install.sh` in the unzipped folder. It downloads the
+  ready-made build of that version from GitHub Releases (checksum-checked), or builds it on your PC
+  if there isn't one, after asking to install the build tools. Also works piped from `gh api` with
+  nothing downloaded, and inside release downloads. Opens CachyPlay when done.
+- OBS game capture (beta.7): a switch per game (game → Settings tab) or for every game, which
+  starts games through `obs-gamecapture` so OBS's Game Capture source records just the game.
+  Skipped if obs-vkcapture isn't installed, kept on uninstall with "Keep the settings",
+  `cachyplay obs <appid|all> on|off` in the terminal.
+
+### Fixed
 - Updates (beta.7): Settings → Updates now has an **Update to v…** button (before, it only said an
   update existed). Beta builds follow the Beta channel until you pick one, so they see newer betas;
   on Stable, a newer beta is offered with **Switch to Beta and update**. When nothing has been
   published on GitHub yet, it says so instead of claiming you're up to date.
+
+## [0.1.0-beta.6]
+
+New layout: game list on the left, one clear status and button per game, tabs.
+
+### Added
+- New app layout (beta.6): a searchable game list on the left with crashing games pinned under
+  "Needs attention"; each game opens with one plain sentence about its state and one main button
+  (for example "Apply recommended fix"); Overview, Fixes, Settings and History tabs; icon buttons for
+  bug reports and settings; a banner when the graphics driver crashed in several games, which points
+  at the driver or a shared add-on rather than the games. Arrow keys move through the game list and tabs.
+
+## Earlier betas (entries from before versions were tagged)
+
+### Added
+- `cachyplay worked <appid> <fix> yes|no` answers "Did it work?" from the terminal.
+- Desktop app (`cachyplay-gui`, Tauri 2): game library with Steam cover art and status badges, a
+  launch-path view, a before/after changes table with plain-English reasons, an on/off switch per game,
+  a crash card after failed launches, one-click bug reports, Install, Restore all, and Uninstall.
+- Core engine (`cachyplay-core`) and command-line tool (`cachyplay`).
+- Native Steam discovery: libraries, installed games, logged-in account (per-account handling).
+- Byte-preserving `localconfig.vdf` editing with snapshots, atomic writes, verification and 5 rotating backups.
+- `apply` / `undo` / `restore-all`: adds a fail-open launch wrapper while keeping the user's own launch options.
+- Launch wrapper `cachyplay run`: applies fix files, records runtime and exit code, falls back to an unmodified launch on any error.
+- Fix-file format (schema 1) with a fixed list of actions, allowed-variable list and hardware conditions.
+- Detection of user tweaks: renamed files/folders, drop-in DLL and ASI mods, own launch options.
+- Timestamped, redacted bug report zip on the Desktop with known crash-pattern matching.
+- `install` copies a downloaded build to `~/.local/bin`; `uninstall` restores every game first.
+- Refuses to edit games while Steam is running, under Flatpak Steam, or when not installed.
+- Updates from GitHub Releases with a Stable or Beta channel: two clicks in the app, or `cachyplay update`.
+  Downloads are checked against SHA-256 checksums and test-run before installing; the previous version
+  is kept for one-click roll back. AUR installs show the paru command instead.
+- Bug reports screen: list of saved reports, general (not game-specific) reports, link to GitHub issues.
+- Desktop notification when a game closes early.
+- Bug reports name the game that crashed: GPU driver errors in the kernel log are matched against
+  Steam's record of which game was running, and CachyPlay's own launches. A general report is filed
+  under the most recently crashed game automatically.
+- Bug reports list GPU crashes newest first, explain NVIDIA Xid codes in plain English, and flag when
+  several different games hit driver errors (a driver or system problem, not one broken game).
+- Game reports include the game's Unity `Player.log`, when Steam last updated the game, which Proton
+  version it uses, the kernel log from the previous boot, recent driver upgrades from pacman's log,
+  the full Vulkan GPU list and loaded Vulkan layers.
+- Suggested fixes: CachyPlay works out what to try from GPU crashes, which games were affected,
+  Vulkan add-ons loaded into every game, driver upgrades, game updates and the game's own logs. No AI
+  and no internet: fixed rules, each showing the evidence behind it. Fixes for one game apply with
+  one click and can be undone; system-wide steps (driver rollback, GPU clocks) are explained, never
+  done automatically. CachyPlay tracks whether a fix worked after the next launch. Also in bug
+  reports and `cachyplay suggest` / `cachyplay fix`.
+- Detects always-on third-party Vulkan add-ons (implicit layers) from their manifests and can turn
+  them off for one game (`VK_LOADER_LAYERS_DISABLE`).
+- "Crashed recently" badge and crash card for games the GPU driver crashed in, even when CachyPlay
+  isn't turned on for them.
+- "Your game settings" in Settings, and on each game: every setting CachyPlay applies, written as a
+  Steam launch-options line you can copy, plus "Save a copy to Desktop" (`CachyPlay game settings.txt`).
+  Also `cachyplay settings [--export]`.
+- Uninstall can keep the settings that made your games work: each game's settings are written straight
+  into its Steam launch options (no CachyPlay needed) and a copy is saved to the Desktop. On by
+  default in the app; `cachyplay uninstall --keep-settings` in the terminal.
+
+### Changed
+- **Undo for Keep this fix in Steam stays available after CachyPlay is switched back on
+  (beta.21)**, and the switch is disabled while another change for the game waits for Steam.
+
+### Fixed
+- Driver downgrades appear in the driver timeline (pacman's "downgraded" lines).
+- The driver-update list includes every NVIDIA package (nvidia-utils, lib32-nvidia-utils,
+  nvidia-settings, …), Mesa's Vulkan drivers and CachyOS kernels with NVIDIA modules (beta.9).
 - Bug reports no longer contain MAC addresses, IP addresses or the GPU's unique ID, and firewall log
   lines are left out entirely.
 - General reports no longer say "this game"; duplicate package lines removed.
 - Steam account detection when several account folders exist and none is marked "most recent".
   Uninstall and "Restore all games" no longer need the current account at all.
 
-### Not yet included
+## Not yet included
+
 - Tested fix files. The bundled Halo Infinite file (`recipes/1240440.toml`) is only an example of
   the format with general, low-risk settings: it isn't a confirmed fix, and its comments now say
   what was tried for Halo's online Xid 109 crashes without success.

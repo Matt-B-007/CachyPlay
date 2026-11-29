@@ -35,7 +35,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
     };
 
     let all_crashes: Vec<&CrashEvent> = ev.events.iter().collect();
-    let runs = history::runs(&ev.sessions, &ev.app_id, &all_crashes);
+    let runs = ev.runs(&all_crashes);
     let trouble = history::trouble(&runs);
     let day = |t: DateTime| t.strftime("%b %-d").to_string();
     let others_fine = |since: DateTime| -> Vec<String> {

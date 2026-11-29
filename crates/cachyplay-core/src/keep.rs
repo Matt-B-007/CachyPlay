@@ -96,7 +96,7 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
             args.push(Setting {
                 label: f.label.clone(),
                 value: f.args.join(" "),
-                why: other_spelling_note(&own, &f.args)
+                why: other_spelling_note(crate::engine::detect(&game.install_dir), &own, &f.args)
                     .unwrap_or_else(|| "A fix you applied".into()),
                 source: "your fix".into(),
             });
@@ -142,12 +142,18 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
 }
 
 /// When the player typed the same graphics mode in another spelling (`-dx12` next to CachyPlay's
-/// `-force-d3d12`): the game reads only one, so the other does nothing.
-fn other_spelling_note(own: &str, args: &[String]) -> Option<String> {
+/// `-force-d3d12`) that the game's engine doesn't read, so it does nothing.
+fn other_spelling_note(
+    engine: crate::engine::Engine,
+    own: &str,
+    args: &[String],
+) -> Option<String> {
     let back = own.split_once(COMMAND).map_or(own, |(_, b)| b);
     let typed = back.split_whitespace().find(|t| {
-        args.iter()
-            .any(|a| a != t && crate::progress::same_option(a, t))
+        !crate::engine::reads(engine, t)
+            && args
+                .iter()
+                .any(|a| a != t && crate::progress::same_option(a, t))
     })?;
     let ours = args
         .iter()
@@ -279,6 +285,7 @@ pub struct KeptInSteam {
     pub before: String,
     /// The launch options written: the fix, without CachyPlay.
     pub after: String,
+    #[serde(default)]
     pub at: String,
     pub snapshot: Option<Snapshot>,
     pub changes: Option<ChangeLog>,
@@ -310,7 +317,12 @@ pub struct FixHome {
 
 /// Whether one setting is already in the player's own launch options (`-dx12` counts for
 /// CachyPlay's `-force-d3d12`). Programs that aren't installed are left out, as when writing them.
-fn in_options(own: &str, s: &Setting, have_game_performance: bool) -> bool {
+fn in_options(
+    engine: crate::engine::Engine,
+    own: &str,
+    s: &Setting,
+    have_game_performance: bool,
+) -> bool {
     let (front, back) = own.split_once(COMMAND).unwrap_or((own, ""));
     if let Some((k, v)) = s
         .value
@@ -327,7 +339,7 @@ fn in_options(own: &str, s: &Setting, have_game_performance: bool) -> bool {
             || (s.value == "game-performance" && !have_game_performance);
     }
     back.split_whitespace()
-        .any(|t| crate::progress::same_option(t, &s.value))
+        .any(|t| crate::engine::same_option(engine, t, &s.value))
 }
 
 pub fn fix_home(
@@ -347,9 +359,14 @@ pub fn fix_home(
     let own = launch_options::strip(&current);
     Some(FixHome {
         by_cachyplay: launch_options::is_applied(&current),
-        in_steam: settings
-            .iter()
-            .all(|s| in_options(&own, s, have_game_performance)),
+        in_steam: settings.iter().all(|s| {
+            in_options(
+                crate::engine::detect(&game.install_dir),
+                &own,
+                s,
+                have_game_performance,
+            )
+        }),
         // Still undoable after CachyPlay was switched back on: only its own part was added.
         can_undo: kept_in_steam(&ctx.paths, &game.app_id)
             .is_some_and(|k| k.after.trim() == own.trim()),
@@ -509,10 +526,17 @@ mod tests {
 
     #[test]
     fn another_spelling_of_the_same_mode_is_pointed_out() {
-        let note = other_spelling_note("%command% -dx12", &["-force-d3d12".into()]).unwrap();
+        let unity = crate::engine::Engine::Unity;
+        let note = other_spelling_note(unity, "%command% -dx12", &["-force-d3d12".into()]).unwrap();
         assert!(note.contains("-dx12") && note.contains("-force-d3d12"));
-        assert!(other_spelling_note("%command% -force-d3d12", &["-force-d3d12".into()]).is_none());
-        assert!(other_spelling_note("-dx12 %command%", &["-force-d3d12".into()]).is_none());
+        assert!(
+            other_spelling_note(unity, "%command% -force-d3d12", &["-force-d3d12".into()])
+                .is_none()
+        );
+        // An engine that reads -dx12 (or one CachyPlay doesn't know) gets no note.
+        let unreal = crate::engine::Engine::Unreal;
+        assert!(other_spelling_note(unreal, "%command% -dx12", &["-force-d3d12".into()]).is_none());
+        assert!(other_spelling_note(unity, "-dx12 %command%", &["-force-d3d12".into()]).is_none());
     }
 
     #[test]
@@ -602,15 +626,45 @@ mod tests {
     #[test]
     fn a_fix_typed_differently_in_steam_counts_as_there() {
         let own = "PROTON_ENABLE_NVAPI=1 %command% -dx12";
-        assert!(in_options(own, &st("-force-d3d12"), false));
-        assert!(in_options(own, &st("PROTON_ENABLE_NVAPI=1"), false));
-        assert!(!in_options(own, &st("PROTON_ENABLE_NVAPI=0"), false));
-        assert!(!in_options(own, &st("-force-vulkan"), false));
+        assert!(in_options(
+            crate::engine::Engine::Unknown,
+            own,
+            &st("-force-d3d12"),
+            false
+        ));
+        assert!(in_options(
+            crate::engine::Engine::Unknown,
+            own,
+            &st("PROTON_ENABLE_NVAPI=1"),
+            false
+        ));
+        assert!(!in_options(
+            crate::engine::Engine::Unknown,
+            own,
+            &st("PROTON_ENABLE_NVAPI=0"),
+            false
+        ));
+        assert!(!in_options(
+            crate::engine::Engine::Unknown,
+            own,
+            &st("-force-vulkan"),
+            false
+        ));
         assert!(
-            in_options(own, &st("game-performance"), false),
+            in_options(
+                crate::engine::Engine::Unknown,
+                own,
+                &st("game-performance"),
+                false
+            ),
             "not installed: nothing to add"
         );
-        assert!(!in_options(own, &st("game-performance"), true));
+        assert!(!in_options(
+            crate::engine::Engine::Unknown,
+            own,
+            &st("game-performance"),
+            true
+        ));
     }
 
     fn st(value: &str) -> Setting {

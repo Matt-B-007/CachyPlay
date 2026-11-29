@@ -1,0 +1,761 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Where a game stands, step by step, and the timeline behind it.
+//!
+//! Status steps after a change (a fix, your own settings, or a Proton switch):
+//!   Testing the fix → Seems to work (1 clean run) → Works with a fix (3 clean runs, or 2 adding up
+//!   to an hour). Any graphics crash after the change → Not working again.
+//! A clean run lasts twice as long as the longest recent crash took (at least 10 minutes, at most
+//! 60; 20 when there's no crash to compare with), and ends without a graphics driver crash. When
+//! the problem only happens online, only online starts count.
+//! Crashes from before the change stay in the history but no longer make the game red.
+//!
+//! Every start in Steam's log counts, whether or not CachyPlay was on for it.
+
+use crate::advice::{Evidence, Light};
+use crate::clock::DateTime;
+use crate::crashmatch::Session;
+use crate::history::{self, Outcome};
+use crate::notes::RunNote;
+use serde::Serialize;
+
+mod credit;
+#[cfg(test)]
+mod tests;
+mod timeline;
+
+pub use credit::*;
+pub use timeline::*;
+
+pub const MIN_CLEAN: i64 = 10 * 60;
+pub const MAX_CLEAN: i64 = 60 * 60;
+pub const DEFAULT_CLEAN: i64 = 20 * 60;
+/// Runs needed for "Works with a fix" (or 2 adding up to an hour).
+pub const RUNS_FOR_WORKS: usize = 3;
+/// Crashes older than this don't set the clean-run length.
+const LOOKBACK_DAYS: i64 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    NotWorking,
+    Testing,
+    SeemsToWork,
+    WorksWithFix,
+    RunsFine,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Progress {
+    pub stage: Stage,
+    pub light: Light,
+    /// "Works with a fix: Start in Direct3D 12"
+    pub headline: String,
+    /// "3 clean runs since Nov 25 (2 h 10 min)."
+    pub detail: Option<String>,
+    /// The change being tested, if any.
+    pub fix_label: Option<String>,
+    #[serde(skip)]
+    pub changed_at: Option<DateTime>,
+    pub needed_secs: i64,
+    /// "18 min without a crash (it used to crash within 3–9 min)"
+    pub needed_text: String,
+    pub clean_runs: usize,
+    pub clean_secs: i64,
+    pub playing_secs: Option<i64>,
+    /// A short start right after a change that the player hasn't described yet: the window asks
+    /// "What happened?" about it.
+    pub ask: Option<AskStart>,
+    /// The start going on now uses the fix being tested, so it can count once it ends.
+    pub playing_counts: bool,
+    pub online_only: bool,
+    /// Start time of the newest ended start that needs "Was that online?" answered.
+    pub ask_online: Option<String>,
+    /// Set when the fix is something typed into Steam's own launch options (like `-dx12`) that
+    /// CachyPlay never applied: the options, as typed.
+    pub steam_fix: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RunRow {
+    /// Start time as "2026-11-25T19:20:06" (the key for notes).
+    pub start: String,
+    pub secs: Option<i64>,
+    pub running: bool,
+    /// "crash", "fine", "short", "didnt_start", "running", "ok", "problem"
+    pub outcome: &'static str,
+    /// The game's own options in Steam's launch line for this start (settings and `-flags`).
+    pub steam_options: Vec<String>,
+    /// "Graphics crash after 4 min", "Ran fine · 45 min", "Didn't start (closed after 0 s)"
+    pub text: String,
+    pub tool: Option<String>,
+    /// The graphics mode the game's own log shows for this start ("Direct3D 12"), when known.
+    pub graphics: Option<String>,
+    /// Fixes and settings CachyPlay applied to this start (empty if CachyPlay was off).
+    pub applied: Vec<String>,
+    pub through_cachyplay: bool,
+    /// CachyPlay was off, but the fix being tested was in Steam's launch options.
+    pub fix_in_steam: bool,
+    pub gpu: Option<String>,
+    pub gpu_integrated: bool,
+    /// "✓ clean run 1 of 3", "too short to count", "offline, doesn't count for this problem"
+    pub counts: Option<String>,
+    pub note: Option<RunNote>,
+    /// Plain-words crash message for the details.
+    pub crash_detail: Option<String>,
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Item {
+    Run(Box<RunRow>),
+    Event {
+        at: String,
+        text: String,
+        what: &'static str,
+    },
+}
+
+struct Start<'a> {
+    session: &'a Session,
+    outcome: Outcome,
+    /// Seconds from start to the first graphics crash in it.
+    crash_after: Option<i64>,
+    note: Option<&'a RunNote>,
+}
+
+impl Start<'_> {
+    fn secs(&self) -> Option<i64> {
+        self.session.duration().map(|d| d.as_secs().max(0))
+    }
+    fn bad(&self) -> bool {
+        self.outcome == Outcome::Crashed || self.note.is_some_and(|n| n.graphics_problem())
+    }
+}
+
+fn starts<'a>(ev: &'a Evidence) -> Vec<Start<'a>> {
+    let crashes: Vec<_> = ev.events.iter().collect();
+    ev.runs(&crashes)
+        .into_iter()
+        .map(|r| {
+            let s = r.session;
+            let crash_after = ev
+                .events
+                .iter()
+                .filter(|c| c.app_id.as_deref() == Some(ev.app_id.as_str()))
+                .filter(|c| {
+                    c.at >= s.start - crate::clock::secs(5)
+                        && s.end.is_none_or(|e| c.at <= e + crate::clock::secs(90))
+                })
+                .map(|c| crate::clock::between(s.start, c.at).as_secs().max(0))
+                .min();
+            Start {
+                session: s,
+                outcome: r.outcome,
+                crash_after,
+                note: ev.notes.get(s.start),
+            }
+        })
+        .collect()
+}
+
+/// How a start relates to the CachyPlay fix being tested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixUse {
+    /// CachyPlay started the game, so it added the fix (or it's not a CachyPlay fix).
+    Used,
+    /// CachyPlay was off, but the fix was in Steam's own launch options: it counts too.
+    InSteam,
+    /// CachyPlay knows it was off for this start and the fix wasn't in Steam: doesn't count.
+    NotUsed,
+}
+
+/// CachyPlay's launch record for a start, if it started it.
+fn launch_for<'a>(ev: &'a Evidence, s: &Session) -> Option<&'a crate::wrapper::LaunchRecord> {
+    ev.launches.iter().find(|l| {
+        l.app_id == ev.app_id
+            && crate::clock::wall(&l.started_at)
+                .is_some_and(|d| crate::clock::between(s.start, d).as_secs().abs() <= 10)
+    })
+}
+
+/// Whether the fix being tested was used for this start. A Proton switch lives in Steam and always
+/// counts. Without any CachyPlay launch record for the game, CachyPlay can't tell, and the start
+/// counts as before.
+fn fix_use(ev: &Evidence, s: &Session, fixes: &[&crate::fixes::Fix]) -> FixUse {
+    if fixes.is_empty()
+        || launch_for(ev, s).is_some()
+        || !ev.launches.iter().any(|l| l.app_id == ev.app_id)
+    {
+        return FixUse::Used;
+    }
+    let there = |fix: &crate::fixes::Fix| {
+        fix.env
+            .iter()
+            .all(|(k, v)| s.settings.iter().any(|x| x == &format!("{k}={v}")))
+            && fix.args.iter().all(|a| {
+                s.args
+                    .iter()
+                    .any(|x| crate::engine::same_option(ev.engine, a, x))
+            })
+    };
+    if fixes.iter().all(|f| there(f)) {
+        FixUse::InSteam
+    } else {
+        FixUse::NotUsed
+    }
+}
+
+/// Spellings games accept for the same graphics mode count as the same option, so `-dx12` typed
+/// in Steam matches CachyPlay's `-force-d3d12`.
+pub fn same_option(a: &str, b: &str) -> bool {
+    crate::engine::same_option(crate::engine::Engine::Unknown, a, b)
+}
+
+/// A fix's name for the game list: "Start in Direct3D 12" → "Direct3D 12".
+pub fn fix_short(label: &str) -> String {
+    if label == SEVERAL {
+        return "several changes".into();
+    }
+    if label.starts_with("Your settings") {
+        return "your own settings".into();
+    }
+    // "Start in Direct3D 12 or Switch to GE-Proton11-12" → "Direct3D 12 or GE-Proton11-12"
+    let short = |part: &str| {
+        part.trim_start_matches("Start in ")
+            .trim_start_matches("Switch to ")
+            .trim_start_matches("Turn on ")
+            .to_string()
+    };
+    label
+        .split(" or ")
+        .map(|p| p.split(", ").map(short).collect::<Vec<_>>().join(", "))
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+/// Every fix CachyPlay adds when the game starts (settings or game options), while a change is
+/// being tested. Empty for a Proton switch on its own: that lives in Steam and always counts.
+fn tested_fixes(ev: &Evidence, testing: bool) -> Vec<&crate::fixes::Fix> {
+    if !testing {
+        return vec![];
+    }
+    ev.fixes
+        .fixes
+        .iter()
+        .filter(|f| !f.temporary && !crate::fixes::for_performance(&f.id))
+        .filter(|f| !f.env.is_empty() || !f.args.is_empty())
+        .collect()
+}
+
+/// A plain name for something typed into Steam's launch options: `-dx12` is "Start in Direct3D 12".
+pub fn option_name(opt: &str) -> String {
+    for (probe, name) in [
+        ("-force-d3d12", "Start in Direct3D 12"),
+        ("-force-d3d11", "Start in Direct3D 11"),
+        ("-force-vulkan", "Start in Vulkan"),
+    ] {
+        if same_option(probe, opt) {
+            return name.into();
+        }
+    }
+    opt.to_string()
+}
+
+/// Launch options a start had that an earlier (bad) start didn't.
+fn new_options(engine: crate::engine::Engine, now: &Session, before: &Session) -> Vec<String> {
+    let args = now
+        .args
+        .iter()
+        .filter(|a| crate::engine::reads(engine, a))
+        .filter(|a| {
+            !before
+                .args
+                .iter()
+                .any(|b| crate::engine::same_option(engine, a, b))
+        });
+    let settings = now.settings.iter().filter(|x| !before.settings.contains(x));
+    args.chain(settings).cloned().collect()
+}
+
+fn has_options(engine: crate::engine::Engine, s: &Session, opts: &[String]) -> bool {
+    opts.iter().all(|o| {
+        s.args
+            .iter()
+            .any(|a| crate::engine::same_option(engine, a, o))
+            || s.settings.contains(o)
+    })
+}
+
+fn mins(secs: i64) -> String {
+    history::duration_text(crate::clock::secs(secs))
+}
+
+/// The clean-run length for this game, and the longest recent crash time it's based on.
+pub fn clean_length(ev: &Evidence, now: DateTime) -> (i64, Option<(i64, i64)>) {
+    let times: Vec<i64> = starts(ev)
+        .iter()
+        .filter(|s| s.session.start > now - crate::clock::days(LOOKBACK_DAYS))
+        .filter_map(|s| {
+            s.crash_after
+                .or_else(|| s.bad().then(|| s.secs()).flatten())
+        })
+        .collect();
+    match (times.iter().min(), times.iter().max()) {
+        (Some(&lo), Some(&hi)) => ((2 * hi).clamp(MIN_CLEAN, MAX_CLEAN), Some((lo, hi))),
+        _ => (DEFAULT_CLEAN, None),
+    }
+}
+
+/// The newest change being tested: (label, when).
+fn change(ev: &Evidence) -> Option<(String, DateTime)> {
+    let parse = |s: &str| crate::clock::wall(s);
+    let mut best: Option<(String, DateTime)> = ev
+        .fixes
+        .fixes
+        .iter()
+        .filter(|f| !f.temporary && !crate::fixes::for_performance(&f.id))
+        .filter_map(|f| Some((f.label.clone(), parse(&f.applied_at)?)))
+        .max_by_key(|x| x.1);
+    if let (Some(tool), Some(at)) = (&ev.switched_tool, ev.switched_at) {
+        if best.as_ref().is_none_or(|b| at > b.1) {
+            best = Some((format!("Switch to {}", crate::compat::friendly(tool)), at));
+        }
+    }
+    best
+}
+
+/// A start to ask "What happened?" about.
+#[derive(Debug, Clone, Serialize)]
+pub struct AskStart {
+    /// The start's key in the run notes ("2026-11-25T19:20:06").
+    pub start: String,
+    /// When it started, for people: "Today, 9:37 PM".
+    pub when: String,
+    pub secs: i64,
+    /// The change it came right after: "Start in Direct3D 12".
+    pub after: String,
+}
+
+/// The newest short start (under a minute) since the newest change, from the last week, with no
+/// answer yet and nothing that ran properly between the change and it. Its answer decides whether
+/// it counts against the change.
+fn ask_about(
+    all: &[Start],
+    changed: Option<&(String, DateTime)>,
+    now: DateTime,
+) -> Option<AskStart> {
+    let (label, at) = changed?;
+    let since: Vec<&Start> = all.iter().filter(|s| s.session.start >= *at).collect();
+    let s = since.iter().rev().find(|s| s.outcome == Outcome::Short)?;
+    let ran_before = since.iter().any(|x| {
+        x.session.start < s.session.start && matches!(x.outcome, Outcome::Played | Outcome::Ok)
+    });
+    let recent = crate::clock::between(s.session.start, now) < crate::clock::hours(24 * 7);
+    (s.note.is_none() && !ran_before && recent).then(|| AskStart {
+        start: crate::notes::key(s.session.start),
+        when: crate::clock::short(s.session.start),
+        secs: s.secs().unwrap_or(0),
+        after: label.clone(),
+    })
+}
+
+/// Every change made between the last start before the newest change and now. More than one means
+/// CachyPlay can't tell which one helped.
+fn changes_together(ev: &Evidence, newest: DateTime) -> Vec<String> {
+    let parse = |s: &str| crate::clock::wall(s);
+    let since = ev
+        .sessions
+        .iter()
+        .filter(|s| s.app_id == ev.app_id && s.start < newest)
+        .map(|s| s.start)
+        .max();
+    let after = |t: DateTime| since.is_none_or(|s| t > s);
+    let mut v: Vec<(DateTime, String)> = ev
+        .fixes
+        .fixes
+        .iter()
+        .filter(|f| !f.temporary && !crate::fixes::for_performance(&f.id))
+        .filter_map(|f| Some((parse(&f.applied_at)?, f.label.clone())))
+        .filter(|(t, _)| after(*t))
+        .collect();
+    if let (Some(tool), Some(at)) = (&ev.switched_tool, ev.switched_at) {
+        if after(at) {
+            v.push((at, format!("Switch to {}", crate::compat::friendly(tool))));
+        }
+    }
+    v.sort();
+    v.into_iter().map(|x| x.1).collect()
+}
+
+pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
+    let all = starts(ev);
+    let (needed, range) = clean_length(ev, now);
+    let needed_text = match range {
+        Some((lo, hi)) if lo == hi => format!(
+            "{} without a crash (it used to crash after {})",
+            mins(needed),
+            mins(hi)
+        ),
+        Some((lo, hi)) if hi < 60 => format!(
+            "{} without a crash (it used to crash within {lo}–{hi} s)",
+            mins(needed)
+        ),
+        Some((lo, hi)) => format!(
+            "{} without a crash (it used to crash within {}–{})",
+            mins(needed),
+            mins(lo),
+            mins(hi)
+        ),
+        None => format!("{} without a crash", mins(needed)),
+    };
+    let online_only = ev.notes.online_only;
+    let counts_mode = |s: &Start| !online_only || s.note.and_then(|n| n.online) == Some(true);
+    let changed = change(ev);
+    let credit = credit(ev, &all, needed, range, now);
+    // When what made the difference is in Steam's own launch options, every start uses it, so
+    // starts with CachyPlay off count too.
+    let in_steam = credit
+        .as_ref()
+        .is_some_and(|c| !c.names.is_empty() && c.typed.len() == c.names.len());
+    let fixes = tested_fixes(ev, changed.is_some() && !in_steam);
+    let after: Vec<&Start> = all
+        .iter()
+        .filter(|s| changed.as_ref().is_none_or(|c| s.session.start > c.1))
+        .filter(|s| fix_use(ev, s.session, &fixes) != FixUse::NotUsed)
+        .collect();
+    let running = all.iter().rev().find(|s| {
+        s.session.end.is_none()
+            && crate::clock::between(s.session.start, now) < crate::clock::hours(12)
+    });
+    let playing = running.map(|s| crate::clock::between(s.session.start, now).as_secs().max(0));
+    // Whether the start going on now will count once it ends: the fix is used (through CachyPlay
+    // or typed into Steam) and, for an online-only problem, it isn't known yet to be offline.
+    let playing_counts = running.is_some_and(|s| {
+        fix_use(ev, s.session, &fixes) != FixUse::NotUsed
+            && (!online_only || s.note.and_then(|n| n.online) != Some(false))
+    });
+    let ended_after: Vec<&&Start> = after.iter().filter(|s| s.session.end.is_some()).collect();
+    let clean: Vec<&&&Start> = ended_after
+        .iter()
+        .filter(|s| !s.bad() && counts_mode(s) && s.secs().unwrap_or(0) >= needed)
+        .collect();
+    let clean_secs: i64 = ended_after
+        .iter()
+        .filter(|s| !s.bad() && counts_mode(s) && s.secs().unwrap_or(0) >= 15)
+        .filter_map(|s| s.secs())
+        .sum();
+    let ask_online = online_only
+        .then(|| {
+            ended_after
+                .iter()
+                .rev()
+                .find(|s| !s.bad() && s.note.and_then(|n| n.online).is_none())
+        })
+        .flatten()
+        .map(|s| crate::notes::key(s.session.start));
+    let day = |t: DateTime| t.strftime("%b %-d").to_string();
+    let ask = ask_about(&all, changed.as_ref(), now);
+    let mut p = Progress {
+        ask,
+        stage: Stage::Unknown,
+        light: Light::Grey,
+        headline: String::new(),
+        detail: None,
+        fix_label: changed.as_ref().map(|c| c.0.clone()),
+        changed_at: changed.as_ref().map(|c| c.1),
+        needed_secs: needed,
+        needed_text,
+        clean_runs: clean.len(),
+        clean_secs,
+        playing_secs: playing,
+        playing_counts,
+        online_only,
+        ask_online,
+        steam_fix: None,
+    };
+    let set = |p: &mut Progress, stage, light, headline: String, detail: Option<String>| {
+        p.stage = stage;
+        p.light = light;
+        p.headline = headline;
+        p.detail = detail;
+    };
+
+    if let Some((label, at)) = &changed {
+        let together = changes_together(ev, *at);
+        let shown = if together.len() > 1 {
+            format!(
+                "{} changes at once ({})",
+                together.len(),
+                together.join(", ")
+            )
+        } else {
+            label.clone()
+        };
+        let label = &shown;
+        let verdict = ev
+            .fixes
+            .fixes
+            .iter()
+            .find(|f| Some(&f.label) == changed.as_ref().map(|c| &c.0))
+            .and_then(|f| f.verdict);
+        let bad_after = after.iter().filter(|s| s.bad()).count();
+        if verdict == Some(false) {
+            set(
+                &mut p,
+                Stage::NotWorking,
+                Light::Red,
+                format!("You said \"{label}\" didn't help"),
+                Some("Undo it and try the next suggestion.".into()),
+            );
+        } else if bad_after > 0 {
+            set(
+                &mut p,
+                Stage::NotWorking,
+                Light::Red,
+                format!("Crashed again after \"{label}\""),
+                Some(format!(
+                    "{} since {}. It may not be the cause; try the next suggestion.",
+                    history_count(bad_after, "bad start"),
+                    day(*at)
+                )),
+            );
+        } else if verdict == Some(true) {
+            set(
+                &mut p,
+                Stage::WorksWithFix,
+                Light::Green,
+                format!("Works with a fix: {label}"),
+                Some("You confirmed it works.".into()),
+            );
+        } else if clean.len() >= RUNS_FOR_WORKS || (clean.len() >= 2 && clean_secs >= 3600) {
+            // Checked before "playing now": a game that works doesn't go back to testing each
+            // time it's played.
+            set(
+                &mut p,
+                Stage::WorksWithFix,
+                Light::Green,
+                format!("Works with a fix: {label}"),
+                Some(format!(
+                    "{} since {} ({} in all).",
+                    history_count(clean.len(), "clean run"),
+                    day(*at),
+                    mins(clean_secs)
+                )),
+            );
+        } else if let Some(secs) = playing.filter(|_| after.iter().any(|s| s.session.end.is_none()))
+        {
+            set(
+                &mut p,
+                Stage::Testing,
+                Light::Yellow,
+                format!("Testing the fix: {label}"),
+                Some(format!("Playing now, {} of {}.", mins(secs), mins(needed))),
+            );
+        } else if !clean.is_empty() || clean_secs >= needed {
+            let left = RUNS_FOR_WORKS - clean.len().min(RUNS_FOR_WORKS);
+            set(
+                &mut p,
+                Stage::SeemsToWork,
+                Light::Yellow,
+                format!("Seems to work: {label}"),
+                Some(format!(
+                    "{} without a crash since {}. {} more to be sure.",
+                    mins(clean_secs),
+                    day(*at),
+                    history_count(left.max(1), "clean run")
+                )),
+            );
+        } else if !ended_after.is_empty() {
+            set(
+                &mut p,
+                Stage::Testing,
+                Light::Yellow,
+                format!("Testing the fix: {label}"),
+                Some(format!(
+                    "No crash so far, but too short to count yet ({} of {}).",
+                    mins(clean_secs),
+                    mins(needed)
+                )),
+            );
+        } else {
+            let msg = format!(
+                "Applied {}. Start the game to try it: a clean run is {}.",
+                day(*at),
+                p.needed_text
+            );
+            set(
+                &mut p,
+                Stage::Testing,
+                Light::Yellow,
+                format!("Testing the fix: {label}"),
+                Some(msg),
+            );
+        }
+        apply_credit(&mut p, credit.as_ref());
+        return p;
+    }
+
+    // No change being tested: judge by the latest starts.
+    let last_bad = all.iter().rev().find(|s| s.bad()).map(|s| s.session.start);
+    let clean_since_bad = all
+        .iter()
+        .filter(|s| last_bad.is_none_or(|b| s.session.start > b))
+        .filter(|s| {
+            s.session.end.is_some()
+                && !s.bad()
+                && counts_mode(s)
+                && s.secs().unwrap_or(0) >= needed.min(history::PLAYED)
+        })
+        .count();
+    let recent_bad = last_bad.filter(|b| *b > now - crate::clock::days(LOOKBACK_DAYS));
+    if let (Some(secs), None) = (playing, recent_bad) {
+        // Nothing has gone wrong lately, so there's nothing to test: it's just being played.
+        let ran_before = all
+            .iter()
+            .any(|s| s.session.end.is_some() && s.secs().unwrap_or(0) >= history::SHORT);
+        set(
+            &mut p,
+            if ran_before {
+                Stage::RunsFine
+            } else {
+                Stage::Unknown
+            },
+            if ran_before {
+                Light::Green
+            } else {
+                Light::Grey
+            },
+            "Playing now".into(),
+            Some(format!("{} so far.", mins(secs))),
+        );
+    } else if let Some(secs) = playing {
+        set(
+            &mut p,
+            Stage::Testing,
+            if last_bad.is_some() && clean_since_bad == 0 {
+                Light::Red
+            } else {
+                Light::Yellow
+            },
+            "Playing now".into(),
+            Some(format!("{} so far.", mins(secs))),
+        );
+        if last_bad.is_some() {
+            p.detail = Some(format!("{} so far; {}.", mins(secs), p.needed_text));
+        }
+    } else if let Some(b) = last_bad.filter(|b| *b > now - crate::clock::days(LOOKBACK_DAYS)) {
+        // It crashed, then launch options were added in Steam, and it has run clean with them:
+        // that's a fix too, whoever typed it.
+        let bad_start = all.iter().rev().find(|s| s.bad());
+        let qualifies = |s: &&Start| {
+            s.session.start > b
+                && s.session.end.is_some()
+                && !s.bad()
+                && counts_mode(s)
+                && s.secs().unwrap_or(0) >= needed.min(history::PLAYED)
+        };
+        let opts = all
+            .iter()
+            .rev()
+            .find(|s| qualifies(s))
+            .zip(bad_start)
+            .map(|(good, bad)| new_options(ev.engine, good.session, bad.session))
+            .unwrap_or_default();
+        let with_opts: Vec<&Start> = all
+            .iter()
+            .filter(|s| qualifies(s) && has_options(ev.engine, s.session, &opts))
+            .collect();
+        if !opts.is_empty() && !with_opts.is_empty() {
+            let label = opts
+                .iter()
+                .map(|o| option_name(o))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let typed = opts.join(" ");
+            let secs: i64 = with_opts.iter().filter_map(|s| s.secs()).sum();
+            p.fix_label = Some(label.clone());
+            p.steam_fix = Some(typed.clone());
+            p.changed_at = with_opts
+                .first()
+                .map(|s| s.session.start - crate::clock::secs(1));
+            p.clean_runs = with_opts.len();
+            p.clean_secs = secs;
+            let n = history_count(with_opts.len(), "clean run");
+            if with_opts.len() >= RUNS_FOR_WORKS || (with_opts.len() >= 2 && secs >= 3600) {
+                set(
+                    &mut p,
+                    Stage::WorksWithFix,
+                    Light::Green,
+                    format!("Works with a fix: {label}"),
+                    Some(format!(
+                        "{n} with {typed} in Steam's launch options since the last problem on {}.",
+                        day(b)
+                    )),
+                );
+            } else {
+                set(
+                    &mut p,
+                    Stage::SeemsToWork,
+                    Light::Yellow,
+                    format!("Seems to work: {label}"),
+                    Some(format!(
+                        "{n} with {typed} in Steam's launch options since the last problem on {}. {} more to be sure.",
+                        day(b),
+                        history_count(RUNS_FOR_WORKS.saturating_sub(with_opts.len()), "clean run")
+                    )),
+                );
+            }
+        } else if clean_since_bad > 0 {
+            set(
+                &mut p,
+                Stage::RunsFine,
+                Light::Green,
+                "Runs fine again".into(),
+                Some(format!(
+                    "{} since the last problem on {}.",
+                    history_count(clean_since_bad, "clean run"),
+                    day(b)
+                )),
+            );
+        } else {
+            set(
+                &mut p,
+                Stage::NotWorking,
+                Light::Red,
+                "Not working".into(),
+                None,
+            );
+        }
+    } else if all
+        .iter()
+        .any(|s| s.session.end.is_some() && s.secs().unwrap_or(0) >= history::SHORT)
+    {
+        set(
+            &mut p,
+            Stage::RunsFine,
+            Light::Green,
+            "Runs fine".into(),
+            None,
+        );
+    } else if !all.is_empty() {
+        set(
+            &mut p,
+            Stage::Unknown,
+            Light::Grey,
+            "Not enough play to tell".into(),
+            None,
+        );
+    } else {
+        set(
+            &mut p,
+            Stage::Unknown,
+            Light::Grey,
+            "Not played since CachyPlay started watching".into(),
+            None,
+        );
+    }
+    apply_credit(&mut p, credit.as_ref());
+    p
+}

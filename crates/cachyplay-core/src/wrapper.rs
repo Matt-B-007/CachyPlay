@@ -20,12 +20,17 @@ use std::time::Instant;
 pub struct LaunchRecord {
     pub app_id: String,
     pub started_at: String,
+    #[serde(default)]
     pub runtime_secs: f64,
     pub exit_code: Option<i32>,
     pub signal: Option<i32>,
+    #[serde(default)]
     pub failed: bool,
+    #[serde(default)]
     pub passthrough: bool,
+    #[serde(default)]
     pub applied: Vec<String>,
+    #[serde(default)]
     pub skipped: Vec<String>,
     pub prep_error: Option<String>,
     /// Written when the game starts and cleared when it closes. Still true after hours means the
@@ -106,13 +111,28 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
             ));
         }
     }
+    // Recording chosen in the window ("next start" or "every start"), unless something else
+    // already sets up MangoHud.
+    if !plan.env.iter().any(|(k, _, _)| k == "MANGOHUD_CONFIG")
+        && std::env::var_os("MANGOHUD_CONFIG").is_none()
+        && crate::perf::record_this_start(paths, app_id)
+    {
+        plan.env
+            .push(("MANGOHUD".into(), "1".into(), "Record frame times".into()));
+        plan.env.push((
+            "MANGOHUD_CONFIG".into(),
+            crate::perf::MANGOHUD_CONFIG.into(),
+            "Record frame times".into(),
+        ));
+    }
     // "Record performance": MangoHud logs FPS and frame times without showing its overlay.
     if plan
         .env
         .iter()
         .any(|(k, v, _)| k == "MANGOHUD_CONFIG" && v.contains("autostart_log"))
     {
-        let dir = paths.state.join("performance");
+        // One folder per game, so a recording is never shown for the wrong game.
+        let dir = crate::perf::dir(paths).join(app_id);
         let _ = std::fs::create_dir_all(&dir);
         for e in plan
             .env
@@ -435,10 +455,13 @@ fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
     argv.extend(command.iter().cloned());
     // A fix that's already in Steam's own launch options (even spelled differently, like -dx12
     // for -force-d3d12) isn't added a second time.
+    // Only a spelling the game's engine reads counts: `-dx12` typed for a Unity game doesn't stop
+    // CachyPlay adding `-force-d3d12`.
+    let engine = crate::engine::from_launch(command);
     let already = |a: &String| {
         command.iter().any(|c| {
             c.to_str()
-                .is_some_and(|c| crate::progress::same_option(c, a))
+                .is_some_and(|c| crate::engine::same_option(engine, c, a))
         })
     };
     argv.extend(

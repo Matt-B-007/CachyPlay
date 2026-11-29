@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Window commands for suggested fixes, the game page's insights, the PC check and Windows files.
+
+use super::*;
+
+/* ---------- suggested fixes ---------- */
+
+#[tauri::command]
+pub(super) async fn apply_fix(app_id: String, id: String) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths()?;
+        let c = ctx(&p)?;
+        let g = c
+            .steam
+            .find_game(&app_id)
+            .ok_or_else(|| format!("Game {app_id} is not installed"))?;
+        let bin = library::installed_cli(&p);
+        cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
+            .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Undo one applied change, saying why: "worse" or "didnt_help" rule it out for this game,
+/// "testing" doesn't.
+#[tauri::command(async)]
+pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let reason = Some(reason.as_str()).filter(|r| ["worse", "didnt_help", "testing"].contains(r));
+    let _ = cachyplay_core::tries::record_off(&p, &app_id, &id, reason);
+    let msg = if id.starts_with("proton:") {
+        if cachyplay_core::live::steam_state(&c.proc_root)
+            != cachyplay_core::live::SteamState::Closed
+        {
+            let g = game_of(&c, &app_id)?;
+            let what = cachyplay_core::live::Action::UndoTool {
+                app_id: app_id.clone(),
+            };
+            cachyplay_core::live::enqueue(&p, what).map_err(|e| format!("{e:#}"))?;
+            return Ok(format!(
+                "{}'s Proton version goes back when Steam closes.",
+                g.name
+            ));
+        }
+        cachyplay_core::compat::undo(&c, &app_id).map_err(|e| format!("{e:#}"))?;
+        "Proton version put back.".to_string()
+    } else if id == "shader_cache" {
+        let g = game_of(&c, &app_id)?;
+        if cachyplay_core::shadercache::has_aside(&g) {
+            cachyplay_core::shadercache::undo(&c, &g).map_err(|e| format!("{e:#}"))?;
+        }
+        cachyplay_core::fixes::remove(&p, &app_id, &id).map_err(|e| format!("{e:#}"))?;
+        "Old shader cache put back.".to_string()
+    } else {
+        cachyplay_core::fixes::remove(&p, &app_id, &id).map_err(|e| format!("{e:#}"))?;
+        "Undone. The game starts without it next time.".to_string()
+    };
+    Ok(match reason {
+        Some("worse") | Some("didnt_help") => format!("{msg} It's crossed off for this game."),
+        _ => msg,
+    })
+}
+
+/// "Try again": offer a ruled-out change once more.
+#[tauri::command(async)]
+pub(super) fn try_again(app_id: String, id: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::tries::try_again(&p, &app_id, &id).map_err(|e| format!("{e:#}"))
+}
+
+/* ---------- game page: summary, fixes, history, help ---------- */
+
+pub(super) fn game_of(c: &Ctx, app_id: &str) -> CmdResult<cachyplay_core::steam::Game> {
+    c.steam
+        .find_game(app_id)
+        .ok_or_else(|| format!("Game {app_id} is not installed"))
+}
+
+#[tauri::command]
+pub(super) async fn game_insights(app_id: String) -> CmdResult<cachyplay_core::advice::Insights> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths()?;
+        let c = ctx(&p)?;
+        let g = game_of(&c, &app_id)?;
+        Ok(cachyplay_core::advice::insights(&c, &g))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// "Fix it": apply the suggestion the summary picked (a fix or a Proton switch).
+#[tauri::command]
+pub(super) async fn fix_it(app_id: String) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths()?;
+        let c = ctx(&p)?;
+        let g = game_of(&c, &app_id)?;
+        let ins = cachyplay_core::advice::insights(&c, &g);
+        let Some(id) = ins.summary.fix_id.clone() else {
+            return Err("There's nothing CachyPlay can change with one click for this game right now.".into());
+        };
+        let s = ins.suggestions.iter().find(|s| s.id == id).ok_or("That suggestion is gone; refresh and try again.")?;
+        if let Some(tool) = &s.switch_tool {
+            cachyplay_core::compat::switch(&c, &app_id, tool).map_err(|e| format!("{e:#}"))?;
+            return Ok(format!("Switched {} to {}. Start it from Steam to try it; CachyPlay will ask if it worked.", g.name, tool.display));
+        }
+        let bin = library::installed_cli(&p);
+        cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
+            .map(|m| format!("{m} CachyPlay will ask if it worked after you play."))
+            .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The answer to "Did it work?".
+#[tauri::command(async)]
+pub(super) fn set_verdict(app_id: String, id: String, worked: bool) -> CmdResult<String> {
+    let p = paths()?;
+    cachyplay_core::fixes::set_verdict(&p, &app_id, &id, worked).map_err(|e| format!("{e:#}"))?;
+    Ok(if worked {
+        "Great, noted. This fix stays on.".into()
+    } else {
+        "Noted. Try the next suggestion, or undo this one.".into()
+    })
+}
+
+#[tauri::command(async)]
+pub(super) fn pc_check() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
+    let p = paths()?;
+    let libraries = ctx(&p)
+        .map(|c| c.steam.library_folders())
+        .unwrap_or_default();
+    Ok(cachyplay_core::pccheck::pc_checks(
+        &cachyplay_core::pccheck::Root::system(),
+        &libraries,
+    ))
+}
+
+#[tauri::command(async)]
+pub(super) fn self_test() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
+    Ok(cachyplay_core::pccheck::self_test(&paths()?))
+}
+
+#[tauri::command(async)]
+pub(super) fn reset_prefix(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = game_of(&c, &app_id)?;
+    cachyplay_core::prefix::reset(&c, &g).map_err(|e| format!("{e:#}"))?;
+    Ok(format!("{}'s Windows files were set aside. Steam makes fresh ones the next time you start it. Undo puts the old ones back.", g.name))
+}
+
+#[tauri::command(async)]
+pub(super) fn undo_prefix_reset(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = game_of(&c, &app_id)?;
+    cachyplay_core::prefix::undo(&c, &g).map_err(|e| format!("{e:#}"))?;
+    Ok(format!("Put {}'s earlier Windows files back.", g.name))
+}
+
+#[tauri::command(async)]
+pub(super) fn delete_kept_prefixes(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = game_of(&c, &app_id)?;
+    let freed = cachyplay_core::prefix::delete_kept(&c, &g).map_err(|e| format!("{e:#}"))?;
+    Ok(format!(
+        "Deleted the old copies of {}'s Windows files and freed {}.",
+        g.name,
+        cachyplay_core::prefix::human_size(freed)
+    ))
+}
+
+#[tauri::command]
+pub(super) async fn protondb_rating(app_id: String) -> CmdResult<Option<serde_json::Value>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths()?;
+        if !update::Settings::load(&p).protondb {
+            return Ok(None);
+        }
+        Ok(cachyplay_core::protondb::rating(&p, &app_id).map(|r| {
+            serde_json::json!({"tier": r.tier, "trending": r.trending, "reports": r.reports, "meaning": r.meaning(),
+                "url": format!("https://www.protondb.com/app/{app_id}")})
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

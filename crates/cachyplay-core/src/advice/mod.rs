@@ -50,6 +50,10 @@ pub struct Evidence {
     /// Which DirectX translation layer the Proton log shows: "dxvk" or "vkd3d".
     pub proton_layer: Option<String>,
     pub is_unity: bool,
+    /// The game's engine, from its files: decides which spelling of an option it reads.
+    pub engine: crate::engine::Engine,
+    /// Frame-time recordings of this game, oldest first.
+    pub performance: Vec<crate::perf::Recorded>,
     pub uses_proton: bool,
     pub launches: Vec<LaunchRecord>,
     pub fixes: GameFixes,
@@ -157,6 +161,14 @@ pub struct Suggestion {
 }
 
 impl Evidence {
+    /// This game's starts with outcomes, using what the player said about short ones.
+    pub fn runs<'a>(
+        &'a self,
+        crashes: &[&crate::crashmatch::CrashEvent],
+    ) -> Vec<crate::history::Run<'a>> {
+        crate::history::runs_noted(&self.sessions, &self.app_id, crashes, &self.notes)
+    }
+
     pub fn now(&self) -> DateTime {
         self.now.unwrap_or_else(crate::clock::now_local)
     }

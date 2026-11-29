@@ -19,6 +19,7 @@ pub const APP_COMM: &str = "cachyplay-gui";
 struct Marker {
     pid: u32,
     started: String,
+    #[serde(default)]
     version: String,
 }
 

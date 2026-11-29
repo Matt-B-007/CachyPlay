@@ -53,7 +53,7 @@ function renderMain() {
   }
   const main = $("main");
   const scroll = main.scrollTop;
-  main.replaceChildren(...[...banners(), gameHead(d), track(d), tabs(d), h("div", { class: "tab-panel", role: "tabpanel", id: "tab-panel" }, ...panel(d))].filter(Boolean));
+  main.replaceChildren(...[gameHead(d), track(d), tabs(d), h("div", { class: "tab-panel", role: "tabpanel", id: "tab-panel" }, ...panel(d))].filter(Boolean));
   main.scrollTop = scroll;
   loadCover(d.summary.app_id, "large").then((url) => {
     const box = main.querySelector(".hero-cover");
@@ -77,7 +77,8 @@ const STAGE_LABEL = { not_working: "Not working", testing: "Testing a fix", seem
 function stageLabel(d) {
   const p = insightsFor(d.summary.app_id)?.progress;
   if (!p) return null;
-  if (p.playing_secs != null && p.stage !== "works_with_fix") return "Playing now";
+  // "Playing now" has its own mark next to this chip; the chip keeps saying where the game is.
+  if (p.playing_secs != null && !STAGE_LABEL[p.stage]) return "Playing now";
   const listed = (state.overview.games.find((g) => g.app_id === d.summary.app_id) || d.summary).stage;
   if (p.stage === "works_with_fix" && listed && listed.startsWith("Works with a fix")) return listed;
   return STAGE_LABEL[p.stage] || null;
@@ -144,8 +145,10 @@ function gameHead(d) {
       h("div", { class: "hero-title" },
         h("h1", {}, s.name),
         h("span", { class: `light-chip ${chipLight}` }, h("span", { class: `light ${chipLight}` }), label || statusText(listed)),
+        livePlaying(s.app_id) != null ? h("span", { class: "playing-chip" }, h("span", { class: "dot" }), "Playing now") : null,
         rating ? h("button", { class: `protondb ${rating.tier}`, title: `${rating.meaning} (${rating.reports} reports on ProtonDB)`, onclick: () => openUrl(rating.url) }, `ProtonDB: ${rating.tier}`) : null),
-      ins ? h("p", { class: "head-facts" }, headFacts(d, ins)) : null),
+      ins ? h("p", { class: "head-next" }, nextStep(d, ins)) : null,
+      ins ? h("p", { class: "head-facts" }, setupLine(ins) || headFacts(d, ins)) : null),
     switchCard(d));
 }
 
@@ -181,6 +184,42 @@ function switchCard(d) {
     s.waiting ? h("button", { class: "link small", onclick: () => cancelWaiting(s.app_id) }, "Cancel") : null);
 }
 
+function capitalise(text) {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/* The one sentence under the title: what to do now. */
+function nextStep(d, ins) {
+  const s = d.summary;
+  const p = ins.progress;
+  const sum = ins.summary;
+  const playing = livePlaying(s.app_id);
+  const testing = p && ["testing", "seems_to_work"].includes(p.stage);
+  if (playing != null) {
+    const mins = Math.max(0, Math.round(playing / 60));
+    if (testing && !p.playing_counts) return `Playing now, ${mins} min in. ${notCountingText(s)}.`;
+    if (testing) {
+      return playing >= p.needed_secs
+        ? `Playing now, ${mins} min in. This run is clean: it counts once you quit.`
+        : `Playing now, ${mins} min in. Keep playing: ${Math.ceil((p.needed_secs - playing) / 60)} more min and this run counts.`;
+    }
+    return `Playing now, ${mins} min in.`;
+  }
+  if (testing) {
+    const left = Math.max(0, 3 - p.clean_runs);
+    return `Play as usual. ${left === 1 ? "One more clean run" : `${left} more clean runs`} of ${duration(p.needed_secs)} and the fix is confirmed.`;
+  }
+  if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place.";
+  if (["grey", "green"].includes(sum.light)) return s.enabled ? "Nothing to do. CachyPlay checks every start." : "Nothing to do.";
+  return sum.todo || sum.what;
+}
+
+/* "GE-Proton11-12, Direct3D 12": what the game runs on. */
+function setupLine(ins) {
+  const tool = ins.this_setup && ins.this_setup.tool;
+  return [tool, ins.this_graphics].filter(Boolean).join(", ");
+}
+
 /* Why the start going on now won't count as a clean run. With CachyPlay on, the game was started
    before it was turned on (or not from Steam), so a restart from Steam puts the fix in. */
 function notCountingText(s) {
@@ -200,17 +239,13 @@ function track(d) {
   const fix = p.fix_label;
   const playing = livePlaying(d.summary.app_id);
   // While a test run is going: how far it is, ticking every minute.
-  const clean = playing != null && at === 2
-    ? (p.playing_counts
-      ? `This run: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)}${playing >= p.needed_secs ? ". It counts once you quit" : ""} · ${Math.min(p.clean_runs, 3)} of 3 so far`
-      : `${notCountingText(d.summary)} · ${Math.min(p.clean_runs, 3)} of 3 so far`)
-    : `${Math.min(p.clean_runs, 3)} of 3 clean runs of ${duration(p.needed_secs)}`;
+  const clean = `${Math.min(p.clean_runs, 3)} of 3 clean runs`;
   const steps = [
     [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
-      firstBad ? `${shortDay(firstBad.start)}: ${firstBad.text}` : "Found by CachyPlay"],
+      firstBad ? `${capitalise(shortDay(firstBad.start))}, ${firstBad.text.replace(/^(graphics )?crash(ed)? /i, "")}` : "Found by CachyPlay"],
     [at > 1 ? "Tried a fix" : "Try a fix", at > 1 && fix ? fix : "You are here: pick the next one"],
     [at > 2 ? "Tested" : "Testing", at > 2 ? `${p.clean_runs} clean ${p.clean_runs === 1 ? "run" : "runs"}` : at === 2 ? clean : `3 clean runs of ${duration(p.needed_secs)}`],
-    ["Works with a fix", at > 2 ? "Done. Nothing to do." : "Kept, and you can share it"],
+    ["Works with a fix", at > 2 ? "Done. Nothing to do." : "After 3 clean runs"],
   ];
   return h("ol", { class: "track", "aria-label": "Progress" }, steps.map(([title, detail], i) => {
     const cls = i < at ? "done" : i === at ? "now" : "";
@@ -308,39 +343,7 @@ function card(cls, ...kids) {
   return h("article", { class: `card ${cls || ""}` }, ...kids);
 }
 
-/* ---------- Overview ---------- */
-function overviewTab(d) {
-  const s = d.summary;
-  const ins = insightsFor(s.app_id);
-  const list = ins ? ins.suggestions : undefined;
-  const out = [];
-
-  // "Did it work?" comes first: the answer makes everything else smarter.
-  for (const x of isWorking(s.app_id) ? [] : (list || []).filter((x) => x.ask_verdict)) {
-    out.push(card("ask",
-      h("h2", {}, `Did "${x.title}" help?`),
-      h("p", { class: "muted" }, `You've played ${s.name} since you applied it.`),
-      h("div", { class: "actions" },
-        h("button", { class: "primary", onclick: () => setVerdict(s.app_id, x.id, true) }, "Yes, it works now"),
-        h("button", { class: "secondary", onclick: () => setVerdict(s.app_id, x.id, false) }, "No, still broken"))));
-  }
-
-  for (const x of (list || []).filter((x) => x.heads_up && x.status === "new")) {
-    out.push(card("ask heads-up",
-      h("h2", {}, x.title),
-      ...x.why.map((w) => h("p", { class: "muted" }, w)),
-      !s.enabled ? h("p", { class: "note" }, "The CachyPlay switch for this game must be on for it to be used.") : null,
-      h("div", { class: "actions" },
-        h("button", { class: "primary", onclick: (e) => applyFix(s.app_id, x.id, e.currentTarget) }, "Turn on Direct3D 12"),
-        h("span", { class: "fix-caption" }, "You can undo it on the Fixes tab."))));
-  }
-  out.push(brief(d));
-  const side = [upNextCard(d), ruledOutCard(d)].filter(Boolean);
-  if (!side.length) side.push(pathCard(d));
-  out.push(h("div", { class: "overview" }, startsChartCard(d), h("div", { class: "stack" }, ...side)));
-  if (ins && ins.working && ins.working.length && ins.summary && ins.summary.light === "red") out.push(compareCard(ins));
-  return out;
-}
+/* ---------- Overview: see overview.js ---------- */
 
 /* The mission brief: what happened, why, what to do, and one main button. For a game that works
    with a fix, the middle and right say where the fix lives and offer to keep it in Steam. */
@@ -486,7 +489,7 @@ function startsChartCard(d) {
   const runs = items.filter((it) => it.kind === "run").slice(-14);
   if (!runs.length) {
     return card("grow chart-card",
-      h("h2", { class: "card-title" }, "Recent starts"),
+      h("h2", { class: "card-title" }, "Starts at a glance"),
       h("p", { class: "muted" }, ins ? (d.summary.enabled ? "Start the game from Steam and it shows up here." : "Starts show up here once you play the game from Steam.") : "Loading…"));
   }
   const SLOT = 46, TOP = 22, H = 96, W = runs.length * SLOT + 16;
@@ -530,7 +533,7 @@ function startsChartCard(d) {
   const chart = svg("svg", { class: "starts-chart", width: W, height: TOP + H + 24, viewBox: `0 0 ${W} ${TOP + H + 24}`, role: "group", "aria-label": "Recent starts, oldest first" }, ...kids);
   const anyOff = runs.some((r) => !r.through_cachyplay);
   return card("grow chart-card",
-    h("div", { class: "chart-head" }, h("h2", { class: "card-title" }, "Recent starts"), h("span", { class: "sys-detail" }, "Bar height = minutes played")),
+    h("div", { class: "chart-head" }, h("h2", { class: "card-title" }, "Starts at a glance"), h("span", { class: "sys-detail" }, "Bar height = minutes played")),
     h("div", { class: "chart-scroll" }, chart),
     h("ul", { class: "legend" },
       h("li", {}, h("span", { class: "key bar-good" }), "Ran fine"),
@@ -622,7 +625,7 @@ function eventRow(it) {
   return h("li", { class: "tl-event tl-" + it.what }, h("span", { class: "when" }, when(it.at)), h("span", {}, it.text));
 }
 
-const NOTE_CHOICES = [["fine", "Ran fine"], ["black_screen", "Black screen"], ["stutter", "Stutter"], ["glitches", "Graphics glitches"], ["crash", "Crashed to desktop"], ["network", "Network lag"]];
+const NOTE_CHOICES = [["quit", "Closed it myself"], ["fine", "Ran fine"], ["black_screen", "Black screen"], ["stutter", "Stutter"], ["glitches", "Graphics glitches"], ["crash", "Crashed to desktop"], ["network", "Network lag"]];
 
 function runRow(d, r, items, ins) {
   const newestEnded = items.find((x) => x.kind === "run" && !x.running);

@@ -73,7 +73,7 @@ pub fn driver_context(ev: &Evidence) -> Option<DriverContext<'_>> {
         .max_by_key(|u| u.at)
         .copied();
     let all: Vec<&CrashEvent> = ev.events.iter().collect();
-    let runs = history::runs(&ev.sessions, &ev.app_id, &all);
+    let runs = ev.runs(&all);
     let crashes_within = runs
         .iter()
         .filter(|r| r.outcome == history::Outcome::Crashed)

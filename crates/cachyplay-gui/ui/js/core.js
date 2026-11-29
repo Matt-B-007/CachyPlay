@@ -148,18 +148,47 @@ function renderChrome() {
       : kind === "busy" ? "Changes are waiting for Steam to close." : "Steam is open and CachyPlay can read it.";
     chip.replaceChildren(
       h("span", { class: "dot" }),
-      h("span", {}, st === "closing" ? "Steam is closing…" : st === "running"
-        ? (waiting ? `Steam is open · ${waiting} waiting` : "Steam is open") : "Steam is closed"),
-      h("span", { class: "who" }, o.steam.persona || `account ${o.steam.account_id}`)
+      h("span", { class: "steam-lines" },
+        h("span", {}, st === "closing" ? "Steam is closing…" : st === "running"
+          ? (waiting ? `Steam is open, ${waiting} waiting` : "Steam is open") : "Steam is closed"),
+        h("span", { class: "who" }, `Signed in as ${o.steam.persona || `account ${o.steam.account_id}`}`))
     );
   } else {
     chip.className = "steam-chip missing";
     chip.title = o.steam_error || "Install Steam and log in once.";
     chip.replaceChildren(h("span", { class: "dot" }), h("span", {}, "Steam not found"));
   }
+  updateNotices();
 }
 
-/* Banners that apply to the whole app, shown above the game. */
+/* App-wide notices: behind the Notices button on every page, and shown in full on Library. */
+function updateNotices() {
+  const list = state.overview ? banners() : [];
+  const btn = $("open-notices");
+  btn.hidden = !list.length;
+  const bad = list.some((b) => b.classList.contains("bad"));
+  btn.className = `notices-btn${bad ? " bad" : list.some((b) => b.classList.contains("warn")) ? " warn" : ""}`;
+  $("notices-count").textContent = String(list.length);
+  btn.setAttribute("aria-label", `Notices: ${list.length}`);
+  const panel = $("notices-panel");
+  panel.replaceChildren(h("h2", {}, "Notices"), ...list);
+  if (!list.length) closeNotices();
+}
+
+function openNotices() {
+  const panel = $("notices-panel");
+  panel.hidden = false;
+  $("open-notices").setAttribute("aria-expanded", "true");
+  const first = panel.querySelector("button");
+  if (first) first.focus();
+}
+
+function closeNotices() {
+  $("notices-panel").hidden = true;
+  $("open-notices").setAttribute("aria-expanded", "false");
+}
+
+/* Banners that apply to the whole app. */
 function banners() {
   const o = state.overview;
   const out = [];

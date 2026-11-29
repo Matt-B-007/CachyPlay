@@ -98,6 +98,7 @@ pub const GUI_BIN: &str = "cachyplay-gui";
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Manifest {
     pub version: String,
+    #[serde(default)]
     pub files: Vec<PathBuf>,
 }
 

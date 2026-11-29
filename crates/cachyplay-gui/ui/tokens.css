@@ -49,6 +49,13 @@
   --success: #6EE7B7;
   --warning: #FBBF24;
   --error: #F87171;
+  /* Lag spike causes, one colour each, apart in lightness as well as hue. */
+  --cause-shaders: #5B9BE6;
+  --cause-heat: #F5C26B;
+  --cause-memory: #C49BF8;
+  --cause-timer: #F08CC0;
+  --cause-unknown: #8D99AB;
+  --chart-clock: #7FA7D9;
 
   /* CachyPlay's accent (aerospace orange) and the ink on filled accent buttons (dark ink) */
   --accent-default: #FF7A45;
@@ -102,6 +109,12 @@
   --success: #047857;
   --warning: #975A06;
   --error: #B91C1C;
+  --cause-shaders: #1D5FB4;
+  --cause-heat: #A45F00;
+  --cause-memory: #7E22CE;
+  --cause-timer: #BE185D;
+  --cause-unknown: #5D6B7E;
+  --chart-clock: #3B6FB0;
 
   /* A darker orange for light backgrounds, with white ink on filled buttons */
   --accent-default: #B23A0A;

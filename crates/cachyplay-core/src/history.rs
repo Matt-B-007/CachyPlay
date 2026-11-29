@@ -84,6 +84,29 @@ pub fn runs<'a>(sessions: &'a [Session], app_id: &str, crashes: &[&CrashEvent]) 
     out
 }
 
+/// [`runs`], using what the player said about short starts: one they closed themselves says nothing
+/// about the game and is left out; one they said crashed or stayed black counts as a crash.
+pub fn runs_noted<'a>(
+    sessions: &'a [Session],
+    app_id: &str,
+    crashes: &[&CrashEvent],
+    notes: &crate::notes::RunNotes,
+) -> Vec<Run<'a>> {
+    runs(sessions, app_id, crashes)
+        .into_iter()
+        .filter_map(|mut r| {
+            if r.outcome == Outcome::Short {
+                match notes.get(r.session.start).map(|n| n.kind.as_str()) {
+                    Some("quit") => return None,
+                    Some("crash" | "black_screen") => r.outcome = Outcome::Crashed,
+                    _ => {}
+                }
+            }
+            Some(r)
+        })
+        .collect()
+}
+
 /// The game used to work and has been failing since.
 #[derive(Debug, Clone)]
 pub struct Trouble<'a> {

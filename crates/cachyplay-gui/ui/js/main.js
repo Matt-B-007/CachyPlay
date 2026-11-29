@@ -6,6 +6,10 @@
 $("open-settings").addEventListener("click", () => openSettings());
 $("go-home").addEventListener("click", () => { closeSettings(); goHome(); });
 $("open-help").addEventListener("click", (e) => { e.stopPropagation(); toggleHelp(); });
+$("open-notices").addEventListener("click", (e) => { e.stopPropagation(); $("notices-panel").hidden ? openNotices() : closeNotices(); });
+$("notices-panel").addEventListener("click", (e) => e.stopPropagation());
+$("notices-panel").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeNotices(); $("open-notices").focus(); } });
+document.addEventListener("click", () => { if (!$("notices-panel").hidden) closeNotices(); });
 for (const b of document.querySelectorAll("[data-help]")) b.addEventListener("click", () => helpAction(b.dataset.help));
 $("help-menu").addEventListener("keydown", (e) => {
   const items = [...$("help-menu").querySelectorAll("button")];

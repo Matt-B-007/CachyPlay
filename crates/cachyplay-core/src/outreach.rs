@@ -8,11 +8,7 @@ use crate::history;
 
 /// A few lines a developer can act on, without personal details.
 pub fn developer_report(ev: &Evidence, driver: Option<&str>, gpu: Option<&str>) -> String {
-    let runs = history::runs(
-        &ev.sessions,
-        &ev.app_id,
-        &ev.events.iter().collect::<Vec<_>>(),
-    );
+    let runs = ev.runs(&ev.events.iter().collect::<Vec<_>>());
     let trouble = history::trouble(&runs);
     let mut lines = Vec::new();
     let version = ev

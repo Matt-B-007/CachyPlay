@@ -42,7 +42,7 @@ pub(crate) fn same_tool(a: &str, b: &str) -> bool {
 pub(crate) fn crashed_on(ev: &Evidence) -> Vec<(String, usize)> {
     let all: Vec<&CrashEvent> = ev.events.iter().collect();
     let mut out: Vec<(String, usize)> = Vec::new();
-    for r in history::runs(&ev.sessions, &ev.app_id, &all) {
+    for r in ev.runs(&all) {
         if r.outcome != history::Outcome::Crashed {
             continue;
         }
@@ -104,7 +104,8 @@ pub(crate) fn compat_suggestion(
         // which ends once the game stops crashing): (tool, starts, crashes).
         let since_switch: Option<(String, usize, usize)> = ev.switched_at.and_then(|at| {
             let crashes: Vec<&CrashEvent> = ev.events.iter().collect();
-            let on_it: Vec<_> = history::runs(&ev.sessions, &ev.app_id, &crashes)
+            let on_it: Vec<_> = ev
+                .runs(&crashes)
                 .into_iter()
                 .filter(|r| {
                     r.session.start > at

@@ -61,6 +61,49 @@ pub fn now_rfc3339_secs() -> String {
     rfc3339_secs(&now())
 }
 
+/// Whether the system's language settings use a 12-hour clock ("9:37 PM") rather than 24-hour
+/// ("21:37"). Read from LC_ALL, then LC_TIME, then LANG, as the window's own formatting does.
+pub fn uses_12_hour() -> bool {
+    let locale = ["LC_ALL", "LC_TIME", "LANG"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .find(|v| !v.is_empty())
+        .unwrap_or_default();
+    twelve_hour_locale(&locale)
+}
+
+fn twelve_hour_locale(locale: &str) -> bool {
+    // Regions where the 12-hour clock is the everyday one.
+    const TWELVE: &[&str] = &["US", "CA", "AU", "NZ", "PH", "IN", "PK", "BD", "EG", "SA"];
+    let region = locale
+        .split(['.', '@'])
+        .next()
+        .and_then(|l| l.split('_').nth(1))
+        .unwrap_or("");
+    TWELVE.contains(&region)
+}
+
+/// A time for people to read, the same way everywhere in CachyPlay: "Today, 9:37 PM",
+/// "Yesterday, 9:37 PM", then "Nov 27, 9:37 PM" (24-hour where the system uses it).
+pub fn short(t: DateTime) -> String {
+    short_at(t, now().datetime(), uses_12_hour())
+}
+
+fn short_at(t: DateTime, now: DateTime, twelve: bool) -> String {
+    let time = if twelve {
+        t.strftime("%-I:%M %p").to_string()
+    } else {
+        t.strftime("%H:%M").to_string()
+    };
+    let days = (now.date() - t.date()).get_days();
+    let day = match days {
+        0 => "Today".to_string(),
+        1 => "Yesterday".to_string(),
+        _ => t.strftime("%b %-d").to_string(),
+    };
+    format!("{day}, {time}")
+}
+
 /// A file-name stamp like `2026-11-27_18-22-05`.
 pub fn stamp() -> String {
     now().strftime("%Y-%m-%d_%H-%M-%S").to_string()
@@ -214,6 +257,30 @@ pub fn days(n: i64) -> SignedDuration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_read_the_same_everywhere() {
+        let now = parse("2026-11-29 11:00", "%Y-%m-%d %H:%M").unwrap();
+        let at = |x: &str| parse(x, "%Y-%m-%d %H:%M").unwrap();
+        assert_eq!(
+            short_at(at("2026-11-29 09:05"), now, true),
+            "Today, 9:05 AM"
+        );
+        assert_eq!(
+            short_at(at("2026-11-28 21:37"), now, true),
+            "Yesterday, 9:37 PM"
+        );
+        assert_eq!(
+            short_at(at("2026-11-27 21:37"), now, true),
+            "Nov 27, 9:37 PM"
+        );
+        assert_eq!(
+            short_at(at("2026-11-27 21:37"), now, false),
+            "Nov 27, 21:37"
+        );
+        assert!(twelve_hour_locale("en_US.UTF-8") && !twelve_hour_locale("en_GB.UTF-8"));
+        assert!(!twelve_hour_locale("C.UTF-8") && !twelve_hour_locale("de_DE.UTF-8@euro"));
+    }
 
     #[test]
     fn wall_keeps_the_clock_time_in_the_string() {

@@ -15,6 +15,7 @@ use std::path::PathBuf;
 pub struct Try {
     /// Fix id ("unity_d3d12"), "your_settings", "shader_cache" or "proton:<tool>".
     pub id: String,
+    #[serde(default)]
     pub label: String,
     /// RFC 3339.
     pub on_at: String,

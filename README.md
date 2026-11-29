@@ -8,7 +8,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png" />
-    <img src="docs/screenshot-dark.png" alt="CachyPlay: the game list with traffic lights, and a game page saying what happened, why, and what to do" width="800" />
+    <img src="docs/screenshot-dark.png" alt="CachyPlay: the game list with traffic lights, and a game page with its progress track, the live test run and the latest performance recording" width="800" />
   </picture>
 </p>
 
@@ -39,17 +39,17 @@ Installer options: `--beta`, `--version X`, `--from-source`, `--no-launch`, `--u
 
 ## Use
 
-Open **CachyPlay** from your app menu. It opens on **Library**: games that need you with their next step, this PC at a glance, and every game as a tile. Your games are also on the left, grouped as **Needs you**, **Testing a fix**, **Working** and **Other games**, with a traffic light: green runs fine (with or without a fix), amber a fix is being tested, red not working, grey not played lately. Pick a game and its page shows a progress track (Crashed → Try a fix → Testing → Works with a fix), then **what happened**, **why** and **what to do** side by side with one main button, and a chart of recent starts. If there's a one-click fix, press **Fix it**. The switch at the top right turns CachyPlay on or off for the game. The page updates by itself while it's open: when a game starts, ends or crashes, and when Steam opens or closes. Nothing is redrawn while the window is minimized or hidden (a light check every 10 seconds keeps the tray icon or crash notifications current and finishes changes that wait for Steam to close), and opening CachyPlay again just brings the open window to the front. A new install starts with a short tour; you can replay it from Help.
+Open **CachyPlay** from your app menu. It opens on **Library**: games that need you with their next step, this PC at a glance, and every game as a tile. Your games are also on the left, grouped as **Needs you**, **Testing a fix**, **Working** and **Other games**, with a traffic light: green runs fine (with or without a fix), amber a fix is being tested, red not working, grey not played lately. Pick a game and its page says, in one sentence under the name, what to do now, with what the game runs on below it ("GE-Proton11-12, Direct3D 12"). A game that has crashed shows a progress track (Crashed → Tried a fix → Testing → Works with a fix). The **Overview** then has two cards in every state: **Stability** (what's happening now: while a fix is tested, a bar fills as you play and shows how far this run is from counting) and **Performance** (how smoothly the game ran in its latest recording, or how to make one), and the recent starts. A broken game also gets **what happened** and **what to do** with one main button: if there's a one-click fix, press **Fix it**. The switch at the top right turns CachyPlay on or off for the game. The page updates by itself while it's open: when a game starts, ends or crashes, and when Steam opens or closes. Nothing is redrawn while the window is minimized or hidden (a light check every 10 seconds keeps the tray icon or crash notifications current and finishes changes that wait for Steam to close), and opening CachyPlay again just brings the open window to the front. A new install starts with a short tour; you can replay it from Help.
 
 After a fix, a game moves through **Testing the fix → Seems to work → Works with a fix**, with the fix named. A clean run is twice as long as the game used to last before crashing (at least 10 minutes, at most an hour), and "Works with a fix" needs 3 clean runs, or 2 adding up to an hour. A new crash after the fix sends it back to red; crashes from before the fix no longer count. A start with CachyPlay off counts only when the fix is in Steam's own launch options (so `-dx12` typed in Steam counts for CachyPlay's Direct3D 12 fix, and a fix you typed into Steam yourself after a crash is recognised even if CachyPlay never applied one); otherwise the fix wasn't used, and the start doesn't count either way. Once a game works with a fix, **Keep this fix in Steam** writes the fix into Steam's launch options so it keeps working with CachyPlay off; Undo puts everything back.
 
 - **Fixes** starts with **Applied for this game**: everything CachyPlay adds to the game's starts (which Steam's launch options don't show), each with **Undo** (it asks why, so fixes that made things worse stay crossed off for that game) and **Undo all**. Then **Find the cause**: the tests in order, with what's already ruled out (including settings you tried in Steam's launch options). Each suggestion says how sure CachyPlay is (**Likely**, **Possible** or **Long shot**), why, and what would prove it. Bigger changes, like going back to an older driver, are marked **Big step**, shown last and never done automatically.
 - **Settings** (per game) starts with **Try these settings**: type settings like `VKD3D_CONFIG=no_upload_hvv` or game options like `-force-d3d12`, and CachyPlay uses them at the next start without touching Steam's launch options (so it works with Steam open and CachyPlay stays on). It also shows which Vulkan add-ons are installed and which are actually active, exactly what CachyPlay changes, **Use the graphics card** (on PCs that also have a chip built into the processor or motherboard), OBS game capture, the line to keep your settings without CachyPlay, and **Reset the game's Windows files** (plus deleting the old copies once you don't need Undo).
-- **History** shows the status steps and the recent starts as a timeline: plain outcomes ("Graphics crash after 4 min", "Ran fine · 45 min", "Didn't start"), what was on for each start (fixes, Proton version, graphics chip, whether CachyPlay was on), clean-run progress, and dividers for fixes, Proton switches, driver and game updates. After a start, **What happened?** asks: ran fine, stutter, graphics glitches, crashed, or network lag, and online or offline. It has **Tell the developer**, and **Tell NVIDIA** when the same driver error keeps happening.
+- **History** starts with **Record every start** and the game's frame-time recordings (see [Lag spikes](#lag-spikes)), then a chart of recent starts and the starts as a timeline: plain outcomes ("Graphics crash after 4 min", "Ran fine · 45 min", "Didn't start"), what was on for each start (fixes, Proton version, graphics chip, whether CachyPlay was on), clean-run progress, and dividers for fixes, Proton switches, driver and game updates. After a start, **What happened?** asks: ran fine, stutter, graphics glitches, crashed, network lag or closed it myself, and online or offline. When a game closes within a minute right after a change, the Overview asks first, because the answer decides whether that start counts against the change. It has **Tell the developer**, and **Tell NVIDIA** when the same driver error keeps happening.
 - **Steam open?** Fixes and your settings work right away. Turning CachyPlay on or off, switching Proton and resetting Windows files wait and happen the moment Steam closes; **Close Steam for me** does it in one click and offers to reopen Steam. If you replace CachyPlay's part of the launch options in Steam, the game page offers **Put CachyPlay back** (keeping your new options).
 - When a game is broken, a card compares it with games that run fine on your PC.
 
-At the top right: the update button (only when there's an update), **Help (?)** with Report a problem, What's new, Keyboard shortcuts, Show the tour and About, and the gear for **Settings**: General (an optional tray icon), Appearance (System / Dark / Light, big-screen mode for the TV with controller support), Updates, Privacy (optional ProtonDB ratings, the bug reports you saved), a **PC check** for common Linux gaming problems, OBS game capture, Your game settings, Advanced (self-test, restore all games) and About & uninstall. Problems the PC check finds also show as a banner.
+At the top right: the update button (only when there's an update), **Help (?)** with Report a problem, What's new, Keyboard shortcuts, Show the tour and About, and the gear for **Settings**: General (an optional tray icon), Appearance (System / Dark / Light, big-screen mode for the TV with controller support), Updates, Privacy (optional ProtonDB ratings, the bug reports you saved), a **PC check** for common Linux gaming problems, OBS game capture, Your game settings, Advanced (self-test, restore all games) and About & uninstall. Messages about the whole app (problems the PC check finds, Steam being open, driver crashes in several games) are behind the **Notices** button at the top; Library shows them in full.
 
 **Keyboard:** Ctrl+K searches everything (games, fixes, settings and actions), Ctrl+, opens Settings, **?** lists the shortcuts, F1 opens Help, **/** searches games, Esc goes back, Ctrl+Q quits.
 
@@ -57,7 +57,7 @@ At the top right: the update button (only when there's an update), **Help (?)** 
 
 From a terminal: `cachyplay doctor` or `cachyplay --self-test` (PC check and self-test; `--self-test --quick` only checks CachyPlay itself starts), `cachyplay --report`, `cachyplay --update`, `cachyplay --rollback`, `cachyplay --uninstall`, `cachyplay try <appid> "SETTINGS"`, `cachyplay suggest <appid>`, `cachyplay fix <appid> <fix>`, `cachyplay reset-prefix <appid> [--undo | --delete-kept]`, `cachyplay card <appid> on|off`, `cachyplay report <appid>`.
 
-Need help? See [SUPPORT.md](SUPPORT.md). Found a security problem? See [SECURITY.md](SECURITY.md). Making a release? See [RELEASING.md](RELEASING.md).
+New here? The [user guide](docs/USER-GUIDE.md) walks through everything. Need help? See [SUPPORT.md](SUPPORT.md). Found a security problem? See [SECURITY.md](SECURITY.md). Making a release? See [RELEASING.md](RELEASING.md).
 
 ## How it works
 
@@ -85,6 +85,8 @@ When the game starts, CachyPlay applies the game's fix file (environment variabl
 
 **Never collected:** CachyPlay has no telemetry, no analytics, no accounts and no ads. It never sends your game list, play times, crash details, hardware details, files or settings anywhere.
 
+**Frame-time recordings** are made only for games you choose, by MangoHud with nothing on screen, and stay in `~/.local/state/cachyplay/performance`. The full list of what CachyPlay reads and writes is in [docs/PRIVACY.md](docs/PRIVACY.md).
+
 **What goes over the network, and only this:** checking GitHub Releases for app updates (no personal details; once a day, or when you press Check now, and the daily check can be turned off), and ProtonDB ratings if you turn them on (only the game's AppID).
 
 **Bug reports** stay on your PC until you choose to share them yourself (by attaching the file to a GitHub issue or a forum post).
@@ -107,6 +109,18 @@ It also remembers what's been tried, including settings you put in Steam's launc
 Each suggestion lists the evidence behind it. Fixes for one game (such as turning off Vulkan add-ons for that game, or starting it in a window) are one click and can be undone. System-wide steps (rolling back a driver, resetting GPU clocks) are explained, never done automatically. After you play again, the suggestion shows whether it worked.
 
 From the terminal: `cachyplay suggest <appid>`, `cachyplay fix <appid> <id>`, `cachyplay fix <appid> <id> --undo`.
+
+## Lag spikes
+
+If a game stutters, **Record next start** on its Overview (or **Record every start** on History) records the frame times with MangoHud, with nothing shown on screen. MangoHud has to be installed (`sudo pacman -S mangohud`), and CachyPlay has to be on for the game.
+
+A spike is measured against the game's own usual frame, not a fixed number: at 144 FPS a 30 ms frame is a visible hitch, at 30 FPS it's normal. Loading screens are left out. CachyPlay then says what the spikes had in common, biggest first:
+
+- **Shaders being built**: right after the start or a new area. Nothing to do; it fades over the next few starts.
+- **The GPU slowed down**: its clock dropped at each spike, usually from heat. CachyPlay offers a one-click frame-rate cap a little under what the game averages (DXVK and VKD3D-Proton's own limiters), and it's called Likely once two recordings agree.
+- **Memory ran out** (swap or graphics memory filled up), or **something on a timer** (evenly spaced spikes).
+
+Each recording gets a chart (one colour per cause, with the GPU clock on the same time axis), and the first recording after a fix is compared with the one before: "Heat hitches 7 to 0, slowest 1% 84 to 109 FPS". If you said a start felt laggy but its frames were smooth, CachyPlay says the lag was most likely the connection.
 
 ## Updates
 

@@ -7,6 +7,7 @@ pub mod compat;
 pub mod crash;
 pub mod crashmatch;
 pub mod diagnose;
+pub mod engine;
 pub mod evidence;
 pub mod fixes;
 pub mod fsutil;
@@ -27,6 +28,7 @@ pub mod obs;
 pub mod outreach;
 pub mod paths;
 pub mod pccheck;
+pub mod perf;
 pub mod prefix;
 pub mod progress;
 pub mod protondb;
@@ -96,3 +98,6 @@ mod possessive_tests {
         assert_eq!(p("Hades's log; Pokémon's log"), "Hades' log; Pokémon's log");
     }
 }
+
+#[cfg(test)]
+mod saved_formats;

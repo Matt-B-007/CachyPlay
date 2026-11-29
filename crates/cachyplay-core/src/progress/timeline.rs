@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The game's starts, newest first, with fixes and updates where they happened.
+
+use super::*;
+
+pub(super) fn history_count(n: usize, what: &str) -> String {
+    if n == 1 {
+        format!("1 {what}")
+    } else {
+        format!("{n} {what}s")
+    }
+}
+
+/// The game's starts, newest first, with dividers for fixes, Proton switches, driver and game
+/// updates at the moment they happened.
+pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
+    let p = progress(ev, now);
+    let all = starts(ev);
+    let changed_at = p.changed_at;
+    let fixes = tested_fixes(ev, changed_at.is_some() && p.steam_fix.is_none());
+    let mut clean_n = 0;
+    let mut rows: Vec<(DateTime, Item)> = Vec::new();
+    for s in &all {
+        let st = s.session.start;
+        let secs = s.secs();
+        let launch = launch_for(ev, s.session);
+        let (outcome, text) = match (s.outcome, secs, s.crash_after) {
+            (Outcome::Crashed, _, Some(c)) => {
+                ("crash", format!("Graphics crash after {}", mins(c)))
+            }
+            (Outcome::Crashed, _, None) => ("crash", "Graphics crash".into()),
+            (Outcome::Running, _, _)
+                if s.session.end.is_none()
+                    && crate::clock::between(st, now) < crate::clock::hours(12) =>
+            {
+                (
+                    "running",
+                    format!(
+                        "Playing now · {}",
+                        mins(crate::clock::between(st, now).as_secs())
+                    ),
+                )
+            }
+            (_, Some(x), _) if x < 15 => (
+                "didnt_start",
+                format!("Didn't start (closed after {})", mins(x)),
+            ),
+            (_, Some(x), _) if s.note.is_some_and(|n| n.graphics_problem()) => {
+                ("problem", format!("Problem · {}", mins(x)))
+            }
+            (_, Some(x), _) if x < history::SHORT => ("short", format!("Closed after {}", mins(x))),
+            (_, Some(x), _) => ("fine", format!("Ran fine · {}", mins(x))),
+            _ => ("ok", "No end time in Steam's log".into()),
+        };
+        let after_change = changed_at.is_some_and(|c| st > c);
+        let used = if after_change {
+            fix_use(ev, s.session, &fixes)
+        } else {
+            FixUse::Used
+        };
+        let counts = if after_change && used == FixUse::NotUsed && s.session.end.is_some() {
+            Some("CachyPlay was off, so the fix wasn't used: doesn't count".to_string())
+        } else if !after_change || s.session.end.is_none() || s.bad() {
+            None
+        } else if p.online_only && s.note.and_then(|n| n.online) == Some(false) {
+            Some("offline, doesn't count for this problem".to_string())
+        } else if secs.unwrap_or(0) >= p.needed_secs
+            && (!p.online_only || s.note.and_then(|n| n.online) == Some(true))
+        {
+            clean_n += 1;
+            Some(if used == FixUse::InSteam {
+                format!(
+                    "✓ {} (CachyPlay off, fix in Steam: counts too)",
+                    clean_text(clean_n)
+                )
+            } else {
+                clean_text(clean_n)
+            })
+        } else if p.online_only && s.note.and_then(|n| n.online).is_none() {
+            Some("was it online? answer to count it".into())
+        } else {
+            Some(format!(
+                "too short to count (needs {})",
+                mins(p.needed_secs)
+            ))
+        };
+        let crash_detail = s.crash_after.map(|_| {
+            "The graphics driver stopped the game's graphics work because it stopped responding (NVIDIA Xid / GPU hang).".to_string()
+        });
+        rows.push((
+            st,
+            Item::Run(Box::new(RunRow {
+                start: crate::notes::key(st),
+                secs,
+                running: outcome == "running",
+                outcome,
+                text,
+                tool: s.session.tool.as_deref().map(crate::compat::friendly),
+                graphics: graphics_for(ev, s.session),
+                applied: launch.map(|l| l.applied.clone()).unwrap_or_default(),
+                through_cachyplay: launch.is_some(),
+                fix_in_steam: used == FixUse::InSteam,
+                gpu: launch.and_then(|l| l.gpu.clone()),
+                gpu_integrated: launch.is_some_and(|l| l.gpu_integrated == Some(true)),
+                steam_options: s
+                    .session
+                    .settings
+                    .iter()
+                    .chain(s.session.args.iter())
+                    .cloned()
+                    .collect(),
+                counts,
+                note: s.note.cloned(),
+                crash_detail,
+                exit_code: launch.and_then(|l| l.exit_code),
+            })),
+        ));
+    }
+    let first = all.first().map(|s| s.session.start);
+    let mut events: Vec<(DateTime, &'static str, String)> = Vec::new();
+    let parse = |s: &str| crate::clock::wall(s);
+    // On and off, from the record of tries (undone changes included).
+    for t in &ev.tries.tries {
+        let what = if t.id.starts_with("proton:") {
+            "proton"
+        } else {
+            "fix"
+        };
+        if let Some(on) = t.on() {
+            events.push((on, what, format!("Turned on: {}", t.label)));
+        }
+        if let Some(off) = t.off() {
+            let why = match t.off_reason.as_deref() {
+                Some("worse") => " (it made things worse)",
+                Some("didnt_help") => " (it didn't help)",
+                _ => "",
+            };
+            events.push((off, "off", format!("Turned off: {}{why}", t.label)));
+        }
+    }
+    // Changes from before the record existed.
+    for f in ev
+        .fixes
+        .fixes
+        .iter()
+        .filter(|f| !ev.tries.tries.iter().any(|t| t.id == f.id))
+    {
+        if let Some(t) = parse(&f.applied_at) {
+            events.push((t, "fix", format!("Turned on: {}", f.label)));
+        }
+    }
+    if let (Some(tool), Some(at)) = (&ev.switched_tool, ev.switched_at) {
+        if !ev.tries.tries.iter().any(|t| t.id.starts_with("proton:")) {
+            events.push((
+                at,
+                "proton",
+                format!("Switched to {}", crate::compat::friendly(tool)),
+            ));
+        }
+    }
+    for u in &ev.driver_updates {
+        events.push((
+            u.at,
+            "driver",
+            format!("{} updated {} → {}", u.package, u.from, u.to),
+        ));
+    }
+    if let Some(g) = ev.game_updated {
+        events.push((g, "game", format!("{} updated by Steam", ev.game_name)));
+    }
+    for (t, what, text) in events {
+        if first.is_some_and(|f| t >= f) {
+            rows.push((
+                t,
+                Item::Event {
+                    at: crate::notes::key(t),
+                    text,
+                    what,
+                },
+            ));
+        }
+    }
+    rows.sort_by_key(|b| std::cmp::Reverse(b.0));
+    // Keep `limit` starts (and the events between them).
+    let mut out = Vec::new();
+    let mut n = 0;
+    for (_, item) in rows {
+        if matches!(item, Item::Run(_)) {
+            if n == limit {
+                break;
+            }
+            n += 1;
+        }
+        out.push(item);
+    }
+    out
+}
+
+/// "✓ clean run 2 of 3"; once the fix is confirmed, every later one is just "✓ clean run".
+fn clean_text(n: usize) -> String {
+    if n <= RUNS_FOR_WORKS {
+        format!("✓ clean run {n} of {RUNS_FOR_WORKS}")
+    } else {
+        "✓ clean run".to_string()
+    }
+}

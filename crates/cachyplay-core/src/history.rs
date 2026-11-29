@@ -97,9 +97,6 @@ impl Trouble<'_> {
     pub fn first_bad(&self) -> DateTime {
         self.since[0].session.start
     }
-    pub fn bad_count(&self) -> usize {
-        self.since.iter().filter(|r| r.outcome.bad()).count()
-    }
     pub fn crash_count(&self) -> usize {
         self.since
             .iter()
@@ -231,7 +228,8 @@ mod tests {
             at(2026, 11, 15, 8, 38, 19)
         );
         assert_eq!(t.first_bad(), at(2026, 11, 22, 9, 42, 45));
-        assert_eq!((t.bad_count(), t.crash_count()), (5, 2));
+        assert_eq!(t.crash_count(), 2);
+        assert_eq!(t.since.iter().filter(|r| r.outcome.bad()).count(), 5);
         let tools: Vec<String> = t.tools_tried().into_iter().map(|x| x.0).collect();
         assert_eq!(
             tools,

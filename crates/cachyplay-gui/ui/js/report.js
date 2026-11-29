@@ -7,10 +7,6 @@
    NVIDIA's forum, the game's Steam discussions). Nothing is sent by CachyPlay itself. */
 state.report = null;
 
-function saveReport(appId) {
-  openReport({ appId });
-}
-
 async function openReport(opts = {}) {
   closeMenus();
   const appId = opts.appId || null;

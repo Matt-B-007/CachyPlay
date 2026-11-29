@@ -58,7 +58,7 @@ function openGame(appId) {
 }
 
 function coverInto(box, appId) {
-  loadCover(appId).then((url) => { if (url) box.replaceChildren(h("img", { src: url, alt: "" })); });
+  loadCover(appId, "large").then((url) => { if (url) box.replaceChildren(h("img", { src: url, alt: "" })); });
   return box;
 }
 

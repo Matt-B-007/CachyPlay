@@ -64,7 +64,7 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
         }
     };
     let ov: Overview = library::overview(p, Ok(ctx));
-    let sessions = cachyplay_core::crashmatch::parse_steam_sessions(&ctx.steam.console_logs());
+    let sessions = ctx.steam.sessions();
     let steam_open = live::steam_state(&ctx.proc_root) != SteamState::Closed;
     let name = |id: &str| {
         ov.games

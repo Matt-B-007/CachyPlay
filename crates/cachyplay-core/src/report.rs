@@ -201,9 +201,7 @@ pub fn create_with(
     let launches = game
         .map(|g| recent_launches(paths, &g.app_id, 5))
         .unwrap_or_default();
-    let sessions_all = ctx
-        .map(|c| crate::crashmatch::parse_steam_sessions(&c.steam.console_logs()))
-        .unwrap_or_default();
+    let sessions_all = ctx.map(|c| c.steam.sessions()).unwrap_or_default();
     let last_start = game.and_then(|g| {
         sessions_all
             .iter()
@@ -407,6 +405,9 @@ pub fn create_with(
                                 let mut bits: Vec<String> = Vec::new();
                                 if let Some(t) = &r.tool {
                                     bits.push(crate::compat::friendly(t));
+                                }
+                                if let Some(g) = &r.graphics {
+                                    bits.push(g.clone());
                                 }
                                 bits.push(if r.through_cachyplay {
                                     if r.applied.is_empty() {
@@ -615,8 +616,13 @@ pub fn create_with(
                         .map(|(k, v)| format!("{k}={v}"))
                         .chain(f.args.iter().cloned())
                         .collect();
+                    let how = if sg.status == crate::advice::Status::New {
+                        "One-click fix in CachyPlay"
+                    } else {
+                        "Applied by CachyPlay"
+                    };
                     s.push_str(&format!(
-                        "   - One-click fix in CachyPlay (sets `{}` for this game only)\n",
+                        "   - {how} (sets `{}` for this game only)\n",
                         t.join(" ")
                     ));
                 }
@@ -768,11 +774,8 @@ pub fn create_with(
     }
     if let Some(c) = ctx {
         // Only Steam's game start/stop lines: enough to see what ran when, nothing else.
-        let console = c.steam.console_logs();
-        let lines: Vec<&str> = console
-            .lines()
-            .filter(|l| l.contains("Game process"))
-            .collect();
+        let console = c.steam.game_log_lines();
+        let lines: Vec<&str> = console.lines().collect();
         if !lines.is_empty() {
             files.push((
                 "logs/steam-game-sessions.log".into(),

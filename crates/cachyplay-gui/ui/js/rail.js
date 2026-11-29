@@ -72,20 +72,40 @@ function railItem(g) {
     thumb,
     h("span", { class: "rail-text" },
       h("span", { class: "rail-name" }, g.name),
-      h("span", { class: "rail-status" }, h("span", { class: `light ${g.light}`, "aria-hidden": "true" }), statusText(g))));
+      h("span", { class: "rail-status", title: statusText(g) }, h("span", { class: `light ${g.light}`, "aria-hidden": "true" }), statusText(g))));
 }
 
 /* Covers come from cover://localhost/<appid>, served straight from Steam's cache (no copying the
    image through the app). Resolves to the link once the image loads, or null if there's none. */
-function loadCover(appId) {
-  if (state.covers.has(appId)) return state.covers.get(appId);
+/* Covers are 600 × 900 pictures shown at 34 px (game list) or about 200 px (tiles, game page).
+   Each is drawn once into a canvas at the size it's shown (three times over, for sharp screens)
+   and kept as a small JPEG, so the full picture isn't held in memory for every game. */
+const COVER_WIDTH = { small: 102, large: 300 };
+
+function loadCover(appId, size = "small") {
+  const key = `${appId}:${size}`;
+  if (state.covers.has(key)) return state.covers.get(key);
   const url = `cover://localhost/${encodeURIComponent(appId)}`;
   const p = new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(url);
+    img.decoding = "async";
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const w = Math.min(COVER_WIDTH[size] || COVER_WIDTH.large, img.naturalWidth);
+        const hgt = Math.round(img.naturalHeight * (w / img.naturalWidth));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = hgt;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, hgt);
+        canvas.toBlob((b) => resolve(b ? URL.createObjectURL(b) : url), "image/jpeg", 0.86);
+      } catch {
+        resolve(url);
+      }
+    };
     img.onerror = () => resolve(null);
     img.src = url;
   });
-  state.covers.set(appId, p);
+  state.covers.set(key, p);
   return p;
 }

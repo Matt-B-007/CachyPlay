@@ -253,11 +253,6 @@ fn find_recipe(paths: &Paths, app_id: &str) -> Option<Recipe> {
         .flatten()
 }
 
-/// How many GPU crashes each game had (this boot and the previous one).
-pub fn crash_counts(ctx: &Ctx) -> std::collections::BTreeMap<String, usize> {
-    counts(&current_events(ctx))
-}
-
 fn current_events(ctx: &Ctx) -> Vec<crate::crashmatch::CrashEvent> {
     let logs = crate::evidence::kernel_logs();
     crate::evidence::crash_events(&ctx.paths, Some(ctx), &logs, crate::crashmatch::now_local())
@@ -396,7 +391,7 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
 fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
     use crate::advice::Light;
     use crate::progress::Stage;
-    let sessions = crate::crashmatch::parse_steam_sessions(&ctx.steam.console_logs());
+    let sessions = ctx.steam.sessions();
     let now = crate::clock::now_local();
     // CachyPlay's launch records and the installed Proton builds: the game page's status uses
     // them to tell what made the difference, so the list has to as well.

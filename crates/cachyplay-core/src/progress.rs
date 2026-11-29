@@ -55,6 +55,8 @@ pub struct Progress {
     pub clean_runs: usize,
     pub clean_secs: i64,
     pub playing_secs: Option<i64>,
+    /// The start going on now uses the fix being tested, so it can count once it ends.
+    pub playing_counts: bool,
     pub online_only: bool,
     /// Start time of the newest ended start that needs "Was that online?" answered.
     pub ask_online: Option<String>,
@@ -76,6 +78,8 @@ pub struct RunRow {
     /// "Graphics crash after 4 min", "Ran fine · 45 min", "Didn't start (closed after 0 s)"
     pub text: String,
     pub tool: Option<String>,
+    /// The graphics mode the game's own log shows for this start ("Direct3D 12"), when known.
+    pub graphics: Option<String>,
     /// Fixes and settings CachyPlay applied to this start (empty if CachyPlay was off).
     pub applied: Vec<String>,
     pub through_cachyplay: bool,
@@ -208,6 +212,9 @@ pub fn same_option(a: &str, b: &str) -> bool {
 
 /// A fix's name for the game list: "Start in Direct3D 12" → "Direct3D 12".
 pub fn fix_short(label: &str) -> String {
+    if label == SEVERAL {
+        return "several changes".into();
+    }
     if label.starts_with("Your settings") {
         return "your own settings".into();
     }
@@ -362,21 +369,24 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
     // starts with CachyPlay off count too.
     let in_steam = credit
         .as_ref()
-        .is_some_and(|c| c.typed.len() == c.names.len());
+        .is_some_and(|c| !c.names.is_empty() && c.typed.len() == c.names.len());
     let fixes = tested_fixes(ev, changed.is_some() && !in_steam);
     let after: Vec<&Start> = all
         .iter()
         .filter(|s| changed.as_ref().is_none_or(|c| s.session.start > c.1))
         .filter(|s| fix_use(ev, s.session, &fixes) != FixUse::NotUsed)
         .collect();
-    let playing = all
-        .iter()
-        .rev()
-        .find(|s| {
-            s.session.end.is_none()
-                && crate::clock::between(s.session.start, now) < crate::clock::hours(12)
-        })
-        .map(|s| crate::clock::between(s.session.start, now).as_secs().max(0));
+    let running = all.iter().rev().find(|s| {
+        s.session.end.is_none()
+            && crate::clock::between(s.session.start, now) < crate::clock::hours(12)
+    });
+    let playing = running.map(|s| crate::clock::between(s.session.start, now).as_secs().max(0));
+    // Whether the start going on now will count once it ends: the fix is used (through CachyPlay
+    // or typed into Steam) and, for an online-only problem, it isn't known yet to be offline.
+    let playing_counts = running.is_some_and(|s| {
+        fix_use(ev, s.session, &fixes) != FixUse::NotUsed
+            && (!online_only || s.note.and_then(|n| n.online) != Some(false))
+    });
     let ended_after: Vec<&&Start> = after.iter().filter(|s| s.session.end.is_some()).collect();
     let clean: Vec<&&&Start> = ended_after
         .iter()
@@ -409,6 +419,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         clean_runs: clean.len(),
         clean_secs,
         playing_secs: playing,
+        playing_counts,
         online_only,
         ask_online,
         steam_fix: None,
@@ -702,7 +713,17 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
 fn apply_credit(p: &mut Progress, credit: Option<&Credit>) {
     if matches!(p.stage, Stage::SeemsToWork | Stage::WorksWithFix) && p.steam_fix.is_none() {
         if let Some(c) = credit {
+            // Nothing shared, but the changes made together are already named ("Direct3D 12 or
+            // GE-Proton11-12"): that says more than "several changes".
+            let named_together = p
+                .fix_label
+                .as_deref()
+                .is_some_and(|l| l.contains(" or ") || l.contains(", "));
+            if c.names.is_empty() && named_together {
+                return;
+            }
             let label = match c.names.as_slice() {
+                [] => Some(SEVERAL.to_string()),
                 [one] => Some(one.clone()),
                 [a, b] => Some(format!("{a} or {b}")),
                 [a, b, c] => Some(format!("{a}, {b} or {c}")),
@@ -717,7 +738,16 @@ fn apply_credit(p: &mut Progress, credit: Option<&Credit>) {
                     .to_string();
                 p.headline = format!("{kind}: {label}");
                 p.fix_label = Some(label);
-                if c.names.len() > 1 {
+                if c.names.is_empty() {
+                    p.detail = Some(
+                        format!(
+                            "{} The starts that ran fine since the last crash didn't all have the same changes, so CachyPlay can't tell which one helped.",
+                            p.detail.clone().unwrap_or_default()
+                        )
+                        .trim()
+                        .to_string(),
+                    );
+                } else if c.names.len() > 1 {
                     p.detail = Some(
                         format!(
                             "{} Every start since the last crash had these, so CachyPlay can't tell which one helped.",
@@ -727,13 +757,16 @@ fn apply_credit(p: &mut Progress, credit: Option<&Credit>) {
                         .to_string(),
                     );
                 }
-                if c.typed.len() == c.names.len() {
+                if !c.names.is_empty() && c.typed.len() == c.names.len() {
                     p.steam_fix = Some(c.typed.join(" "));
                 }
             }
         }
     }
 }
+
+/// The fix's name when the starts that ran fine share no single change.
+const SEVERAL: &str = "several changes went in together";
 
 /// What made the difference: things every start that got past the old crash point had, and no
 /// crashing start had. `typed` holds them as typed in Steam's launch options, when they are.
@@ -754,6 +787,15 @@ fn add_factor(out: &mut Vec<(String, Option<String>)>, name: String, typed: Opti
 /// One start's changes, by plain name: CachyPlay's fixes (from its launch record), the options in
 /// Steam's launch line, and the Proton build. `-dx12` typed in Steam and CachyPlay's "Start in
 /// Direct3D 12" get the same name, so they count as the same thing.
+/// The graphics mode the game's own log shows for a start: the log last written while it ran
+/// (or within two minutes of it ending). Only the last two starts have one.
+pub fn graphics_for(ev: &Evidence, s: &Session) -> Option<String> {
+    ev.run_graphics
+        .iter()
+        .find(|(at, _)| *at >= s.start && s.end.is_none_or(|e| *at <= e + crate::clock::secs(120)))
+        .map(|x| x.1.clone())
+}
+
 fn factors(ev: &Evidence, s: &Session) -> Vec<(String, Option<String>)> {
     let mut out = Vec::new();
     if let Some(l) = launch_for(ev, s) {
@@ -770,6 +812,15 @@ fn factors(ev: &Evidence, s: &Session) -> Vec<(String, Option<String>)> {
     }
     for kv in &s.settings {
         add_factor(&mut out, kv.clone(), Some(kv.clone()));
+    }
+    // What the game's own log says it ran in beats what was asked for: -dx12 typed for a game
+    // that doesn't read it still starts in Direct3D 11.
+    if let Some(g) = graphics_for(ev, s) {
+        let mode = format!("Start in {g}");
+        out.retain(|x| !x.0.starts_with("Start in ") || x.0 == mode);
+        if g != "Direct3D 11" && !out.iter().any(|x| x.0 == mode) {
+            add_factor(&mut out, mode, None);
+        }
     }
     if let Some(t) = &s.tool {
         let shown = ev
@@ -837,7 +888,13 @@ fn credit(
         .filter(|n| each.iter().all(|f| f.iter().any(|x| &x.0 == n)))
         .collect();
     if names.is_empty() {
-        return None;
+        // The clean starts don't share any change: several went in together and were mixed.
+        let mixed: std::collections::BTreeSet<&String> =
+            each.iter().flatten().map(|x| &x.0).collect();
+        return (mixed.len() >= 2).then(|| Credit {
+            names: Vec::new(),
+            typed: Vec::new(),
+        });
     }
     let typed = names
         .iter()
@@ -935,7 +992,8 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 running: outcome == "running",
                 outcome,
                 text,
-                tool: s.session.tool.clone(),
+                tool: s.session.tool.as_deref().map(crate::compat::friendly),
+                graphics: graphics_for(ev, s.session),
                 applied: launch.map(|l| l.applied.clone()).unwrap_or_default(),
                 through_cachyplay: launch.is_some(),
                 fix_in_steam: used == FixUse::InSteam,
@@ -1318,6 +1376,79 @@ mod tests {
             }
         }
         assert_eq!(progress(&ev, t(NOW)).stage, Stage::WorksWithFix);
+    }
+
+    /// -dx12 typed in Steam, but the game's own log says it ran in Direct3D 11: that start doesn't
+    /// count as a Direct3D 12 start. A log saying Direct3D 12 counts even without an option.
+    #[test]
+    fn the_games_log_decides_the_graphics_mode() {
+        let mut ev = Evidence {
+            app_id: "1".into(),
+            ..Default::default()
+        };
+        let mut s = session("2026-11-25 21:00:00", 0);
+        s.end = Some(t("2026-11-25 22:00:00"));
+        s.args = vec!["-dx12".into()];
+        ev.run_graphics = vec![(t("2026-11-25 22:00:30"), "Direct3D 11".into())];
+        let names: Vec<String> = factors(&ev, &s).into_iter().map(|x| x.0).collect();
+        assert!(
+            !names.iter().any(|n| n.contains("Direct3D 12")),
+            "{names:?}"
+        );
+        assert_eq!(graphics_for(&ev, &s).as_deref(), Some("Direct3D 11"));
+        s.args.clear();
+        ev.run_graphics = vec![(t("2026-11-25 21:30:00"), "Direct3D 12".into())];
+        let names: Vec<String> = factors(&ev, &s).into_iter().map(|x| x.0).collect();
+        assert!(
+            names.contains(&"Start in Direct3D 12".to_string()),
+            "{names:?}"
+        );
+        // A log from another start says nothing about this one.
+        ev.run_graphics = vec![(t("2026-11-26 09:00:00"), "Direct3D 12".into())];
+        assert!(graphics_for(&ev, &s).is_none());
+    }
+
+    /// Two long starts after the crashes with nothing in common (a Proton switch in one, -dx12 in
+    /// the other): no single change gets the credit, and the newest isn't named either.
+    #[test]
+    fn mixed_changes_are_called_several_changes() {
+        let mut ev = Evidence {
+            app_id: "1".into(),
+            game_name: "Mixed".into(),
+            ..Default::default()
+        };
+        let mut run = |at: &str, secs: i64, tool: &str, args: &[&str]| {
+            let mut s = session(at, 0);
+            s.end = Some(t(at) + crate::clock::secs(secs));
+            s.tool = Some(tool.into());
+            s.args = args.iter().map(|a| a.to_string()).collect();
+            ev.sessions.push(s);
+        };
+        run("2026-11-25 21:04:10", 8, "proton_experimental", &[]);
+        run("2026-11-25 21:06:03", 9, "proton_experimental", &[]);
+        run("2026-11-25 22:00:00", 3_600, "GE-Proton11-11-x86_64", &[]);
+        run(
+            "2026-11-26 10:00:00",
+            3_600,
+            "proton_experimental",
+            &["-dx12"],
+        );
+        for at in ["2026-11-25 21:04:18", "2026-11-25 21:06:12"] {
+            ev.events.push(crash(at));
+        }
+        ev.switched_tool = Some("GE-Proton11-11-x86_64".into());
+        ev.switched_at = Some(t("2026-11-25 21:30:00"));
+        let p = progress(&ev, t("2026-11-28 17:00:00"));
+        assert!(
+            p.headline.ends_with(": several changes went in together"),
+            "{p:?}"
+        );
+        assert!(p
+            .detail
+            .unwrap()
+            .contains("didn't all have the same changes"));
+        assert!(p.steam_fix.is_none());
+        assert_eq!(fix_short(SEVERAL), "several changes");
     }
 
     /// SHRED A BILLION (bug report Nov 28): crashed at 8–9 s; then Direct3D 12, GE-Proton, a fresh

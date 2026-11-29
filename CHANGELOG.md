@@ -30,9 +30,21 @@ chart; games that work with a fix show green and name it; Keep this fix in Steam
 times moved from chrono to jiff), v0.1.0-beta.21 (43 fixes from testing beta.20: a fix typed
 into Steam counts as a fix, big-screen and tour repairs, working games no longer look broken),
 v0.1.0-beta.22 (credit goes to what every clean start had in common; a running test shows a
-timer; help for games before their first crash; report and self-test fixes).
+timer; help for games before their first crash; report and self-test fixes), v0.1.0-beta.23
+(lighter on CPU and memory, the game's own log decides the graphics mode, fixes from a full
+audit, leftovers removed).
 
 ### Added
+- **The game's own log decides the graphics mode (beta.23)**: for the last two starts of a Unity
+  game, CachyPlay reads Player.log and Player-prev.log and shows the mode it really ran in
+  (Direct3D 11, Direct3D 12 or Vulkan) on each start in History and in bug reports. When working
+  out what made the difference, this beats the options asked for: `-dx12` typed for a game that
+  doesn't read it, but which still ran in Direct3D 11, isn't credited as Direct3D 12.
+- **"Several changes went in together" (beta.23)**: when the starts that ran fine since the last
+  crash share no single change, the status says so instead of naming the newest change.
+- **A note when the same mode is typed twice (beta.23)**: if your own Steam options have `-dx12`
+  and CachyPlay adds `-force-d3d12`, Your game settings says the game reads `-force-d3d12` and
+  `-dx12` can be removed.
 - **Credit for what actually made the difference (beta.22)**: CachyPlay compares every start
   since the last crash: its own fixes, the options in Steam's launch line and the Proton build.
   It credits what all of them had and no crashing start had, even when that's something you typed
@@ -285,6 +297,33 @@ timer; help for games before their first crash; report and self-test fixes).
   default in the app; `cachyplay uninstall --keep-settings` in the terminal.
 
 ### Changed
+- **Lighter on CPU and memory (beta.23)**:
+  - Steam's console logs are read a bit at a time: only what Steam added since the last look,
+    keeping just the game start and stop lines. Before, all of them (25 MB on some PCs) were read
+    and parsed every 3 seconds, and every 10 seconds even with the window hidden.
+  - The kernel log is read once every 10 seconds at most and shared by every game, instead of
+    two journalctl runs per game (a Library refresh could start more than 30). The previous boot's
+    log is read once.
+  - Launch records are read again only when the folder changes.
+  - The watcher reads the waiting-changes file and settings only when they change, and finds
+    Steam once a minute instead of every look.
+  - NVIDIA temperature and clock logging runs one `nvidia-smi` for the whole game instead of a new
+    one every 2 seconds (about 1,800 an hour). It still can't be left running: it ends on its own
+    if CachyPlay goes away.
+  - Covers are shrunk to the size they're shown at, so the window doesn't hold a 600 × 900 picture
+    in memory for every game.
+  - Big-screen mode checks for a controller only while one is connected.
+  - While a game runs, only the progress track ticks over each minute, not the whole page, and
+    not at all while the window is hidden. The old 15-second timer is gone.
+  - The loading shimmer stops after about 10 seconds.
+- **Leftovers removed (beta.23)**: window code nothing used any more (an old progress timer,
+  unused buttons' code and styles, four unused window commands) and core functions nothing called.
+- **Proton names without `-x86_64` (beta.23)** everywhere: History, Overview, the comparison with
+  working games and bug reports.
+- **Bug reports say "Applied by CachyPlay" (beta.23)** for a fix that's already applied, instead
+  of offering it as a one-click fix.
+- **Ctrl+K finds more (beta.23)**: settings sections answer to more words, like "backup",
+  "controller", "kernel" or "reset".
 - **Direct3D 12 goes first (beta.22)** for Unity games that hang with NVIDIA Xid 109 when
   similar games on this PC were fixed by it (marked Likely once two were).
 - **A fix that's already in Steam's launch options (beta.22)** is shown as there ("It's in your
@@ -410,6 +449,19 @@ timer; help for games before their first crash; report and self-test fixes).
   automatic dependency updates; `scripts/release-check.sh`, RELEASING.md and SUPPORT.md.
 
 ### Fixed
+- **beta.23** (from a full audit of beta.22):
+  - A game running with CachyPlay off was invisible in the starts chart.
+  - The timer said "It counts once you quit" for a start that won't count (CachyPlay off and the
+    fix not in Steam, or a game started before CachyPlay was turned on). It now says the run
+    won't count and what to do, and the "clean run reached" notice only shows for a run that
+    counts.
+  - The History tab's status card was squashed into a thin pill (it shared a name with the update
+    progress bar). It now just says how a clean run is counted, with the online-only choice.
+  - A suggestion's steps showed as pills instead of a numbered list.
+  - History rows had a stray orange dash before "Turned on".
+  - Long statuses in the game list wrapped to two lines; they now end in "…", with the full text
+    on hover.
+  - "Your game settings" could add a game option that was already in the line.
 - **False "CachyPlay isn't installed" (beta.22)** in self-tests and bug reports made from the
   window: it checked the window program's location instead of the `cachyplay` command.
 - **"Switched to GE-Proton: applied, not tried yet" after hours on it (beta.22)**.

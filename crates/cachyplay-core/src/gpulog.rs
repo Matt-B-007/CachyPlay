@@ -14,6 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const KEEP: usize = 20;
+const SAMPLE_SECS: u64 = 2;
+/// Without stdbuf, nvidia-smi is started once per sample, so less often.
+const FALLBACK_SECS: u64 = 5;
+/// Recording stops after 6 hours of one game.
+const MAX_RECORD: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
 const HEADER: &str = "timestamp, temperature.gpu, power.draw [W], clocks.current.graphics [MHz], clocks.current.memory [MHz]\n";
 const TS: &str = "%Y/%m/%d %H:%M:%S%.3f";
 
@@ -77,9 +82,12 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
         .clone();
     let stop = Arc::new(AtomicBool::new(false));
     if card.vendor == "nvidia" && on_path("nvidia-smi") {
-        // One short query every 2 seconds from a thread, not a long-running nvidia-smi: if the
-        // launch helper is stopped, nothing is left running.
+        // One nvidia-smi in loop mode, its output piped through this thread into the file. If
+        // the launch helper goes away (even killed), the pipe closes and nvidia-smi ends at its
+        // next sample, so nothing is left running. stdbuf makes it hand over each line at once,
+        // so the last samples before a hang aren't stuck in a buffer.
         let flag = stop.clone();
+        let fields = "--query-gpu=timestamp,temperature.gpu,power.draw,clocks.gr,clocks.mem";
         std::thread::Builder::new()
             .name("gpulog".into())
             .spawn(move || {
@@ -87,23 +95,52 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
                     return;
                 };
                 let _ = f.write_all(HEADER.as_bytes());
-                for _ in 0..(6 * 3600 / 2) {
-                    if flag.load(Ordering::Relaxed) {
-                        break;
+                let looped = on_path("stdbuf")
+                    .then(|| {
+                        Command::new("stdbuf")
+                            .args([
+                                "-oL",
+                                "nvidia-smi",
+                                fields,
+                                "--format=csv,noheader",
+                                "--id=0",
+                            ])
+                            .arg(format!("--loop-ms={}", SAMPLE_SECS * 1000))
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::piped())
+                            .stderr(Stdio::null())
+                            .spawn()
+                            .ok()
+                    })
+                    .flatten();
+                if let Some(mut child) = looped {
+                    let started = std::time::Instant::now();
+                    if let Some(out) = child.stdout.take() {
+                        use std::io::BufRead;
+                        for line in std::io::BufReader::new(out).lines() {
+                            let Ok(line) = line else { break };
+                            let _ = f.write_all(format!("{line}\n").as_bytes());
+                            if flag.load(Ordering::Relaxed) || started.elapsed() >= MAX_RECORD {
+                                break;
+                            }
+                        }
                     }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return;
+                }
+                // No stdbuf: one short query at a time, less often.
+                let started = std::time::Instant::now();
+                while !flag.load(Ordering::Relaxed) && started.elapsed() < MAX_RECORD {
                     if let Ok(out) = Command::new("nvidia-smi")
-                        .args([
-                            "--query-gpu=timestamp,temperature.gpu,power.draw,clocks.gr,clocks.mem",
-                            "--format=csv,noheader",
-                            "--id=0",
-                        ])
+                        .args([fields, "--format=csv,noheader", "--id=0"])
                         .stdin(Stdio::null())
                         .stderr(Stdio::null())
                         .output()
                     {
                         let _ = f.write_all(&out.stdout);
                     }
-                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    std::thread::sleep(std::time::Duration::from_secs(FALLBACK_SECS));
                 }
             })
             .ok()?;
@@ -132,10 +169,8 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
                     .ok()
                     .and_then(|v| v.trim().parse::<f64>().ok())
             };
-            for _ in 0..(6 * 3600 / 2) {
-                if flag.load(Ordering::Relaxed) {
-                    break;
-                }
+            let started = std::time::Instant::now();
+            while !flag.load(Ordering::Relaxed) && started.elapsed() < MAX_RECORD {
                 let line = format!(
                     "{}, {:.0}, {:.2} W, {:.0} MHz, {:.0} MHz\n",
                     crate::clock::now().strftime(TS),
@@ -148,7 +183,7 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
                     num("freq2_input").unwrap_or(0.0) / 1e6,
                 );
                 let _ = f.write_all(line.as_bytes());
-                std::thread::sleep(std::time::Duration::from_secs(2));
+                std::thread::sleep(std::time::Duration::from_secs(SAMPLE_SECS));
             }
         })
         .ok()?;

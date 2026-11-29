@@ -36,7 +36,7 @@ fn tool_from_vdf(dir: &Path) -> Option<Tool> {
     let display = first
         .get("display_name")
         .and_then(|n| n.str())
-        .map(str::to_string)
+        .map(friendly)
         .unwrap_or_else(|| friendly(&folder));
     Some(Tool {
         name: first.key.clone(),

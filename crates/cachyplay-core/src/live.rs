@@ -72,7 +72,7 @@ fn newest_in(dir: &Path) -> (u128, usize) {
 }
 
 fn sessions_fingerprint(ctx: &Ctx) -> u128 {
-    let sessions = crate::crashmatch::parse_steam_sessions(&ctx.steam.console_logs());
+    let sessions = ctx.steam.sessions();
     let mut h: u128 = sessions.len() as u128;
     for s in sessions.iter().rev().take(5) {
         h = h
@@ -195,7 +195,10 @@ fn queue_file(p: &Paths) -> PathBuf {
 }
 
 pub fn queue(p: &Paths) -> Vec<Action> {
-    read_json(&queue_file(p)).unwrap_or_default()
+    type Cache = Option<(PathBuf, Option<crate::fsutil::Stamp>, Vec<Action>)>;
+    static CACHE: std::sync::Mutex<Cache> = std::sync::Mutex::new(None);
+    let file = queue_file(p);
+    crate::fsutil::cached(&CACHE, &file, || read_json(&file).unwrap_or_default())
 }
 
 /// Add an action to run once Steam closes. A newer choice for the same thing replaces the older.

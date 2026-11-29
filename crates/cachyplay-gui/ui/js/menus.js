@@ -84,15 +84,15 @@ function onKey(e) {
 
 /* ---------- Ctrl+K: search everything ---------- */
 const SETTING_SECTIONS = [
-  ["set-general", "General", "tray icon notifications"],
-  ["set-appearance", "Appearance", "theme dark light big screen controller tv"],
-  ["set-updates", "Updates", "stable beta channel check version go back"],
-  ["set-privacy", "Privacy", "protondb bug reports saved"],
-  ["set-pc", "PC check", "problems driver"],
-  ["set-obs", "OBS game capture", "record stream"],
-  ["set-kept", "Your game settings", "launch options export"],
-  ["set-advanced", "Advanced", "self-test restore all"],
-  ["set-about", "About & uninstall", "version remove"],
+  ["set-general", "General", "tray icon notifications new games install auto turn on automatically"],
+  ["set-appearance", "Appearance", "theme dark light system colours big screen mode controller gamepad tv big picture larger"],
+  ["set-updates", "Updates", "stable beta channel check version go back previous rollback daily automatic"],
+  ["set-privacy", "Privacy", "protondb rating bug reports saved files"],
+  ["set-pc", "PC check", "problems driver kernel nvidia amd vulkan health"],
+  ["set-obs", "OBS game capture", "record recording stream streaming obs-vkcapture"],
+  ["set-kept", "Your game settings", "launch options export keep copy backup desktop save"],
+  ["set-advanced", "Advanced", "self-test test setup restore all games reset undo everything"],
+  ["set-about", "About & uninstall", "version remove delete licence credits"],
 ];
 
 function paletteItems() {

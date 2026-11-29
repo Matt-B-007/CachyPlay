@@ -66,6 +66,9 @@ pub struct Evidence {
     pub switched_tool: Option<String>,
     /// What the game's Unity log says (graphics mode, frame generation, version).
     pub unity: Option<crate::insights::UnityInfo>,
+    /// The graphics mode in each of the game's own logs (Player.log, Player-prev.log), with when
+    /// the log was last written: one for each of the last two starts.
+    pub run_graphics: Vec<(crate::clock::DateTime, String)>,
     pub anti_cheat: Option<crate::insights::AntiCheat>,
     /// Other games that ran long and clean recently, and how they're set up.
     pub working: Vec<crate::insights::WorkingGame>,

@@ -263,14 +263,6 @@ fn cancel_waiting(app_id: String) -> CmdResult<()> {
     cachyplay_core::live::cancel(&p, &app_id).map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command(async)]
-fn run_waiting() -> CmdResult<Vec<String>> {
-    let p = paths()?;
-    let c = ctx(&p)?;
-    let bin = library::installed_cli(&p);
-    cachyplay_core::live::run_queue(&c, bin.as_deref()).map_err(|e| format!("{e:#}"))
-}
-
 /// Ask Steam to quit properly (the same as Steam → Exit).
 #[tauri::command(async)]
 fn close_steam() -> CmdResult<String> {
@@ -688,21 +680,6 @@ fn install_self() -> CmdResult<String> {
 /* ---------- suggested fixes ---------- */
 
 #[tauri::command]
-async fn game_suggestions(app_id: String) -> CmdResult<Vec<cachyplay_core::advice::Suggestion>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = paths()?;
-        let c = ctx(&p)?;
-        let g = c
-            .steam
-            .find_game(&app_id)
-            .ok_or_else(|| format!("Game {app_id} is not installed"))?;
-        Ok(cachyplay_core::advice::for_game(&c, &g))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
 async fn apply_fix(app_id: String, id: String) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = paths()?;
@@ -717,15 +694,6 @@ async fn apply_fix(app_id: String, id: String) -> CmdResult<String> {
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[tauri::command(async)]
-fn undo_fix(app_id: String, id: String) -> CmdResult<String> {
-    let p = paths()?;
-    match cachyplay_core::fixes::remove(&p, &app_id, &id).map_err(|e| format!("{e:#}"))? {
-        true => Ok("Fix undone. The game starts without it next time.".into()),
-        false => Ok("That fix wasn't applied.".into()),
-    }
 }
 
 /// Undo one applied change, saying why: "worse" or "didnt_help" rule it out for this game,
@@ -1043,16 +1011,6 @@ fn saved_reports() -> CmdResult<Vec<ReportEntry>> {
         .collect())
 }
 
-#[tauri::command(async)]
-fn open_issue_page() -> CmdResult<()> {
-    let url = format!("https://github.com/{}/issues/new/choose", update::REPO);
-    std::process::Command::new("xdg-open")
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Couldn't open the browser: {e}"))
-}
-
 /* ---------- watching for changes (instead of the window asking every few seconds) ---------- */
 
 /// Whether the window can be seen and has focus. Hidden: nothing is refreshed; unfocused: slower.
@@ -1095,6 +1053,8 @@ fn watch(app: tauri::AppHandle) {
     // The tray/notification status, worked out again only when something changed.
     let mut status_key: Option<(String, SteamState, bool, bool)> = None;
     let mut last_status: Option<tray::Status> = None;
+    // Finding Steam and the logged-in account, kept for a minute (sooner if it failed).
+    let mut kept_ctx: Option<(Instant, CmdResult<Ctx>)> = None;
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(p) = paths() else { continue };
@@ -1106,7 +1066,16 @@ fn watch(app: tauri::AppHandle) {
             continue;
         }
         last_look = Instant::now();
-        let c = ctx(&p);
+        let stale = kept_ctx
+            .as_ref()
+            .is_none_or(|(at, c)| c.is_err() || at.elapsed() >= Duration::from_secs(60));
+        if stale {
+            kept_ctx = Some((Instant::now(), ctx(&p)));
+        }
+        let Some((_, c)) = kept_ctx.as_ref() else {
+            continue;
+        };
+        let c = c.as_ref().map_err(Clone::clone);
         let steam = c
             .as_ref()
             .map(|c| live::steam_state(&c.proc_root))
@@ -1124,7 +1093,7 @@ fn watch(app: tauri::AppHandle) {
             }
         }
         last_steam = Some(steam);
-        let token = c.as_ref().map(live::token).unwrap_or_default();
+        let token = c.as_ref().map(|c| live::token(c)).unwrap_or_default();
 
         // Tray icon, or a desktop notification when the tray is off.
         let tray_on = update::Settings::load_read_only(&p).tray;
@@ -1136,7 +1105,7 @@ fn watch(app: tauri::AppHandle) {
         );
         if status_key.as_ref() != Some(&key) {
             status_key = Some(key);
-            let status = tray::compute(&p, c.as_ref().map_err(Clone::clone));
+            let status = tray::compute(&p, c.clone());
             let became_problem = status.state == tray::State::Problem
                 && last_status
                     .as_ref()
@@ -1210,6 +1179,8 @@ fn cover_response(path: &str) -> tauri::http::Response<Vec<u8>> {
     };
     tauri::http::Response::builder()
         .header("Content-Type", mime)
+        // Lets the window shrink the picture in a canvas (covers only; nothing private).
+        .header("Access-Control-Allow-Origin", "*")
         .header("Cache-Control", "max-age=3600")
         .body(bytes)
         .unwrap_or_else(|_| not_found())
@@ -1422,7 +1393,6 @@ fn main() {
             auto_enable_new,
             desktop_notice,
             cancel_waiting,
-            run_waiting,
             close_steam,
             open_steam,
             set_your_settings,
@@ -1448,8 +1418,6 @@ fn main() {
             roll_back,
             restart_app,
             saved_reports,
-            open_issue_page,
-            game_suggestions,
             game_insights,
             fix_it,
             set_verdict,
@@ -1464,7 +1432,6 @@ fn main() {
             desktop_theme,
             open_url,
             apply_fix,
-            undo_fix,
             game_settings_all,
             export_settings
         ])

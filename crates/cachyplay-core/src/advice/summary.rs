@@ -52,7 +52,22 @@ pub fn gather(
         .first()
         .and_then(|p| crate::fsutil::read_capped(p, 400, 400))
         .map(|t| crate::insights::unity_info(&t, &game.name));
-    let sessions = crashmatch::parse_steam_sessions(&ctx.steam.console_logs());
+    let run_graphics: Vec<(crate::clock::DateTime, String)> = unity_logs
+        .iter()
+        .filter_map(|p| {
+            let secs = std::fs::metadata(p)
+                .ok()?
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs();
+            let at = crate::clock::from_unix(secs as i64)?.datetime();
+            let text = crate::fsutil::read_capped(p, 400, 400)?;
+            Some((at, crate::insights::unity_info(&text, &game.name).graphics?))
+        })
+        .collect();
+    let sessions = ctx.steam.sessions();
     let events_for_switch = events.clone();
     let crash_refs: Vec<&CrashEvent> = events.iter().collect();
     let working = crate::insights::working_games(&sessions, &crash_refs, &game.app_id, 60, now)
@@ -92,6 +107,7 @@ pub fn gather(
         proton_layer,
         has_proton_log: proton_log.is_some(),
         is_unity: !unity_logs.is_empty(),
+        run_graphics,
         uses_proton: ctx.steam.compatdata(game).is_some()
             || ctx.steam.compat_tool(&game.app_id).is_some(),
         launches,

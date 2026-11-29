@@ -142,7 +142,7 @@ pub struct WorkingGame {
     pub name: String,
     /// How long its longest recent clean session lasted, in minutes.
     pub minutes: i64,
-    /// Compatibility tool folder from Steam's log; None for native Linux games.
+    /// Compatibility tool from Steam's log ("GE-Proton11-12"); None for native Linux games.
     pub tool: Option<String>,
     /// Its own launch options in Steam (without CachyPlay's part).
     pub launch_options: String,
@@ -177,7 +177,7 @@ pub fn working_games(
         }
         let e = best.entry(s.app_id.clone()).or_insert((0, None));
         if mins > e.0 {
-            *e = (mins, s.tool.clone());
+            *e = (mins, s.tool.as_deref().map(crate::compat::friendly));
         }
     }
     let mut v: Vec<(String, i64, Option<String>)> =

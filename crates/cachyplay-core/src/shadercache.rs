@@ -22,23 +22,16 @@ fn aside_dir(game: &Game) -> PathBuf {
         .join(format!("{}{ASIDE}", game.app_id))
 }
 
-pub fn has_cache(game: &Game) -> bool {
-    cache_dir(game).is_dir()
-}
-
 pub fn has_aside(game: &Game) -> bool {
     aside_dir(game).is_dir()
 }
 
 fn game_running(ctx: &Ctx, game: &Game) -> bool {
-    crate::crashmatch::parse_steam_sessions(&ctx.steam.console_logs())
-        .iter()
-        .any(|s| {
-            s.app_id == game.app_id
-                && s.end.is_none()
-                && crate::clock::between(s.start, crate::clock::now_local())
-                    < crate::clock::hours(12)
-        })
+    ctx.steam.sessions().iter().any(|s| {
+        s.app_id == game.app_id
+            && s.end.is_none()
+            && crate::clock::between(s.start, crate::clock::now_local()) < crate::clock::hours(12)
+    })
 }
 
 /// Move the cache aside. Works with Steam open, as long as the game isn't running.
@@ -89,7 +82,7 @@ mod tests {
         fs::create_dir_all(cache_dir(&g).join("nvidiav1")).unwrap();
         fs::write(cache_dir(&g).join("nvidiav1/x.bin"), "old").unwrap();
         reset(&ctx, &g).unwrap();
-        assert!(!has_cache(&g) && has_aside(&g));
+        assert!(!cache_dir(&g).is_dir() && has_aside(&g));
         // Steam rebuilds it...
         fs::create_dir_all(cache_dir(&g)).unwrap();
         undo(&ctx, &g).unwrap();

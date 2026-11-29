@@ -9,10 +9,14 @@ use crate::paths::Paths;
 use crate::sys::capture;
 use crate::wrapper::LaunchRecord;
 use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long one read of the kernel log is reused.
+const KERNEL_LOG_REUSE: Duration = Duration::from_secs(10);
 
+#[derive(Clone)]
 pub struct KernelLogs {
     pub this_boot: Option<String>,
     pub previous_boot: Option<String>,
@@ -49,6 +53,15 @@ pub fn kernel_logs() -> KernelLogs {
             previous_boot: None,
         };
     }
+    // One look serves every caller for a few seconds: a Library refresh asks for it once per game.
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, KernelLogs)>> =
+        std::sync::Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, logs)) = cache.as_ref() {
+        if at.elapsed() < KERNEL_LOG_REUSE {
+            return logs.clone();
+        }
+    }
     let read = |boot: &str| {
         capture(
             "journalctl",
@@ -69,10 +82,16 @@ pub fn kernel_logs() -> KernelLogs {
         .map(|t| drop_noise(&t))
         .filter(|t| !t.trim().is_empty() && !t.contains("-- No entries --"))
     };
-    KernelLogs {
+    let logs = KernelLogs {
         this_boot: read("0"),
-        previous_boot: read("-1"),
-    }
+        // The previous boot doesn't change while this one runs.
+        previous_boot: cache
+            .as_ref()
+            .map(|(_, l)| l.previous_boot.clone())
+            .unwrap_or_else(|| read("-1")),
+    };
+    *cache = Some((std::time::Instant::now(), logs.clone()));
+    logs
 }
 
 /// GPU crashes, newest first, each matched to the game that was running if possible.
@@ -92,7 +111,7 @@ pub fn crash_events(
     let faults = remember_faults(paths, faults, now);
     let mut sessions = Vec::new();
     if let Some(c) = ctx {
-        sessions.extend(crashmatch::parse_steam_sessions(&c.steam.console_logs()));
+        sessions.extend(c.steam.sessions());
     }
     sessions.extend(crashmatch::sessions_from_launches(&all_launches(paths)));
     crashmatch::crash_events(&faults, &sessions, now)
@@ -147,17 +166,42 @@ fn remember_faults(
     faults
 }
 
+/// Every launch record, oldest first. The files are read again only when the folder changed
+/// (a file added, removed or rewritten); otherwise the last read is reused.
 pub fn all_launches(paths: &Paths) -> Vec<LaunchRecord> {
-    let mut v: Vec<LaunchRecord> = fs::read_dir(paths.launches())
+    type Seen = (
+        PathBuf,
+        Vec<(PathBuf, std::time::SystemTime, u64)>,
+        Vec<LaunchRecord>,
+    );
+    static CACHE: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+    let dir = paths.launches();
+    let mut files: Vec<(PathBuf, std::time::SystemTime, u64)> = fs::read_dir(&dir)
         .map(|rd| {
             rd.flatten()
-                .filter_map(|e| crate::manage::read_json::<LaunchRecord>(&e.path()))
-                .map(|r| r.settle(crate::clock::now_instant()))
+                .filter_map(|e| {
+                    let m = e.metadata().ok()?;
+                    Some((e.path(), m.modified().ok()?, m.len()))
+                })
                 .collect()
         })
         .unwrap_or_default();
-    v.sort_by(|a, b| a.started_at.cmp(&b.started_at));
-    v
+    files.sort();
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let records = match cache.as_ref() {
+        Some((d, f, r)) if *d == dir && *f == files => r.clone(),
+        _ => {
+            let mut v: Vec<LaunchRecord> = files
+                .iter()
+                .filter_map(|(p, ..)| crate::manage::read_json::<LaunchRecord>(p))
+                .collect();
+            v.sort_by(|a, b| a.started_at.cmp(&b.started_at));
+            *cache = Some((dir, files, v.clone()));
+            v
+        }
+    };
+    let now = crate::clock::now_instant();
+    records.into_iter().map(|r| r.settle(now)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]

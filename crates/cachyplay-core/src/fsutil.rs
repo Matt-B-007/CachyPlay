@@ -6,6 +6,35 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// What identifies one version of a file: its inode, size and time it was last changed. Files are
+/// replaced by renaming (a new inode), so a changed file always gets a new stamp.
+pub type Stamp = (u64, u64, std::time::SystemTime);
+
+pub fn stamp(path: &Path) -> Option<Stamp> {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::metadata(path).ok()?;
+    Some((m.ino(), m.len(), m.modified().ok()?))
+}
+
+/// Read and decode a small file again only when it changed since the last call for that path.
+/// For files the watcher looks at several times a second.
+pub fn cached<T: Clone>(
+    cache: &std::sync::Mutex<Option<(PathBuf, Option<Stamp>, T)>>,
+    path: &Path,
+    read: impl FnOnce() -> T,
+) -> T {
+    let now = stamp(path);
+    let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((p, st, v)) = c.as_ref() {
+        if p == path && *st == now && now.is_some() {
+            return v.clone();
+        }
+    }
+    let v = read();
+    *c = Some((path.to_path_buf(), now, v.clone()));
+    v
+}
+
 /// Write `bytes` to `path` atomically: temp file in the same directory, fsync, rename.
 /// A crash at any point leaves either the old file or the new one, never a half-written file.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {

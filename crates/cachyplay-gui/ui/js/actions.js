@@ -43,16 +43,6 @@ async function compatAction(cmd, args) {
   await load();
 }
 
-async function undoFix(appId, id) {
-  try {
-    toast(await invoke("undo_fix", { appId, id }), "success");
-  } catch (e) {
-    toast(String(e), "error");
-  }
-  state.insights.delete(appId);
-  await load();
-}
-
 async function fixIt(appId, btn) {
   if (btn) {
     btn.disabled = true;

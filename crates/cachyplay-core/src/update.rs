@@ -133,10 +133,15 @@ impl Settings {
 
     /// Read the settings without upgrading or saving the file (for reports and checks).
     pub fn load_read_only(paths: &Paths) -> Settings {
-        read_json::<serde_json::Value>(&Self::file(paths))
-            .map(|v| migrate(v).0)
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default()
+        type Cache = Option<(PathBuf, Option<crate::fsutil::Stamp>, Settings)>;
+        static CACHE: std::sync::Mutex<Cache> = std::sync::Mutex::new(None);
+        let file = Self::file(paths);
+        crate::fsutil::cached(&CACHE, &file, || {
+            read_json::<serde_json::Value>(&file)
+                .map(|v| migrate(v).0)
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default()
+        })
     }
 
     /// Save with a temp file and rename, keeping a rolling copy of the previous file.

@@ -72,6 +72,12 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
             });
         }
     }
+    let own = launch_options::strip(
+        &ctx.launch_options(&game.app_id)
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+    );
     for f in crate::fixes::load(&ctx.paths, &game.app_id)
         .fixes
         .into_iter()
@@ -90,7 +96,8 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
             args.push(Setting {
                 label: f.label.clone(),
                 value: f.args.join(" "),
-                why: "A fix you applied".into(),
+                why: other_spelling_note(&own, &f.args)
+                    .unwrap_or_else(|| "A fix you applied".into()),
                 source: "your fix".into(),
             });
         }
@@ -132,6 +139,22 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
     out.extend(gp);
     out.extend(args);
     out
+}
+
+/// When the player typed the same graphics mode in another spelling (`-dx12` next to CachyPlay's
+/// `-force-d3d12`): the game reads only one, so the other does nothing.
+fn other_spelling_note(own: &str, args: &[String]) -> Option<String> {
+    let back = own.split_once(COMMAND).map_or(own, |(_, b)| b);
+    let typed = back.split_whitespace().find(|t| {
+        args.iter()
+            .any(|a| a != t && crate::progress::same_option(a, t))
+    })?;
+    let ours = args
+        .iter()
+        .find(|a| crate::progress::same_option(a, typed))?;
+    Some(format!(
+        "A fix you applied. The game reads {ours}; the {typed} in your own launch options does nothing and can be removed"
+    ))
 }
 
 fn friendly(k: &str) -> String {
@@ -235,10 +258,14 @@ pub fn standalone_launch_options(
         out.push(' ');
     }
     out.push_str(after);
-    for a in suffix {
-        if !after.contains(a) {
+    // One word at a time, so a fix with two options isn't added again when one is already there.
+    // Only the exact spelling counts: games read one spelling (Unity: `-force-d3d12`, not `-dx12`).
+    let mut have: Vec<String> = after.split_whitespace().map(str::to_string).collect();
+    for a in suffix.iter().flat_map(|v| v.split_whitespace()) {
+        if !have.iter().any(|t| t == a) {
             out.push(' ');
             out.push_str(a);
+            have.push(a.to_string());
         }
     }
     out
@@ -479,6 +506,36 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn another_spelling_of_the_same_mode_is_pointed_out() {
+        let note = other_spelling_note("%command% -dx12", &["-force-d3d12".into()]).unwrap();
+        assert!(note.contains("-dx12") && note.contains("-force-d3d12"));
+        assert!(other_spelling_note("%command% -force-d3d12", &["-force-d3d12".into()]).is_none());
+        assert!(other_spelling_note("-dx12 %command%", &["-force-d3d12".into()]).is_none());
+    }
+
+    #[test]
+    fn game_options_already_there_arent_added_twice() {
+        let st = |v: &str| Setting {
+            label: "Start in Direct3D 12".into(),
+            value: v.into(),
+            why: String::new(),
+            source: "your fix".into(),
+        };
+        assert_eq!(
+            standalone_launch_options("%command% -force-d3d12", &[st("-force-d3d12")], false),
+            "%command% -force-d3d12"
+        );
+        assert_eq!(
+            standalone_launch_options(
+                "%command%",
+                &[st("-force-d3d12 -nosplash"), st("-force-d3d12")],
+                false
+            ),
+            "%command% -force-d3d12 -nosplash"
+        );
+    }
 
     #[test]
     fn keep_the_fix_in_steam_and_undo_it() {

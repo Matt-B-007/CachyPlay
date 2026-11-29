@@ -211,11 +211,6 @@ pub fn days(n: i64) -> SignedDuration {
     SignedDuration::from_hours(n * 24)
 }
 
-/// Whole days in a duration, rounded toward zero (chrono's `num_days`).
-pub fn whole_days(d: SignedDuration) -> i64 {
-    d.as_hours() / 24
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,8 +312,8 @@ mod tests {
         let a = at(2026, 11, 25, 10, 0, 0);
         let b = a + hours(49);
         assert_eq!(between(a, b).as_secs(), 49 * 3600);
-        assert_eq!(whole_days(between(a, b)), 2);
-        assert_eq!(whole_days(between(b, a)), -2);
+        assert_eq!(between(a, b).as_hours() / 24, 2);
+        assert_eq!(between(b, a).as_hours() / 24, -2);
         assert_eq!(utc_seconds(at(1970, 1, 2, 0, 0, 0)), 86_400);
     }
 }

@@ -304,11 +304,6 @@ pub fn set_prefer_card(paths: &Paths, app_id: &str, on: bool) -> Result<()> {
     write_json(&file(paths), &s)
 }
 
-/// Settings file path, for uninstall.
-pub fn settings_file(paths: &Paths) -> std::path::PathBuf {
-    file(paths)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

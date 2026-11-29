@@ -102,8 +102,13 @@ function stopGamepad() {
   if (gamepadTimer) clearInterval(gamepadTimer);
   gamepadTimer = null;
 }
+const padConnected = () => !!navigator.getGamepads && [...navigator.getGamepads()].some(Boolean);
+/* Polling only runs while a controller is connected: the browser says when one appears (after
+   its first button press) and when it goes. */
+window.addEventListener("gamepadconnected", () => { if (state.settings && state.settings.big_screen) startGamepad(); });
+window.addEventListener("gamepaddisconnected", () => { if (!padConnected()) stopGamepad(); });
 function startGamepad() {
-  if (gamepadTimer || document.hidden || !navigator.getGamepads) return;
+  if (gamepadTimer || document.hidden || !padConnected()) return;
   gamepadTimer = setInterval(() => {
     if (!state.settings.big_screen) return;
     for (const pad of navigator.getGamepads()) {

@@ -290,7 +290,7 @@ function obsCard(d) {
 function historyTab(d) {
   const ins = insightsFor(d.summary.app_id);
   const out = [];
-  if (ins && ins.progress) out.push(progressCard(d, ins.progress));
+  if (ins && ins.progress && ins.progress.fix_label) out.push(countingCard(d, ins.progress));
   const items = (ins && ins.timeline) || [];
   out.push(card("starts",
     h("h2", { class: "card-title" }, "Recent starts"),

@@ -356,7 +356,7 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
         .iter()
         .rev()
         .find(|s| s.app_id == game.app_id)
-        .and_then(|s| s.tool.clone());
+        .and_then(|s| s.tool.as_deref().map(crate::compat::friendly));
     Insights {
         developer_report: crate::outreach::developer_report(&ev, driver.as_deref(), gpu.as_deref()),
         discussions_url: crate::outreach::discussions_url(&game.app_id),

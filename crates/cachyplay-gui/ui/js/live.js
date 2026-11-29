@@ -47,27 +47,9 @@ function catchUp() {
   }
 }
 
-// While a game runs, only the "Playing now, 12 of 18 min" card ticks over, once a minute.
-async function tickProgress() {
-  if (document.hidden || blockedByUser() || Date.now() - state.lastLoad < 60000) return;
-  const ins = state.insights.get(state.selected);
-  if (ins?.progress?.playing_secs == null) return;
-  state.lastLoad = Date.now();
-  try {
-    const fresh = await invoke("game_insights", { appId: state.selected });
-    state.insights.set(state.selected, fresh);
-    state.insightsAt.set(state.selected, Date.now());
-    const old = document.querySelector(".card.progress");
-    if (old && state.detail) old.replaceWith(progressCard(state.detail, fresh.progress));
-  } catch {
-    /* next minute */
-  }
-}
-
 function startWatching() {
   invoke("live_status").then((l) => { state.live = l; }).catch(() => {});
   window.__TAURI__.event.listen("live", (e) => onLive(e.payload));
-  setInterval(tickProgress, 15000);
   document.addEventListener("visibilitychange", () => {
     invoke("set_visible", { visible: !document.hidden }).catch(() => {});
     if (document.hidden) stopGamepad();

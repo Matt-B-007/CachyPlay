@@ -6,6 +6,75 @@ use anyhow::{bail, Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const CONSOLE_LOGS: [&str; 3] = [
+    "console_log.previous.txt",
+    "console_log.txt",
+    "console-linux.txt",
+];
+
+/// Remembers how far each console log has been read, and the game lines found so far.
+mod tail {
+    use std::collections::HashMap;
+    use std::io::{Read, Seek, SeekFrom};
+    use std::os::unix::fs::MetadataExt;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    /// Bytes at the start of the file, to notice a log that was rewritten rather than added to.
+    const HEAD: usize = 256;
+
+    #[derive(Default)]
+    struct Tail {
+        ino: u64,
+        read_to: u64,
+        head: Vec<u8>,
+        lines: String,
+    }
+
+    static TAILS: Mutex<Option<HashMap<PathBuf, Tail>>> = Mutex::new(None);
+
+    pub fn game_lines(path: &Path) -> String {
+        let Ok(mut f) = std::fs::File::open(path) else {
+            return String::new();
+        };
+        let Ok(meta) = f.metadata() else {
+            return String::new();
+        };
+        let mut head = vec![0u8; HEAD.min(meta.len() as usize)];
+        if f.read_exact(&mut head).is_err() {
+            return String::new();
+        }
+        let mut guard = TAILS.lock().unwrap_or_else(|e| e.into_inner());
+        let tails = guard.get_or_insert_with(HashMap::new);
+        let t = tails.entry(path.to_path_buf()).or_default();
+        let same = t.ino == meta.ino()
+            && meta.len() >= t.read_to
+            && head.starts_with(&t.head[..t.head.len().min(head.len())]);
+        if !same {
+            *t = Tail {
+                ino: meta.ino(),
+                ..Tail::default()
+            };
+        }
+        t.head = head;
+        if meta.len() > t.read_to && f.seek(SeekFrom::Start(t.read_to)).is_ok() {
+            let mut new = Vec::new();
+            let _ = f.take(meta.len() - t.read_to).read_to_end(&mut new);
+            // Only whole lines: a line Steam is still writing is read next time.
+            if let Some(end) = new.iter().rposition(|&b| b == b'\n') {
+                for line in String::from_utf8_lossy(&new[..=end]).lines() {
+                    if line.contains("Game process ") {
+                        t.lines.push_str(line);
+                        t.lines.push('\n');
+                    }
+                }
+                t.read_to += end as u64 + 1;
+            }
+        }
+        t.lines.clone()
+    }
+}
+
 /// Offset between a 64-bit SteamID and the 32-bit account ID used for `userdata/<id>`.
 const STEAMID64_BASE: u64 = 76_561_197_960_265_728;
 
@@ -238,20 +307,20 @@ impl Steam {
         (!name.is_empty()).then(|| name.to_string())
     }
 
-    /// Steam's own console log (current and previous run), used to see which game was running when.
-    pub fn console_logs(&self) -> String {
-        let mut out = String::new();
-        for name in [
-            "console_log.previous.txt",
-            "console_log.txt",
-            "console-linux.txt",
-        ] {
-            if let Ok(t) = fs::read(self.root.join("logs").join(name)) {
-                out.push_str(&String::from_utf8_lossy(&t));
-                out.push('\n');
-            }
+    /// Game starts and ends from Steam's console logs. Reads only what Steam added since the last
+    /// call and keeps only the "Game process" lines, so a 25 MB log isn't read and parsed again
+    /// every few seconds.
+    pub fn sessions(&self) -> Vec<crate::crashmatch::Session> {
+        crate::crashmatch::parse_steam_sessions(&self.game_log_lines())
+    }
+
+    /// Only the "Game process" lines of Steam's console logs, oldest first.
+    pub fn game_log_lines(&self) -> String {
+        let mut text = String::new();
+        for name in CONSOLE_LOGS {
+            text.push_str(&tail::game_lines(&self.root.join("logs").join(name)));
         }
-        out
+        text
     }
 
     /// The game's Proton prefix, if it runs through Proton.
@@ -368,6 +437,33 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn console_logs_are_read_a_bit_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("cp-tail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logs")).unwrap();
+        let steam = Steam {
+            root: dir.clone(),
+            kind: InstallKind::Native,
+        };
+        let log = dir.join("logs/console-linux.txt");
+        let add = "[2026-11-25 19:20:06] Game process added : AppID 5335510 \"/x/proton\" waitforexitandrun\n";
+        let rm = "[2026-11-25 19:50:06] Game process removed: AppID 5335510 \"/x/proton\"\n";
+        fs::write(&log, format!("noise\n{add}[2026-11-25 19:21:00] half a li")).unwrap();
+        let s = steam.sessions();
+        assert_eq!((s.len(), s[0].end.is_none()), (1, true));
+        // Steam finishes the line and the game ends: only the new part is read.
+        let mut f = fs::OpenOptions::new().append(true).open(&log).unwrap();
+        std::io::Write::write_all(&mut f, format!("ne\n{rm}").as_bytes()).unwrap();
+        let s = steam.sessions();
+        assert_eq!((s.len(), s[0].end.is_some()), (1, true));
+        // Rewritten from the start (a new Steam run): read again from the top.
+        fs::write(&log, format!("other start\n{add}")).unwrap();
+        let s = steam.sessions();
+        assert_eq!((s.len(), s[0].end.is_none()), (1, true));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn steamid64_to_account_id() {

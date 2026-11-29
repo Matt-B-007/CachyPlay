@@ -55,7 +55,7 @@ function renderMain() {
   const scroll = main.scrollTop;
   main.replaceChildren(...[...banners(), gameHead(d), track(d), tabs(d), h("div", { class: "tab-panel", role: "tabpanel", id: "tab-panel" }, ...panel(d))].filter(Boolean));
   main.scrollTop = scroll;
-  loadCover(d.summary.app_id).then((url) => {
+  loadCover(d.summary.app_id, "large").then((url) => {
     const box = main.querySelector(".hero-cover");
     if (url && box) box.replaceChildren(h("img", { src: url, alt: "" }));
   });
@@ -83,7 +83,6 @@ function stageLabel(d) {
   return STAGE_LABEL[p.stage] || null;
 }
 
-const LIGHT_LABEL = { green: "Runs fine", yellow: "Trying a fix", red: "Not working", grey: "Not played lately" };
 
 /* The status chip's colour always matches its words: "Not working" is red, testing is amber,
    working (with or without a fix) is green. */
@@ -105,7 +104,7 @@ function headFacts(d, ins) {
   const p = ins.progress;
   if (runs.length) {
     out.push(`Last start ${shortDay(runs[0].start)}`);
-    if (runs[0].tool) out.push(runs[0].tool.replace(/-x86_64$/, ""));
+    if (runs[0].tool) out.push(runs[0].tool);
     const bad = runs.filter((r) => r.outcome === "crash" || r.outcome === "problem").length;
     // Once it works, old crashes aren't the news: say how it has run since.
     if (p && p.stage === "works_with_fix") out.push(`${p.clean_runs} clean ${p.clean_runs === 1 ? "run" : "runs"} with the fix`);
@@ -182,6 +181,14 @@ function switchCard(d) {
     s.waiting ? h("button", { class: "link small", onclick: () => cancelWaiting(s.app_id) }, "Cancel") : null);
 }
 
+/* Why the start going on now won't count as a clean run. With CachyPlay on, the game was started
+   before it was turned on (or not from Steam), so a restart from Steam puts the fix in. */
+function notCountingText(s) {
+  return s.enabled
+    ? "This run won't count: it started without the fix. Quit and start it again from Steam"
+    : "This run won't count: the fix isn't in use (turn CachyPlay on, or add it in Steam)";
+}
+
 /* ---------- progress track: where the game is on the way to working ---------- */
 function track(d) {
   const ins = insightsFor(d.summary.app_id);
@@ -194,7 +201,9 @@ function track(d) {
   const playing = livePlaying(d.summary.app_id);
   // While a test run is going: how far it is, ticking every minute.
   const clean = playing != null && at === 2
-    ? `This run: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)}${playing >= p.needed_secs ? ". It counts once you quit" : ""} · ${Math.min(p.clean_runs, 3)} of 3 so far`
+    ? (p.playing_counts
+      ? `This run: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)}${playing >= p.needed_secs ? ". It counts once you quit" : ""} · ${Math.min(p.clean_runs, 3)} of 3 so far`
+      : `${notCountingText(d.summary)} · ${Math.min(p.clean_runs, 3)} of 3 so far`)
     : `${Math.min(p.clean_runs, 3)} of 3 clean runs of ${duration(p.needed_secs)}`;
   const steps = [
     [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
@@ -228,19 +237,24 @@ setInterval(() => {
   const id = state.selected;
   const ins = id && insightsFor(id);
   const p = ins && ins.progress;
-  if (!p || p.playing_secs == null || !["testing", "seems_to_work", "not_working"].includes(p.stage)) return;
+  if (document.hidden || !p || p.playing_secs == null || !["testing", "seems_to_work", "not_working"].includes(p.stage)) return;
   const secs = livePlaying(id);
   // One notice per start (a start is known by when it began).
   const running = runsOf(ins).find((r) => r.running);
   const startKey = `${id}:${running ? running.start : ""}`;
-  if (secs >= p.needed_secs && !state.runNoticed.has(startKey)) {
+  if (p.playing_counts && secs >= p.needed_secs && !state.runNoticed.has(startKey)) {
     state.runNoticed.add(startKey);
     const name = state.detail ? state.detail.summary.name : "The game";
     const msg = `${name} has run ${duration(p.needed_secs)} without a crash. That counts as clean run ${Math.min(p.clean_runs + 1, 3)} of 3 once you quit.`;
     toast(msg, "success");
     invoke("desktop_notice", { title: "Clean run reached", body: msg }).catch(() => {});
   }
-  if ($("settings").hidden && !document.querySelector("dialog[open]")) renderMain();
+  // Only the track ticks over; the rest of the page stays as it is.
+  const old = document.querySelector(".track");
+  if (old && state.detail && $("settings").hidden) {
+    const fresh = track(state.detail);
+    if (fresh) old.replaceWith(fresh);
+  }
 }, 60000);
 
 const TABS = [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Settings"], ["history", "History"]];
@@ -359,7 +373,9 @@ function brief(d) {
     blocks.push(h("section", { class: "brief-block todo-block" },
       h("h2", { class: "brief-label" }, "What to do"),
       h("p", {}, testing && livePlaying(s.app_id) != null
-        ? (livePlaying(s.app_id) >= p.needed_secs
+        ? (!p.playing_counts
+          ? notCountingText(s)
+          : livePlaying(s.app_id) >= p.needed_secs
           ? "It has run long enough without a crash: quit whenever you like and it counts as a clean run."
           : `Keep playing. Once it has run ${duration(p.needed_secs)} without a crash and you quit, it counts as a clean run.`)
         : (!calm && sum.todo) || (s.enabled ? "Nothing right now. CachyPlay checks every start." : "Nothing right now.")),
@@ -577,7 +593,7 @@ function pathCard(d) {
 
 /* This game next to games that run fine on the same PC. */
 function compareCard(ins) {
-  const tool = (t) => (t ? t.replace(/-x86_64$/, "") : "Native Linux");
+  const tool = (t) => (t || "Native Linux");
   const opts = (o) => (o && o.trim() ? o.trim() : "None");
   const rows = [ins.this_setup, ...ins.working.slice(0, 3)];
   return card("compare",
@@ -592,17 +608,10 @@ function compareCard(ins) {
         h("tr", {}, h("th", {}, "Launch options"), ...rows.map((r, i) => h("td", { class: i === 0 ? "this" : "" }, h("code", {}, opts(r.launch_options))))))));
 }
 
-const STAGE_CLASS = { not_working: "bad", testing: "warn", seems_to_work: "warn", works_with_fix: "good", runs_fine: "good", unknown: "muted" };
 
-function progressCard(d, p) {
-  const steps = [["testing", "Testing the fix"], ["seems_to_work", "Seems to work"], ["works_with_fix", "Works with a fix"]];
-  const at = steps.findIndex((x) => x[0] === p.stage);
-  return card("progress",
-    h("h2", { class: "card-title " + (STAGE_CLASS[p.stage] || "") }, p.headline),
-    p.detail ? h("p", {}, p.detail) : null,
-    p.fix_label && at >= 0
-      ? h("ol", { class: "steps", "aria-label": "Status steps" }, steps.map((x, i) => h("li", { class: i < at ? "done" : i === at ? "now" : "" }, x[1])))
-      : null,
+// How a clean run is counted, and the online-only choice. The status itself is on the track above.
+function countingCard(d, p) {
+  return card("counting",
     h("p", { class: "muted" }, "A clean run is " + p.needed_text + (p.online_only ? ", online." : ".")),
     h("label", { class: "check" },
       h("input", { type: "checkbox", checked: p.online_only, onchange: (e) => setOnlineOnly(d.summary.app_id, e.target.checked) }),
@@ -620,7 +629,8 @@ function runRow(d, r, items, ins) {
   const ask = !r.running && (r === newestEnded && !(r.note && r.note.kind) || (ins.progress && ins.progress.ask_online === r.start));
   const cls = { crash: "bad", problem: "bad", didnt_start: "bad", short: "warn", running: "warn", fine: "good" }[r.outcome] || "muted";
   const chips = [
-    r.tool ? h("span", { class: "chip" }, r.tool.replace(/-x86_64$/, "")) : null,
+    r.tool ? h("span", { class: "chip" }, r.tool) : null,
+    r.graphics ? h("span", { class: "chip", title: "From the game's own log" }, r.graphics) : null,
     r.through_cachyplay
       ? (r.applied.length ? h("span", { class: "chip" }, "With: " + r.applied.map((a) => a.replace(/^Fix: /, "").split(":")[0]).join(", ")) : h("span", { class: "chip" }, "CachyPlay on"))
       : h("span", { class: "chip muted" }, "CachyPlay off"),

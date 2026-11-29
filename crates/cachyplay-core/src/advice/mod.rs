@@ -145,6 +145,12 @@ pub struct Suggestion {
     /// Ruled out for this game earlier; offer "Try again".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub try_again: bool,
+    /// Already in the game's own Steam launch options, so CachyPlay doesn't need to add it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub in_steam: bool,
+    /// Offered before any problem, because similar games on this PC needed it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heads_up: bool,
 }
 
 impl Evidence {
@@ -173,10 +179,14 @@ impl Evidence {
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| format!("AppID {id}")),
-                None => format!(
-                    "a program named \"{}\"",
-                    e.faults[0].process.clone().unwrap_or_default()
-                ),
+                None => {
+                    let proc = e.faults[0].process.clone().unwrap_or_default();
+                    if crashmatch::is_shader_precompiler(&proc) {
+                        "Steam's shader pre-compiler (fossilize_replay)".to_string()
+                    } else {
+                        format!("a program named \"{proc}\"")
+                    }
+                }
             });
         }
         out

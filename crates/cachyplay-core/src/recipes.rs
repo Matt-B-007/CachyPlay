@@ -9,7 +9,10 @@ use std::fs;
 use std::path::Path;
 
 /// Recipes shipped inside the binary. Version 0.2.0 adds signed online updates on top.
-const BUNDLED: &[(&str, &str)] = &[("1240440", include_str!("../../../recipes/1240440.toml"))];
+const BUNDLED: &[(&str, &str)] = &[
+    ("1240440", include_str!("../../../recipes/1240440.toml")),
+    ("5335510", include_str!("../../../recipes/5335510.toml")),
+];
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -405,6 +408,15 @@ mod tests {
         assert_eq!(p.extra_args, vec!["-dx11"]);
         assert_eq!(p.skipped.len(), 1);
         assert!(plan(&r, &facts("amd")).env.is_empty());
+    }
+
+    #[test]
+    fn moon_sweepers_starts_in_direct3d_12_on_nvidia_only() {
+        let text = BUNDLED.iter().find(|(id, _)| *id == "5335510").unwrap().1;
+        let r = Recipe::parse(text).unwrap();
+        assert!(r.tested);
+        assert_eq!(plan(&r, &facts("nvidia")).extra_args, vec!["-force-d3d12"]);
+        assert!(plan(&r, &facts("amd")).extra_args.is_empty());
     }
 
     #[test]

@@ -317,7 +317,10 @@ pub fn pc_checks(root: &Root, libraries: &[PathBuf]) -> Vec<Check> {
 /// Check CachyPlay's own setup.
 pub fn self_test(paths: &Paths) -> Vec<Check> {
     let mut out = Vec::new();
-    out.push(match crate::paths::installed_binary(paths) {
+    // The `cachyplay` command Steam starts games through, wherever this check runs from (the
+    // window's own program lives next to it and isn't what Steam needs).
+    let cli = crate::library::installed_cli(paths).ok_or(());
+    out.push(match cli {
         Ok(p) => check(
             "installed",
             "CachyPlay installed",
@@ -372,12 +375,12 @@ pub fn self_test(paths: &Paths) -> Vec<Check> {
     let managed = ctx.managed_apps();
     let broken: Vec<String> = managed
         .iter()
-        .filter(|id| {
-            ctx.steam
-                .find_game(id)
-                .is_some_and(|g| ctx.status(&g).is_ok_and(|s| !s.applied))
+        .filter_map(|id| {
+            let g = ctx.steam.find_game(id)?;
+            ctx.status(&g)
+                .is_ok_and(|s| !s.applied)
+                .then(|| g.name.clone())
         })
-        .cloned()
         .collect();
     out.push(if broken.is_empty() {
         check("launch_options", "Launch options", Level::Ok, format!("Intact for {} game(s).", managed.len()), None)
@@ -386,7 +389,7 @@ pub fn self_test(paths: &Paths) -> Vec<Check> {
             "launch_options",
             "Launch options changed outside CachyPlay",
             Level::Warn,
-            format!("CachyPlay's part is missing for AppID {}. Turn CachyPlay off and on again for those games.", broken.join(", ")),
+            format!("CachyPlay's part is missing for {}: its launch options were edited in Steam. Turn the CachyPlay switch back on for {}.", broken.join(", "), if broken.len() == 1 { "it" } else { "them" }),
             None,
         )
     });

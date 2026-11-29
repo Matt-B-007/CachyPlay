@@ -856,3 +856,175 @@ fn spots_launch_options_in_the_wrong_order() {
         f.steps
     );
 }
+
+/// SHRED A BILLION, Nov 28: crashed with Xid 109 at 8–9 s; later every start had -dx12 in Steam.
+fn shred_nov28() -> Evidence {
+    let log = "Initialize engine version: 6000.0.74f1\nDirect3D:\n    Version:  Direct3D 11.0 [level 11.1]\n";
+    let t = |s: &str| crate::clock::parse(s, "%Y-%m-%d %H:%M:%S").unwrap();
+    let mut ev = Evidence {
+        app_id: "5472080".into(),
+        game_name: "SHRED A BILLION".into(),
+        uses_proton: true,
+        unity: Some(crate::insights::unity_info(log, "SHRED A BILLION")),
+        user_options: "%command% -dx12".into(),
+        now: Some(t("2026-11-28 17:00:00")),
+        ..Default::default()
+    };
+    let session = |at: &str, secs: i64, tool: &str, args: &[&str]| crashmatch::Session {
+        app_id: "5472080".into(),
+        start: t(at),
+        end: Some(t(at) + crate::clock::secs(secs)),
+        source: "Steam",
+        tool: Some(tool.into()),
+        settings: vec![],
+        args: args.iter().map(|a| a.to_string()).collect(),
+    };
+    ev.sessions = vec![
+        session("2026-11-25 21:04:10", 8, "proton_experimental", &[]),
+        session("2026-11-25 21:06:03", 9, "proton-cachyos-slr", &[]),
+        session("2026-11-25 21:10:01", 58, "GE-Proton11-11-x86_64", &[]),
+        session(
+            "2026-11-25 21:32:03",
+            180,
+            "GE-Proton11-11-x86_64",
+            &["-dx12"],
+        ),
+        session(
+            "2026-11-26 08:10:21",
+            17_762,
+            "GE-Proton11-11-x86_64",
+            &["-dx12"],
+        ),
+    ];
+    for at in ["2026-11-25 21:04:18", "2026-11-25 21:06:12"] {
+        ev.events.push(CrashEvent {
+            at: t(at),
+            app_id: Some("5472080".into()),
+            faults: vec![crate::crashmatch::GpuFault {
+                at: t(at),
+                xid: Some(109),
+                ..Default::default()
+            }],
+        });
+    }
+    ev.launches = vec![LaunchRecord {
+        app_id: "5472080".into(),
+        started_at: "2026-11-25T21:10:01-08:00".into(),
+        runtime_secs: 58.0,
+        applied: vec!["Fix: Start in Direct3D 12".into()],
+        ..Default::default()
+    }];
+    ev.switched_tool = Some("GE-Proton11-11-x86_64".into());
+    ev.switched_at = Some(t("2026-11-25 21:09:39"));
+    ev
+}
+
+#[test]
+fn a_fix_already_in_steam_is_shown_as_there() {
+    let out = suggest(&shred_nov28());
+    let d3d12 = out
+        .iter()
+        .find(|s| s.id == "unity_d3d12")
+        .expect("D3D12 card");
+    assert!(d3d12.in_steam, "{d3d12:?}");
+    assert_eq!(d3d12.status, Status::Worked);
+    assert!(
+        d3d12.why[0].contains("It's in your Steam launch options (-dx12)"),
+        "{:?}",
+        d3d12.why
+    );
+}
+
+#[test]
+fn a_proton_switch_played_on_for_hours_is_not_untried() {
+    let out = suggest(&shred_nov28());
+    let p = out
+        .iter()
+        .find(|s| s.id == "compat_tool")
+        .expect("Proton card");
+    assert_eq!(p.status, Status::Worked, "{p:?}");
+}
+
+#[test]
+fn earlier_tries_through_cachyplay_are_mentioned() {
+    let mut ev = shred_nov28();
+    ev.user_options = "%command%".into();
+    for s in ev.sessions.iter_mut() {
+        s.args.clear();
+    }
+    let out = suggest(&ev);
+    let d3d12 = out
+        .iter()
+        .find(|s| s.id == "unity_d3d12")
+        .expect("D3D12 card");
+    assert!(
+        d3d12.why.iter().any(
+            |w| w.starts_with("Tried through CachyPlay before (Nov 25): 1 start, none crashed")
+        ),
+        "{:?}",
+        d3d12.why
+    );
+}
+
+#[test]
+fn direct3d_12_goes_first_when_similar_games_were_fixed_by_it() {
+    let mut ev = shred_nov28();
+    ev.user_options = "%command%".into();
+    for s in ev.sessions.iter_mut() {
+        s.args.clear();
+    }
+    ev.worked_elsewhere = vec![
+        (
+            "Moon Sweepers".into(),
+            "unity_d3d12".into(),
+            "also Unity 6000".into(),
+        ),
+        (
+            "Another Unity game".into(),
+            "unity_d3d12".into(),
+            "also Unity 6000".into(),
+        ),
+    ];
+    let out = suggest(&ev);
+    assert_eq!(
+        out[0].id,
+        "unity_d3d12",
+        "{:?}",
+        out.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+    assert_eq!(out[0].confidence, Confidence::Likely);
+}
+
+#[test]
+fn a_game_that_never_crashed_gets_no_crash_advice_only_a_heads_up() {
+    // Halo: Campaign Evolved, Nov 28: one clean 34-minute start; other games crashed.
+    let mut ev = shred_nov28();
+    ev.app_id = "2806050".into();
+    ev.game_name = "New Unity game".into();
+    ev.user_options = String::new();
+    ev.launches.clear();
+    ev.switched_tool = None;
+    ev.switched_at = None;
+    for e in ev.events.iter_mut() {
+        e.app_id = Some("5472080".into());
+    }
+    ev.sessions = vec![crashmatch::Session {
+        app_id: "2806050".into(),
+        start: at(2026, 11, 28, 17, 3, 1),
+        end: Some(at(2026, 11, 28, 17, 37, 0)),
+        source: "Steam",
+        tool: Some("proton_experimental".into()),
+        settings: vec![],
+        args: vec![],
+    }];
+    assert!(suggest(&ev).is_empty(), "{:?}", suggest(&ev));
+    ev.worked_elsewhere = vec![(
+        "SHRED A BILLION".into(),
+        "unity_d3d12".into(),
+        "also Unity 6000".into(),
+    )];
+    let out = suggest(&ev);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].heads_up && out[0].title.starts_with("Heads-up"));
+    assert!(out[0].why[0].starts_with("SHRED A BILLION is on this PC"));
+}

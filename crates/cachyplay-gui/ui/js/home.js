@@ -20,6 +20,7 @@ function renderHome() {
     state.homeLoading.add(g.app_id);
     invoke("game_insights", { appId: g.app_id }).then((ins) => {
       state.insights.set(g.app_id, ins);
+      state.insightsAt.set(g.app_id, Date.now());
       if (!state.selected) renderHome();
     }).catch(() => {}).finally(() => state.homeLoading.delete(g.app_id));
   }
@@ -64,7 +65,11 @@ function coverInto(box, appId) {
 function needsCard(g) {
   const ins = insightsFor(g.app_id);
   const sum = ins && ins.summary;
-  const next = sum ? (sum.todo || sum.what) : "Working out the next step…";
+  const p = ins && ins.progress;
+  const playing = livePlaying(g.app_id);
+  const next = playing != null && p && ["testing", "seems_to_work", "not_working"].includes(p.stage)
+    ? `Playing now: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)} for a clean run.`
+    : sum ? (sum.todo || sum.what) : "Working out the next step…";
   return h("article", { class: `card needs-card light-${g.light}` },
     coverInto(h("span", { class: "thumb big-thumb" }, h("span", {}, g.name.slice(0, 2).toUpperCase())), g.app_id),
     h("div", { class: "needs-text" },

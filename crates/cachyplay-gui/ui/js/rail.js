@@ -29,7 +29,7 @@ function renderRail() {
    other game. */
 function railGroup(g) {
   if (needsAttention(g)) return 0;
-  if (g.light === "yellow" || ["Testing a fix", "Seems to work", "Playing now"].includes(g.stage)) return 1;
+  if (g.light === "yellow") return 1;
   if (g.light === "green") return 2;
   return 3;
 }

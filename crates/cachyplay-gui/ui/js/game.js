@@ -31,6 +31,7 @@ async function showGame(appId, opts = {}) {
   else main.scrollTop = 0;
   try {
     state.insights.set(appId, await invoke("game_insights", { appId }));
+    state.insightsAt.set(appId, Date.now());
   } catch (e) {
     state.insights.set(appId, { suggestions: [], summary: null, error: String(e) });
   }
@@ -76,7 +77,7 @@ const STAGE_LABEL = { not_working: "Not working", testing: "Testing a fix", seem
 function stageLabel(d) {
   const p = insightsFor(d.summary.app_id)?.progress;
   if (!p) return null;
-  if (p.stage === "testing" && p.playing_secs != null) return "Playing now";
+  if (p.playing_secs != null && p.stage !== "works_with_fix") return "Playing now";
   const listed = (state.overview.games.find((g) => g.app_id === d.summary.app_id) || d.summary).stage;
   if (p.stage === "works_with_fix" && listed && listed.startsWith("Works with a fix")) return listed;
   return STAGE_LABEL[p.stage] || null;
@@ -190,7 +191,11 @@ function track(d) {
   const firstBad = [...runs].reverse().find((r) => r.outcome === "crash" || r.outcome === "problem");
   const at = { not_working: 1, testing: 2, seems_to_work: 2, works_with_fix: 3 }[p.stage];
   const fix = p.fix_label;
-  const clean = `${Math.min(p.clean_runs, 3)} of 3 clean runs of ${duration(p.needed_secs)}`;
+  const playing = livePlaying(d.summary.app_id);
+  // While a test run is going: how far it is, ticking every minute.
+  const clean = playing != null && at === 2
+    ? `This run: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)}${playing >= p.needed_secs ? ". It counts once you quit" : ""} · ${Math.min(p.clean_runs, 3)} of 3 so far`
+    : `${Math.min(p.clean_runs, 3)} of 3 clean runs of ${duration(p.needed_secs)}`;
   const steps = [
     [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
       firstBad ? `${shortDay(firstBad.start)}: ${firstBad.text}` : "Found by CachyPlay"],
@@ -205,6 +210,38 @@ function track(d) {
       h("span", { class: "track-text" }, h("strong", {}, title), h("span", {}, detail)));
   }));
 }
+
+/* Seconds into the current start, worked out from when the insights were read (so it keeps
+   counting between refreshes), or null when the game isn't running. */
+function livePlaying(appId) {
+  const p = insightsFor(appId)?.progress;
+  if (!p || p.playing_secs == null) return null;
+  const read = state.insightsAt.get(appId) || Date.now();
+  return p.playing_secs + Math.floor((Date.now() - read) / 1000);
+}
+
+/* Once a minute while the open game is being tested: redraw the timer, and say so when the run
+   has lasted long enough to count. */
+state.insightsAt = new Map();
+state.runNoticed = new Set();
+setInterval(() => {
+  const id = state.selected;
+  const ins = id && insightsFor(id);
+  const p = ins && ins.progress;
+  if (!p || p.playing_secs == null || !["testing", "seems_to_work", "not_working"].includes(p.stage)) return;
+  const secs = livePlaying(id);
+  // One notice per start (a start is known by when it began).
+  const running = runsOf(ins).find((r) => r.running);
+  const startKey = `${id}:${running ? running.start : ""}`;
+  if (secs >= p.needed_secs && !state.runNoticed.has(startKey)) {
+    state.runNoticed.add(startKey);
+    const name = state.detail ? state.detail.summary.name : "The game";
+    const msg = `${name} has run ${duration(p.needed_secs)} without a crash. That counts as clean run ${Math.min(p.clean_runs + 1, 3)} of 3 once you quit.`;
+    toast(msg, "success");
+    invoke("desktop_notice", { title: "Clean run reached", body: msg }).catch(() => {});
+  }
+  if ($("settings").hidden && !document.querySelector("dialog[open]")) renderMain();
+}, 60000);
 
 const TABS = [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Settings"], ["history", "History"]];
 
@@ -274,6 +311,15 @@ function overviewTab(d) {
         h("button", { class: "secondary", onclick: () => setVerdict(s.app_id, x.id, false) }, "No, still broken"))));
   }
 
+  for (const x of (list || []).filter((x) => x.heads_up && x.status === "new")) {
+    out.push(card("ask heads-up",
+      h("h2", {}, x.title),
+      ...x.why.map((w) => h("p", { class: "muted" }, w)),
+      !s.enabled ? h("p", { class: "note" }, "The CachyPlay switch for this game must be on for it to be used.") : null,
+      h("div", { class: "actions" },
+        h("button", { class: "primary", onclick: (e) => applyFix(s.app_id, x.id, e.currentTarget) }, "Turn on Direct3D 12"),
+        h("span", { class: "fix-caption" }, "You can undo it on the Fixes tab."))));
+  }
   out.push(brief(d));
   const side = [upNextCard(d), ruledOutCard(d)].filter(Boolean);
   if (!side.length) side.push(pathCard(d));
@@ -312,7 +358,11 @@ function brief(d) {
     if (sum.why && !calm) blocks.push(h("section", { class: "brief-block" }, h("h2", { class: "brief-label" }, testing ? "How it's tested" : "Why"), h("p", {}, sum.why)));
     blocks.push(h("section", { class: "brief-block todo-block" },
       h("h2", { class: "brief-label" }, "What to do"),
-      h("p", {}, (!calm && sum.todo) || (s.enabled ? "Nothing right now. CachyPlay checks every start." : "Nothing right now.")),
+      h("p", {}, testing && livePlaying(s.app_id) != null
+        ? (livePlaying(s.app_id) >= p.needed_secs
+          ? "It has run long enough without a crash: quit whenever you like and it counts as a clean run."
+          : `Keep playing. Once it has run ${duration(p.needed_secs)} without a crash and you quit, it counts as a clean run.`)
+        : (!calm && sum.todo) || (s.enabled ? "Nothing right now. CachyPlay checks every start." : "Nothing right now.")),
       briefActions(d, sum, calm)));
   }
   const note = s.removed_in_steam && !s.waiting
@@ -574,6 +624,7 @@ function runRow(d, r, items, ins) {
     r.through_cachyplay
       ? (r.applied.length ? h("span", { class: "chip" }, "With: " + r.applied.map((a) => a.replace(/^Fix: /, "").split(":")[0]).join(", ")) : h("span", { class: "chip" }, "CachyPlay on"))
       : h("span", { class: "chip muted" }, "CachyPlay off"),
+    r.steam_options && r.steam_options.length ? h("span", { class: "chip" }, "Steam: ", optionsCode(r.steam_options.join(" "), "")) : null,
     r.gpu ? h("span", { class: "chip" + (r.gpu_integrated ? " warn" : "") }, "On " + r.gpu.replace(/^the /, "")) : null,
     r.counts ? h("span", { class: "chip " + (r.counts.startsWith("✓") ? "good" : "muted") }, r.counts) : null,
     r.note && r.note.kind ? h("span", { class: "chip" }, NOTE_CHOICES.find((c) => c[0] === r.note.kind)[1] + (r.note.online === true ? " · online" : r.note.online === false ? " · offline" : "")) : null,

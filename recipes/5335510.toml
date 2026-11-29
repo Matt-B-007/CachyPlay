@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Moon Sweepers (Unity 6000, Direct3D 11 by default).
+# Confirmed Nov 2026 on CachyOS with an NVIDIA card (driver 620.73): in Direct3D 11 the game hung
+# the graphics card within seconds (NVIDIA Xid 109); in Direct3D 12 it ran clean for hours.
+# Only applied on NVIDIA: AMD and Intel weren't tested.
+schema = 1
+app_id = 5335510
+name = "Moon Sweepers"
+tested = true
+verified = "NVIDIA 620.73, CachyOS, GE-Proton, Nov 2026"
+notes = "Direct3D 11 hangs NVIDIA cards (Xid 109) on this game; Direct3D 12 runs."
+
+[[action]]
+id = "add_game_arg"
+args = ["-force-d3d12"]
+when = "gpu.vendor == 'nvidia'"
+why = "Starts the game in Direct3D 12: in Direct3D 11 it hangs NVIDIA graphics cards (Xid 109)"

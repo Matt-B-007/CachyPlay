@@ -285,13 +285,17 @@ fn system_crashes(ctx: &Ctx, events: &[crate::crashmatch::CrashEvent]) -> Option
                 .find_game(id)
                 .map(|g| g.name)
                 .unwrap_or_else(|| format!("AppID {id}")),
-            None => format!(
-                "\"{}\"",
-                e.faults[0]
+            None => {
+                let proc = e.faults[0]
                     .process
                     .clone()
-                    .unwrap_or_else(|| "unknown".into())
-            ),
+                    .unwrap_or_else(|| "unknown".into());
+                if crate::crashmatch::is_shader_precompiler(&proc) {
+                    "Steam's shader pre-compiler".to_string()
+                } else {
+                    format!("\"{proc}\"")
+                }
+            }
         };
         if !programs.contains(&name) {
             programs.push(name);
@@ -394,12 +398,22 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
     use crate::progress::Stage;
     let sessions = crate::crashmatch::parse_steam_sessions(&ctx.steam.console_logs());
     let now = crate::clock::now_local();
+    // CachyPlay's launch records and the installed Proton builds: the game page's status uses
+    // them to tell what made the difference, so the list has to as well.
+    let launches = crate::evidence::all_launches(&ctx.paths);
+    let tools = crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders());
     for g in games.iter_mut() {
         let ev = crate::advice::Evidence {
             app_id: g.app_id.clone(),
             game_name: g.name.clone(),
             events: events.to_vec(),
             sessions: sessions.clone(),
+            launches: launches
+                .iter()
+                .filter(|l| l.app_id == g.app_id)
+                .cloned()
+                .collect(),
+            tools: tools.clone(),
             fixes: crate::fixes::load(&ctx.paths, &g.app_id),
             notes: crate::notes::load(&ctx.paths, &g.app_id),
             switched_tool: crate::compat::switched_to(ctx, &g.app_id),
@@ -409,7 +423,12 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
         let p = crate::progress::progress(&ev, now);
         g.stage = Some(match p.stage {
             Stage::NotWorking => "Not working".to_string(),
-            Stage::Testing if p.playing_secs.is_some() => "Playing now".into(),
+            // A game that works keeps its name while played; anything else says it's running.
+            Stage::Testing | Stage::RunsFine | Stage::Unknown | Stage::SeemsToWork
+                if p.playing_secs.is_some() =>
+            {
+                "Playing now".into()
+            }
             Stage::Testing => "Testing a fix".into(),
             Stage::SeemsToWork => "Seems to work".into(),
             // "Works with a fix: Direct3D 12": the fix is named, so it's clear what keeps it working.
@@ -849,6 +868,49 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Games CachyPlay has seen installed, so a new one can be told apart.
+fn known_games_path(paths: &Paths) -> PathBuf {
+    paths.data.join("known-games.json")
+}
+
+/// "Turn CachyPlay on for new games": turns it on for games installed since the last look (waits
+/// for Steam to close if it's open). The first look only records what's there. Returns the names.
+pub fn auto_enable_new(ctx: &Ctx) -> Vec<String> {
+    let path = known_games_path(&ctx.paths);
+    let now: Vec<String> = ctx.steam.games().into_iter().map(|g| g.app_id).collect();
+    let known: Option<Vec<String>> = crate::manage::read_json(&path);
+    let _ = crate::manage::write_json(&path, &now);
+    let Some(known) = known else {
+        return vec![];
+    };
+    match installed_cli(&ctx.paths) {
+        Some(bin) => enable_new(ctx, &known, &now, &bin),
+        None => vec![],
+    }
+}
+
+fn enable_new(ctx: &Ctx, known: &[String], now: &[String], bin: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in now.iter().filter(|id| !known.contains(id)) {
+        let Some(g) = ctx.steam.find_game(id) else {
+            continue;
+        };
+        let done = if ctx.require_editable().is_ok() {
+            ctx.apply(&g, bin).is_ok()
+        } else {
+            crate::live::enqueue(
+                &ctx.paths,
+                crate::live::Action::Enable { app_id: id.clone() },
+            )
+            .is_ok()
+        };
+        if done {
+            out.push(g.name);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -929,5 +991,25 @@ mod tests {
         assert_eq!(i.distro.as_deref(), Some("CachyOS Linux"));
         let none = system_info(&crate::pccheck::Root(tmp.path().join("nothing")));
         assert_eq!(none, SystemInfo::default());
+    }
+
+    #[test]
+    fn only_games_installed_later_are_turned_on() {
+        let f = crate::testutil::FakeSteam::new();
+        let ctx = f.ctx();
+        assert!(
+            auto_enable_new(&ctx).is_empty(),
+            "the first look only records"
+        );
+        let now: Vec<String> = ctx.steam.games().into_iter().map(|g| g.app_id).collect();
+        let known: Vec<String> = now.iter().filter(|id| *id != "1240440").cloned().collect();
+        let names = enable_new(&ctx, &known, &now, Path::new("/usr/bin/cachyplay"));
+        assert_eq!(names, vec!["Halo Infinite".to_string()]);
+        assert!(ctx.managed_apps().contains(&"1240440".to_string()));
+        assert_eq!(
+            ctx.managed_apps().len(),
+            1,
+            "games that were already there are left alone"
+        );
     }
 }

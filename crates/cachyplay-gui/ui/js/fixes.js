@@ -40,6 +40,10 @@ function suggestionBody(appId, s) {
     const tech = [...Object.entries(s.fix.env).map(([k, v]) => `${k}=${v}`), ...s.fix.args].join(" ");
     out.push(h("details", { class: "tech-details" }, h("summary", {}, "Show the technical setting"), optionsCode(tech, "tech")));
     const item = ins && ins.applied.find((a) => a.id === s.fix.id);
+    if (s.in_steam && !item) {
+      out.push(h("p", { class: "note" }, "Already in your Steam launch options, so there's nothing for CachyPlay to add."));
+      return out;
+    }
     out.push(h("div", { class: "actions" }, item
       ? h("button", { class: "secondary", onclick: () => undoChange(appId, item) }, "Undo")
       : s.try_again

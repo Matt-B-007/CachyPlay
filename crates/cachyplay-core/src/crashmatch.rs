@@ -348,6 +348,12 @@ pub fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> DateTime {
         .unwrap_or(crate::clock::at(1970, 1, 1, 0, 0, 0))
 }
 
+/// Steam's background shader compiler. The kernel cuts process names at 15 characters, so it
+/// shows up as "fossilize_repla".
+pub fn is_shader_precompiler(process: &str) -> bool {
+    process.starts_with("fossilize_repla")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

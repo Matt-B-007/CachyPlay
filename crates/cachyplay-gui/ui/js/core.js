@@ -84,6 +84,14 @@ async function load() {
   }
   renderChrome();
   renderRail();
+  if (state.settings.auto_on_new) {
+    invoke("auto_enable_new").then((names) => {
+      if (names.length) {
+        toast(`CachyPlay is on for ${names.join(", ")}: new ${names.length === 1 ? "game" : "games"}.`, "success");
+        load();
+      }
+    }).catch(() => {});
+  }
   const games = state.overview.games;
   // The window opens on the library home; a game opens when you pick it.
   if (state.selected && !games.some((g) => g.app_id === state.selected)) state.selected = null;

@@ -75,6 +75,7 @@ pub fn gather(
         .filter(|l| l.app_id == game.app_id)
         .collect();
     let status = ctx.status(game).ok();
+    let worked_elsewhere = worked_elsewhere(ctx, game, &sessions);
     Evidence {
         app_id: game.app_id.clone(),
         game_name: game.name.clone(),
@@ -104,7 +105,7 @@ pub fn gather(
         switched_at: crate::compat::switched_at(ctx, &game.app_id),
         notes: crate::notes::load(paths, &game.app_id),
         now: None,
-        worked_elsewhere: worked_elsewhere(ctx, game),
+        worked_elsewhere,
         tries: crate::tries::load(paths, &game.app_id),
         nvidia_switch_helped: nvidia_switch_helped(ctx, &events_for_switch),
         unity,

@@ -38,19 +38,28 @@ fn day(t: crate::clock::DateTime) -> String {
     t.strftime("%b %-d %H:%M").to_string()
 }
 
-/// Settings tried by editing Steam's launch options: (settings, start, crashed?, seconds).
+/// Options tried by editing Steam's launch options: (settings and game options, start, crashed?,
+/// seconds).
 fn steam_tries(ev: &Evidence) -> Vec<(Vec<String>, crate::clock::DateTime, bool, i64)> {
     let crashes: Vec<_> = ev.events.iter().collect();
     history::runs(&ev.sessions, &ev.app_id, &crashes)
         .into_iter()
-        .filter(|r| !r.session.settings.is_empty() && r.session.end.is_some())
+        .filter(|r| {
+            (!r.session.settings.is_empty() || !r.session.args.is_empty())
+                && r.session.end.is_some()
+        })
         .map(|r| {
             let note_bad = ev
                 .notes
                 .get(r.session.start)
                 .is_some_and(|n| n.graphics_problem());
             (
-                r.session.settings.clone(),
+                r.session
+                    .settings
+                    .iter()
+                    .chain(r.session.args.iter())
+                    .cloned()
+                    .collect(),
                 r.session.start,
                 r.outcome == Outcome::Crashed || note_bad,
                 r.session.duration().map(|d| d.as_secs()).unwrap_or(0),
@@ -59,27 +68,78 @@ fn steam_tries(ev: &Evidence) -> Vec<(Vec<String>, crate::clock::DateTime, bool,
         .collect()
 }
 
-/// A suggestion's fix was tried in Steam's launch options: mark it, and say how it went.
+/// The parts of a fix found in a list of launch-option words: settings exactly, game options in
+/// any spelling (`-dx12` for `-force-d3d12`).
+fn fix_parts_in(f: &crate::fixes::Fix, words: &[String]) -> Vec<String> {
+    let mut found: Vec<String> = f
+        .env
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .filter(|kv| words.contains(kv))
+        .collect();
+    for a in &f.args {
+        if let Some(w) = words.iter().find(|w| crate::progress::same_option(w, a)) {
+            found.push(w.clone());
+        }
+    }
+    found
+}
+
+fn parts(f: &crate::fixes::Fix) -> usize {
+    f.env.len() + f.args.len()
+}
+
+/// A suggestion's fix was tried in Steam's launch options (or is there now): mark it, and say
+/// how it went. Also mentions earlier tries through CachyPlay that were undone.
 pub fn mark_steam_tries(ev: &Evidence, out: &mut [Suggestion]) {
     let tries = steam_tries(ev);
+    let own: Vec<String> = ev
+        .user_options
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
     for s in out.iter_mut() {
-        let Some(f) = &s.fix else { continue };
-        if f.env.is_empty() || s.status == Status::DidntHelp {
+        let Some(f) = s.fix.clone() else { continue };
+        if parts(&f) == 0 || s.status == Status::DidntHelp {
             continue;
         }
-        // Any of the fix's settings counts: a DirectX 12 game only reads the vkd3d one, for example.
-        let tried = |set: &Vec<String>| -> Vec<String> {
-            f.env
+        let matches = |set: &Vec<String>| !fix_parts_in(&f, set).is_empty();
+        // In Steam's launch options right now: CachyPlay doesn't need to add it.
+        let now_in = fix_parts_in(&f, &own);
+        if now_in.len() == parts(&f) {
+            let with: Vec<_> = tries
                 .iter()
-                .map(|(k, v)| format!("{k}={v}"))
-                .filter(|kv| set.contains(kv))
-                .collect()
-        };
-        let matches = |set: &Vec<String>| !tried(set).is_empty();
+                .filter(|t| fix_parts_in(&f, &t.0).len() == parts(&f))
+                .collect();
+            if !with.iter().any(|t| t.2) {
+                s.in_steam = true;
+                s.status = if with.iter().any(|t| t.3 >= history::SHORT) {
+                    Status::Worked
+                } else {
+                    Status::Applied
+                };
+                let since = with.first().map(|t| t.1);
+                s.why.insert(
+                    0,
+                    match since {
+                        Some(at) if s.status == Status::Worked => format!(
+                            "It's in your Steam launch options ({}), and the game has run fine with it since {}. It's used whether CachyPlay is on or off.",
+                            now_in.join(" "),
+                            day(at)
+                        ),
+                        _ => format!(
+                            "It's in your Steam launch options ({}), so it's used whether CachyPlay is on or off.",
+                            now_in.join(" ")
+                        ),
+                    },
+                );
+                continue;
+            }
+        }
         if let Some((set, at, _, _)) = tries.iter().find(|t| t.2 && matches(&t.0)) {
             s.status = Status::DidntHelp;
-            let part = tried(set);
-            s.why.push(if part.len() < f.env.len() {
+            let part = fix_parts_in(&f, set);
+            s.why.push(if part.len() < parts(&f) {
                 format!(
                     "You tried {} in Steam's launch options ({}), and it crashed anyway.",
                     part.join(" "),
@@ -101,7 +161,51 @@ pub fn mark_steam_tries(ev: &Evidence, out: &mut [Suggestion]) {
                 history::duration_text(crate::clock::secs(*secs))
             ));
         }
+        // Tried through CachyPlay before and undone: say how those starts went.
+        if s.status == Status::New {
+            if let Some(line) = earlier_tries(ev, &f.label) {
+                s.why.push(line);
+            }
+        }
     }
+}
+
+/// "Tried through CachyPlay on Nov 25: 3 starts, none crashed (longest 58 s)."
+fn earlier_tries(ev: &Evidence, label: &str) -> Option<String> {
+    let want = format!("Fix: {label}");
+    let crashes: Vec<_> = ev.events.iter().collect();
+    let runs = history::runs(&ev.sessions, &ev.app_id, &crashes);
+    let with: Vec<_> = ev
+        .launches
+        .iter()
+        .filter(|l| l.app_id == ev.app_id && l.applied.contains(&want) && !l.running)
+        .filter_map(|l| {
+            let at = crate::clock::wall(&l.started_at)?;
+            let run = runs
+                .iter()
+                .find(|r| crate::clock::between(r.session.start, at).as_secs().abs() <= 10);
+            Some((
+                at,
+                run.is_some_and(|r| r.outcome == Outcome::Crashed),
+                l.runtime_secs as i64,
+            ))
+        })
+        .collect();
+    let first = with.first()?;
+    let bad = with.iter().filter(|x| x.1).count();
+    let longest = with.iter().map(|x| x.2).max().unwrap_or(0);
+    Some(format!(
+        "Tried through CachyPlay before ({}): {} {}, {} (longest {}).",
+        first.0.strftime("%b %-d"),
+        with.len(),
+        if with.len() == 1 { "start" } else { "starts" },
+        match bad {
+            0 => "none crashed".to_string(),
+            1 => "1 crashed".to_string(),
+            n => format!("{n} crashed"),
+        },
+        history::duration_text(crate::clock::secs(longest))
+    ))
 }
 
 /// Plain-words list of what's been ruled out for this game.

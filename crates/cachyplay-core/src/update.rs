@@ -83,6 +83,10 @@ pub struct Settings {
     /// Show a tray icon with CachyPlay's status. Off unless turned on.
     #[serde(default)]
     pub tray: bool,
+    /// Turn CachyPlay on by itself for games installed from now on. Off unless turned on, since
+    /// it changes Steam's launch options without asking each time.
+    #[serde(default)]
+    pub auto_on_new: bool,
 }
 
 fn yes() -> bool {
@@ -101,6 +105,7 @@ impl Default for Settings {
             daily_check: true,
             tour_seen: false,
             tray: false,
+            auto_on_new: false,
         }
     }
 }

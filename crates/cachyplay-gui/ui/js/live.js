@@ -56,6 +56,7 @@ async function tickProgress() {
   try {
     const fresh = await invoke("game_insights", { appId: state.selected });
     state.insights.set(state.selected, fresh);
+    state.insightsAt.set(state.selected, Date.now());
     const old = document.querySelector(".card.progress");
     if (old && state.detail) old.replaceWith(progressCard(state.detail, fresh.progress));
   } catch {

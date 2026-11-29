@@ -223,6 +223,23 @@ fn undo_keep_in_steam(app_id: String) -> CmdResult<String> {
     cachyplay_core::keep::undo_keep_in_steam(&c, &g).map_err(|e| format!("{e:#}"))
 }
 
+/// "Turn CachyPlay on for new games": names of the games it was just turned on for.
+#[tauri::command(async)]
+fn auto_enable_new() -> CmdResult<Vec<String>> {
+    let p = paths()?;
+    if !update::Settings::load(&p).auto_on_new {
+        return Ok(vec![]);
+    }
+    let c = ctx(&p)?;
+    Ok(library::auto_enable_new(&c))
+}
+
+/// A desktop notification (used when a test run reaches its clean-run length).
+#[tauri::command(async)]
+fn desktop_notice(title: String, body: String) {
+    tray::notify(&title, &body);
+}
+
 /// Save a change to run once Steam closes.
 #[tauri::command(async)]
 fn queue_action(action: cachyplay_core::live::Action) -> CmdResult<String> {
@@ -897,6 +914,7 @@ fn set_app_setting(app: tauri::AppHandle, key: String, value: serde_json::Value)
         "daily_check" => s.daily_check = value.as_bool().unwrap_or(true),
         "tour_seen" => s.tour_seen = value.as_bool().unwrap_or(true),
         "tray" => s.tray = value.as_bool().unwrap_or(false),
+        "auto_on_new" => s.auto_on_new = value.as_bool().unwrap_or(false),
         "theme" => {
             s.theme = value
                 .as_str()
@@ -1401,6 +1419,8 @@ fn main() {
             queue_action,
             keep_in_steam,
             undo_keep_in_steam,
+            auto_enable_new,
+            desktop_notice,
             cancel_waiting,
             run_waiting,
             close_steam,

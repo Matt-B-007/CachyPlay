@@ -252,7 +252,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             let fine = others_fine(u.at);
             if !ev.nvidia_switch_helped.is_empty() {
                 why.push(format!(
-                    "{} only runs with an NVIDIA-specific Vulkan feature switched off, which points at how this driver handles it, even though other games run fine.",
+                    "{} stopped crashing once an NVIDIA-specific Vulkan feature was switched off (and not with other changes alone), which points at how this driver handles it, even though other games run fine.",
                     ev.nvidia_switch_helped.join(" and ")
                 ));
             } else if !fine.is_empty() {
@@ -389,6 +389,42 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
     let mode_fix_used = ["unity_d3d12", "unity_vulkan"].iter().any(|id| {
         ev.fixes.fixes.iter().any(|f| f.id == *id) || ev.tries.tries.iter().any(|t| t.id == *id)
     });
+    // Heads-up for a game that hasn't had a problem yet: similar games here needed Direct3D 12.
+    let similar_d3d12: Vec<&str> = ev
+        .worked_elsewhere
+        .iter()
+        .filter(|(_, id, _)| id == "unity_d3d12")
+        .map(|(g, _, _)| g.as_str())
+        .collect();
+    if let (Some(u), false, false, false) = (
+        ev.unity.as_ref(),
+        trouble_here,
+        mode_fix_used,
+        similar_d3d12.is_empty(),
+    ) {
+        if u.graphics.as_deref() == Some("Direct3D 11") {
+            out.push(Suggestion {
+                id: "unity_d3d12".into(),
+                title: "Heads-up: similar games here needed Direct3D 12".into(),
+                why: vec![
+                    format!(
+                        "{} {} on this PC: same Unity version and graphics mode as {}, and {} hung the graphics card (NVIDIA Xid 109) in Direct3D 11 and run fine in Direct3D 12.",
+                        similar_d3d12.join(" and "),
+                        if similar_d3d12.len() == 1 { "is" } else { "are" },
+                        ev.game_name,
+                        if similar_d3d12.len() == 1 { "it" } else { "they" }
+                    ),
+                    format!("{} hasn't had a problem yet, so this is optional. It only works if the developer included Direct3D 12; if the game won't start, undo it.", ev.game_name),
+                ],
+                fix: Some(fix("unity_d3d12", "Start in Direct3D 12", &[], &["-force-d3d12"], false)),
+                status: ev.status_of("unity_d3d12"),
+                priority: 0,
+                confidence: Confidence::Possible,
+                heads_up: true,
+                ..Default::default()
+            });
+        }
+    }
     if let Some(u) = ev.unity.as_ref().filter(|_| trouble_here || mode_fix_used) {
         if u.graphics.as_deref() == Some("Direct3D 11") || mode_fix_used {
             let mut why: Vec<String> = Vec::new();
@@ -649,7 +685,41 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             }
         }
     }
+    // Two or more similar games on this PC were fixed by the same graphics mode, and this one
+    // hangs the same way: that's the first thing to try, before the driver.
+    let hangs_here = game_events
+        .iter()
+        .any(|e| e.faults.iter().any(|f| f.xid == Some(109)));
+    for s in out
+        .iter_mut()
+        .filter(|s| s.id == "unity_d3d12" || s.id == "unity_vulkan")
+    {
+        let fixed_by: Vec<&str> = ev
+            .worked_elsewhere
+            .iter()
+            .filter(|(_, id, _)| *id == s.id)
+            .map(|(g, _, _)| g.as_str())
+            .collect();
+        if hangs_here && !fixed_by.is_empty() && s.status != Status::DidntHelp {
+            s.priority = 0;
+            if fixed_by.len() >= 2 {
+                s.confidence = Confidence::Likely;
+            }
+        }
+    }
     crate::triage::adjust(ev, &mut out);
+    // A game that has never had a problem gets no crash advice (other games' crashes aren't its
+    // problem), only a heads-up when similar games here needed a fix.
+    let untroubled = trouble.is_none()
+        && game_events.is_empty()
+        && failed_launches == 0
+        && ev.fixes.fixes.is_empty()
+        && ev.tries.tries.is_empty()
+        && ev.switched_tool.is_none()
+        && ev.log_findings.is_empty();
+    if untroubled {
+        out.retain(|s| s.heads_up);
+    }
     out.sort_by_key(|s| (s.big_step, s.priority));
     out
 }

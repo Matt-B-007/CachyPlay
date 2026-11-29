@@ -255,23 +255,27 @@ pub fn create_with(
     // ---------- 00-summary.md ----------
     let mut s = String::new();
     s.push_str(&format!(
-        "# CachyPlay bug report\n\nCreated: {}\nCachyPlay: {}\n\n",
-        clicked.strftime("%Y-%m-%d %H:%M:%S"),
-        crate::VERSION
+        "# CachyPlay bug report\n\nCreated: {}\n\n",
+        clicked.strftime("%Y-%m-%d %H:%M:%S")
     ));
     match game {
         Some(g) => {
             s.push_str(&format!("**Game: {} (AppID {})**", g.name, g.app_id));
             if auto_game.is_some() {
                 s.push_str(
-                    " — picked automatically: it was running during the most recent GPU crash.",
+                    " — picked automatically: it's the game with the most recent GPU crash.",
                 );
             }
             s.push('\n');
             if let Some(ts) = g.last_updated.and_then(crate::clock::from_unix) {
                 let local = ts;
-                let days =
-                    crate::clock::whole_days(clicked.timestamp().duration_since(local.timestamp()));
+                // Rounded: 2 days 20 hours reads as 3 days.
+                let days = (clicked
+                    .timestamp()
+                    .duration_since(local.timestamp())
+                    .as_secs()
+                    + 43_200)
+                    .div_euclid(86_400);
                 s.push_str(&format!(
                     "- Game last updated by Steam: {} ({} day{} before this report), build {}\n",
                     local.strftime("%Y-%m-%d %H:%M"),
@@ -348,7 +352,8 @@ pub fn create_with(
                 None if ctx.is_some_and(|c| c.status(g).is_ok_and(|st| st.applied)) => s.push_str(
                     "- CachyPlay is on for this game, but no launch through it has finished yet (the game may still be running, or hung).\n",
                 ),
-                None => s.push_str("- CachyPlay isn't turned on for this game, so no launch timing was recorded.\n"),
+                // "CachyPlay is off for this game right now" below says it.
+                None => {}
             }
             if let Some(c) = ctx {
                 if let Ok(st) = c.status(g) {
@@ -362,19 +367,26 @@ pub fn create_with(
                 }
                 let ev = crate::advice::gather(c, g, &logs);
                 let p = crate::progress::progress(&ev, ev.now());
-                s.push_str(&format!("\n## Status\n\n**{}**", p.headline));
+                s.push_str(&format!("\n## Status\n\n**{}**\n", p.headline));
                 if let Some(d) = &p.detail {
-                    s.push_str(&format!(" {d}"));
+                    s.push_str(&format!("\n{d}\n"));
                 }
+                // How long a clean run is only matters while something is being tested.
+                let testing = matches!(
+                    p.stage,
+                    crate::progress::Stage::NotWorking
+                        | crate::progress::Stage::Testing
+                        | crate::progress::Stage::SeemsToWork
+                );
                 // The line above often says what a clean run is already.
-                if p.detail
-                    .as_deref()
-                    .is_some_and(|d| d.contains(&p.needed_text))
+                if !testing
+                    || p.detail
+                        .as_deref()
+                        .is_some_and(|d| d.contains(&p.needed_text))
                 {
-                    s.push('\n');
                 } else {
                     s.push_str(&format!(
-                        "\n- A clean run is {}{}.\n",
+                        "- A clean run is {}{}.\n",
                         p.needed_text,
                         if p.online_only {
                             ", online (the problem only happens online)"
@@ -405,6 +417,9 @@ pub fn create_with(
                                 } else {
                                     "CachyPlay off".into()
                                 });
+                                if !r.steam_options.is_empty() {
+                                    bits.push(format!("Steam: {}", r.steam_options.join(" ")));
+                                }
                                 if let Some(gpu) = &r.gpu {
                                     bits.push(format!("on {gpu}"));
                                 }
@@ -450,10 +465,14 @@ pub fn create_with(
     for e in events.iter().take(10) {
         let who = match &e.app_id {
             Some(id) => game_name(id),
-            None => format!(
-                "unknown game (process \"{}\")",
-                e.faults[0].process.clone().unwrap_or_else(|| "?".into())
-            ),
+            None => {
+                let proc = e.faults[0].process.clone().unwrap_or_else(|| "?".into());
+                if crashmatch::is_shader_precompiler(&proc) {
+                    "Steam's shader pre-compiler (fossilize_replay), not a game".to_string()
+                } else {
+                    format!("unknown game (process \"{proc}\")")
+                }
+            }
         };
         s.push_str(&format!(
             "- **{}: {}**\n",
@@ -538,22 +557,58 @@ pub fn create_with(
             }
         }
     }
+    let mut any_suggestions = false;
     if let (Some(g), Some(c)) = (game, ctx) {
-        let suggestions = crate::advice::suggest(&crate::advice::gather(c, g, &logs));
+        let ev = crate::advice::gather(c, g, &logs);
+        let mut suggestions = crate::advice::suggest(&ev);
+        // A game that works now: only what's in place (the window does the same).
+        let works = matches!(
+            crate::progress::progress(&ev, ev.now()).stage,
+            crate::progress::Stage::WorksWithFix | crate::progress::Stage::RunsFine
+        );
+        let left_out = if works {
+            let before = suggestions.len();
+            suggestions.retain(|x| x.status != crate::advice::Status::New || x.in_steam);
+            before - suggestions.len()
+        } else {
+            0
+        };
+        any_suggestions = !suggestions.is_empty() && !works;
+        if works && (left_out > 0 || !suggestions.is_empty()) {
+            s.push_str("\n## Fixes in place\n\n");
+            if left_out > 0 {
+                s.push_str(&format!(
+                    "The game works now, so CachyPlay's {left_out} other {} left out.\n\n",
+                    if left_out == 1 {
+                        "idea is"
+                    } else {
+                        "ideas are"
+                    }
+                ));
+            }
+        }
         if !suggestions.is_empty() {
-            s.push_str("\n## Suggested fixes (from CachyPlay's rules, in order)\n\n");
+            if !works {
+                s.push_str("\n## Suggested fixes (from CachyPlay's rules, in order)\n\n");
+            }
             for (i, sg) in suggestions.iter().enumerate() {
-                let state = match sg.status {
-                    crate::advice::Status::New => "",
-                    crate::advice::Status::Applied => " — applied, not tried yet",
-                    crate::advice::Status::Worked => " — applied, and the game has run fine since",
-                    crate::advice::Status::DidntHelp => " — applied, but the game crashed again",
+                let state = match (&sg.status, sg.in_steam) {
+                    (crate::advice::Status::Worked, true) => {
+                        " — in your Steam launch options, and the game has run fine since"
+                    }
+                    (_, true) => " — in your Steam launch options, not played since",
+                    (crate::advice::Status::New, _) => "",
+                    (crate::advice::Status::Applied, _) => " — applied, not played since",
+                    (crate::advice::Status::Worked, _) => {
+                        " — applied, and the game has run fine since"
+                    }
+                    (crate::advice::Status::DidntHelp, _) => " — tried, but the game crashed again",
                 };
                 s.push_str(&format!("{}. **{}**{state}\n", i + 1, sg.title));
                 for w in &sg.why {
                     s.push_str(&format!("   - {w}\n"));
                 }
-                if let Some(f) = &sg.fix {
+                if let Some(f) = sg.fix.as_ref().filter(|_| !sg.in_steam) {
                     let t: Vec<String> = f
                         .env
                         .iter()
@@ -586,7 +641,7 @@ pub fn create_with(
     if let Some(n) = &proton_note {
         s.push_str(&format!("\n**Note:** {n} Turn on \"Detailed Proton log\" for the game and reproduce the problem once for a current one.\n"));
     }
-    if proton_log.is_none() && game.is_some() {
+    if proton_log.is_none() && game.is_some() && any_suggestions {
         s.push_str("\nNo Proton log found. For a fuller report: add `PROTON_LOG=1` at the start of the game's launch options in Steam, reproduce the problem once, then save a new report.\n");
     }
 
@@ -929,7 +984,13 @@ fn general_sections(paths: &Paths, ctx: Option<&Ctx>) -> String {
                 g.stage
                     .clone()
                     .unwrap_or_else(|| light(g.light).to_string()),
-                if g.enabled { "; CachyPlay is on" } else { "" }
+                if g.enabled {
+                    "; CachyPlay is on"
+                } else if g.removed_in_steam {
+                    "; CachyPlay was removed from its launch options in Steam"
+                } else {
+                    ""
+                }
             ));
         }
     }

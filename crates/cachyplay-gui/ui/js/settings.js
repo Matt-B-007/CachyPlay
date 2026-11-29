@@ -58,6 +58,7 @@ function renderAppSettings() {
   $("protondb").checked = !!st.protondb;
   $("daily-check").checked = st.daily_check !== false;
   $("tray").checked = !!st.tray;
+  $("auto-on-new").checked = !!st.auto_on_new;
 }
 
 async function setAppSetting(key, value) {

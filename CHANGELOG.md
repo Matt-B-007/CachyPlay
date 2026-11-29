@@ -28,9 +28,27 @@ new icon shows in KDE, clearer Steam status, better Proton and driver advice), v
 checks), v0.1.0-beta.20 (the redesign: library home, progress track, mission brief, recent starts
 chart; games that work with a fix show green and name it; Keep this fix in Steam; dates and
 times moved from chrono to jiff), v0.1.0-beta.21 (43 fixes from testing beta.20: a fix typed
-into Steam counts as a fix, big-screen and tour repairs, working games no longer look broken).
+into Steam counts as a fix, big-screen and tour repairs, working games no longer look broken),
+v0.1.0-beta.22 (credit goes to what every clean start had in common; a running test shows a
+timer; help for games before their first crash; report and self-test fixes).
 
 ### Added
+- **Credit for what actually made the difference (beta.22)**: CachyPlay compares every start
+  since the last crash: its own fixes, the options in Steam's launch line and the Proton build.
+  It credits what all of them had and no crashing start had, even when that's something you typed
+  into Steam (like `-dx12`) while CachyPlay was testing its own fixes. When several things fit,
+  it says it can't tell which one helped instead of picking the newest change.
+- **Run timer (beta.22)**: while a game that's testing a fix is running, the progress track shows
+  "This run: 12 of 20 min" and updates every minute. When the run is long enough, CachyPlay says
+  so (and sends a desktop notification): it counts as a clean run once you quit.
+- **Heads-up for new games (beta.22)**: when a game that hasn't had a problem yet is the same
+  kind as games on this PC that needed Direct3D 12 (same Unity version and graphics mode), its
+  page offers to turn Direct3D 12 on before it crashes. The game has to have been started once.
+- **Turn CachyPlay on for new games (beta.22)**: an optional setting (off by default) that turns
+  CachyPlay on for games installed from then on. Games you already have are left alone.
+- **Moon Sweepers fix file (beta.22)**: CachyPlay starts it in Direct3D 12 on NVIDIA cards
+  (confirmed on driver 620.73).
+- **Each start's own Steam launch options (beta.22)** in bug reports and on the History tab.
 - **A fix typed into Steam counts as a fix (beta.21)**: if a game crashed, you added something
   like `-dx12` to its launch options in Steam, and it has run clean since, CachyPlay shows "Works
   with a fix: Direct3D 12" and where the fix lives, even if CachyPlay never applied anything.
@@ -267,6 +285,18 @@ into Steam counts as a fix, big-screen and tour repairs, working games no longer
   default in the app; `cachyplay uninstall --keep-settings` in the terminal.
 
 ### Changed
+- **Direct3D 12 goes first (beta.22)** for Unity games that hang with NVIDIA Xid 109 when
+  similar games on this PC were fixed by it (marked Likely once two were).
+- **A fix that's already in Steam's launch options (beta.22)** is shown as there ("It's in your
+  Steam launch options (-dx12)") instead of being offered as new.
+- **Undone fixes are remembered in suggestions (beta.22)**: "Tried through CachyPlay before
+  (Nov 25): 3 starts, none crashed".
+- **A game that has never crashed (beta.22)** gets no crash advice (no driver, log or GPU-clock
+  suggestions) and isn't shown as testing a fix while you play it; a game that works with a fix
+  stays "Works with a fix" while played again.
+- **Driver advice is more careful (beta.22)**: it only says a game "stopped crashing once an
+  NVIDIA Vulkan feature was switched off" when starts without that switch didn't also get past
+  the old crash point.
 - **A game that works looks like it works (beta.21)**: no "Did it help?" once clean runs have
   answered it, the Fixes tab says "Nothing to fix right now" (other ideas are folded away), and
   History no longer offers "Tell NVIDIA" or "Tell the developer". The header counts clean runs
@@ -380,6 +410,15 @@ into Steam counts as a fix, big-screen and tour repairs, working games no longer
   automatic dependency updates; `scripts/release-check.sh`, RELEASING.md and SUPPORT.md.
 
 ### Fixed
+- **False "CachyPlay isn't installed" (beta.22)** in self-tests and bug reports made from the
+  window: it checked the window program's location instead of the `cachyplay` command.
+- **"Switched to GE-Proton: applied, not tried yet" after hours on it (beta.22)**.
+- **Bug reports (beta.22)**: Steam's shader pre-compiler is named as such (it showed as
+  "unknown game (process fossilize_repla)"); the auto-picked game's reason is accurate; the
+  self-test names games instead of AppIDs; the Games list says when CachyPlay was removed from a
+  game's launch options in Steam; no clean-run length or "No Proton log" note for a game with
+  nothing to test; "8–9 s" instead of "8 s–9 s"; no repeated version line or repeated "CachyPlay
+  is off"; days are rounded.
 - **"null" under the game's cover (beta.21)**: shown on games without a progress track.
 - **Big-screen mode (beta.21)**: the game header no longer overlaps itself, and the controller
   hints stay at the bottom when Settings is open.

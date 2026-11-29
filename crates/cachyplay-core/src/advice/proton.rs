@@ -100,9 +100,36 @@ pub(crate) fn compat_suggestion(
     if let Some(name) = &ev.switched_tool {
         let tool = ev.tools.iter().find(|t| &t.name == name).cloned();
         let folder = tool.as_ref().map(|t| t.folder.clone()).unwrap_or_default();
-        let with: Vec<&(String, usize, usize)> = tried
+        // Every start on the new Proton since the switch (not just the ones in the crashing spell,
+        // which ends once the game stops crashing): (tool, starts, crashes).
+        let since_switch: Option<(String, usize, usize)> = ev.switched_at.and_then(|at| {
+            let crashes: Vec<&CrashEvent> = ev.events.iter().collect();
+            let on_it: Vec<_> = history::runs(&ev.sessions, &ev.app_id, &crashes)
+                .into_iter()
+                .filter(|r| {
+                    r.session.start > at
+                        && r.session.end.is_some()
+                        && r.session
+                            .tool
+                            .as_deref()
+                            .is_some_and(|t| same_tool(t, &folder) || same_tool(t, name))
+                })
+                .collect();
+            let bad = on_it
+                .iter()
+                .filter(|r| r.outcome == history::Outcome::Crashed)
+                .count();
+            let long = on_it.iter().any(|r| {
+                r.session
+                    .duration()
+                    .is_some_and(|d| d.as_secs() >= history::SHORT)
+            });
+            (bad > 0 || long).then(|| (folder.clone(), on_it.len(), bad))
+        });
+        let with: Vec<&(String, usize, usize)> = since_switch
             .iter()
-            .filter(|(f, _, _)| same_tool(f, &folder))
+            .chain(tried.iter().filter(|(f, _, _)| same_tool(f, &folder)))
+            .take(1)
             .collect();
         // Switched to the Proton it was already crashing on: nothing to test, it's ruled out.
         let before = tool.as_ref().and_then(|t| {

@@ -84,7 +84,23 @@ pub(crate) fn nvidia_switch_helped(ctx: &crate::manage::Ctx, events: &[CrashEven
         let crashed = events
             .iter()
             .any(|e| e.app_id.as_deref() == Some(app.as_str()) && e.at > on);
-        if played && !crashed {
+        // Only when it's the switch that made the difference: if the game also got well past
+        // its old crash point without the switch (after its last crash), something else did it.
+        let last_crash = events
+            .iter()
+            .filter(|e| e.app_id.as_deref() == Some(app.as_str()))
+            .map(|e| e.at)
+            .max();
+        let label = format!("Fix: {}", f.label);
+        let fine_without = launches.iter().any(|l| {
+            l.app_id == app
+                && !l.running
+                && !l.applied.contains(&label)
+                && l.runtime_secs >= 25.0
+                && crate::clock::wall(&l.started_at)
+                    .is_some_and(|t| last_crash.is_some_and(|c| t > c))
+        });
+        if played && !crashed && !fine_without {
             out.push(ctx.steam.find_game(&app).map(|g| g.name).unwrap_or(app));
         }
     }
@@ -109,6 +125,7 @@ pub(crate) fn unity_of(
 pub(crate) fn worked_elsewhere(
     ctx: &crate::manage::Ctx,
     game: &crate::steam::Game,
+    sessions: &[crate::crashmatch::Session],
 ) -> Vec<(String, String, String)> {
     let paths = &ctx.paths;
     let launches = crate::evidence::all_launches(paths);
@@ -180,6 +197,54 @@ pub(crate) fn worked_elsewhere(
             };
             if let Some(why) = similar {
                 out.push((other.name.clone(), f.id, why));
+            }
+        }
+    }
+    // Graphics modes typed into Steam's launch options by the player (like -dx12) count too: a
+    // game that hung with Xid 109 and has run long and clean with the option since.
+    let mut seen: Vec<String> = out.iter().map(|x| x.0.clone()).collect();
+    for (id, probe) in [
+        ("unity_d3d12", "-force-d3d12"),
+        ("unity_vulkan", "-force-vulkan"),
+    ] {
+        for s in sessions.iter().filter(|s| {
+            s.app_id != game.app_id
+                && s.args
+                    .iter()
+                    .any(|a| crate::progress::same_option(a, probe))
+                && s.duration().is_some_and(|d| d.as_secs() >= history::PLAYED)
+        }) {
+            let Some(other) = ctx.steam.find_game(&s.app_id) else {
+                continue;
+            };
+            let crashed_with_it = events.iter().any(|e| {
+                e.app_id.as_deref() == Some(s.app_id.as_str())
+                    && sessions.iter().any(|x| {
+                        x.app_id == s.app_id
+                            && x.args
+                                .iter()
+                                .any(|a| crate::progress::same_option(a, probe))
+                            && e.at >= x.start
+                            && x.end.is_none_or(|end| e.at <= end)
+                    })
+            });
+            if seen.contains(&other.name) || !hangs(&s.app_id) || crashed_with_it {
+                continue;
+            }
+            let them = unity_of(ctx, &other);
+            if let (Some(a), Some(b)) = (&me, &them) {
+                if major(a).is_some() && major(a) == major(b) && default_mode(a) == default_mode(b)
+                {
+                    out.push((
+                        other.name.clone(),
+                        id.to_string(),
+                        format!(
+                            "also Unity {}, same default graphics mode; set in its Steam launch options",
+                            major(a).unwrap_or_default()
+                        ),
+                    ));
+                    seen.push(other.name.clone());
+                }
             }
         }
     }

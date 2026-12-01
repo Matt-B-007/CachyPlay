@@ -9,6 +9,21 @@ use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_cachyplay");
 
+/// Tests run in parallel, but the speed check must run alone. Every start writes its record
+/// safely (written, then flushed to disk), and on a shared CI machine a flush waits behind
+/// everything the other tests are writing at that moment: 40–150 ms each when the disk is busy,
+/// four per start. That measures the other tests, not CachyPlay. Every test takes a shared turn;
+/// the speed check takes the only one.
+static TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+fn shared_turn() -> std::sync::RwLockReadGuard<'static, ()> {
+    TURN.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn alone() -> std::sync::RwLockWriteGuard<'static, ()> {
+    TURN.write().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Run a program this test just copied or wrote. Tests run in parallel, and for an instant a
 /// process another test is starting can still hold the new file open for writing; Linux then
 /// refuses to run it ("Text file busy"). Wait a moment and try again in that case only.
@@ -98,6 +113,7 @@ fn steam_launch(
 
 #[test]
 fn full_lifecycle() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let original = fs::read_to_string(f.localconfig()).unwrap();
 
@@ -180,6 +196,7 @@ fn full_lifecycle() {
 
 #[test]
 fn install_then_uninstall() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let dl = f.home().join("Downloads/cachyplay");
     fs::create_dir_all(dl.parent().unwrap()).unwrap();
@@ -222,6 +239,7 @@ fn install_then_uninstall() {
 
 #[test]
 fn uninstall_works_without_steam_or_account() {
+    let _turn = shared_turn();
     // Nothing was ever turned on, and Steam isn't even there: uninstall must still succeed.
     let dir = tempfile::tempdir().unwrap();
     let out = Command::new(BIN)
@@ -240,6 +258,7 @@ fn uninstall_works_without_steam_or_account() {
 
 #[test]
 fn general_report_names_the_crashing_games() {
+    let _turn = shared_turn();
     // Matt's real kernel log (identifiers replaced) plus Steam's game start/stop lines.
     let f = FakeSteam::new();
     let root = f.home().join(".local/share/Steam");
@@ -349,6 +368,7 @@ fn general_report_names_the_crashing_games() {
 
 #[test]
 fn suggests_and_applies_the_vulkan_addon_fix() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let root = f.home().join(".local/share/Steam");
     fs::write(
@@ -443,6 +463,7 @@ fn suggests_and_applies_the_vulkan_addon_fix() {
 
 #[test]
 fn uninstall_can_keep_the_settings_that_made_a_game_work() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let root = f.home().join(".local/share/Steam");
     fs::write(
@@ -534,6 +555,7 @@ fn uninstall_can_keep_the_settings_that_made_a_game_work() {
 
 #[test]
 fn obs_capture_starts_the_game_through_obs_gamecapture() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     ok(cmd(&f, &["apply", "1240440"])
         .env("CACHYPLAY_DEV", "1")
@@ -592,6 +614,7 @@ fn obs_capture_starts_the_game_through_obs_gamecapture() {
 
 #[test]
 fn switches_a_games_proton_version_and_back() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let d = f
         .steam_root()
@@ -629,6 +652,7 @@ fn switches_a_games_proton_version_and_back() {
 
 #[test]
 fn launch_helper_is_fast_and_always_lets_the_game_start() {
+    let _turn = alone();
     let f = FakeSteam::new();
     ok(cmd(&f, &["apply", "1240440"])
         .env("CACHYPLAY_DEV", "1")
@@ -638,10 +662,10 @@ fn launch_helper_is_fast_and_always_lets_the_game_start() {
     let game = fake_game(f.home());
 
     // Overhead: starting through CachyPlay adds well under a quarter second (debug build).
-    // One start first, untimed: the first run of a freshly built program also measures the disk.
-    // Then the middle of five timed starts, so one start slowed by the machine (other tests run
-    // at the same time, a busy CI runner) doesn't decide it. Anything CachyPlay itself does
-    // slowly slows every start, so it still fails here.
+    // Runs alone (see TURN). One start first, untimed: the first run of a freshly built program
+    // also measures the disk. Then the middle of five timed starts, so one start slowed by the
+    // machine doesn't decide it. Anything CachyPlay itself does slowly slows every start, so it
+    // still fails here.
     assert_eq!(steam_launch(&f, &lo, &game, &[]).0, 0);
     let mut times: Vec<std::time::Duration> = (0..5)
         .map(|_| {
@@ -701,6 +725,7 @@ fn launch_helper_is_fast_and_always_lets_the_game_start() {
 
 #[test]
 fn resets_a_games_windows_files_and_puts_them_back() {
+    let _turn = shared_turn();
     let f = FakeSteam::new();
     let prefix = f
         .home()
@@ -740,6 +765,7 @@ fn resets_a_games_windows_files_and_puts_them_back() {
 
 #[test]
 fn one_start_fixes_come_off_when_the_start_begins() {
+    let _turn = shared_turn();
     // The detailed Proton log is for one start. It used to come off only when the game ended, so
     // it stayed on whenever Steam stopped the game first.
     let f = FakeSteam::new();

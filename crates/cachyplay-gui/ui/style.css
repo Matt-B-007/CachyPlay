@@ -919,7 +919,7 @@ dialog .toasts { position: fixed; }
 .notices-panel .banner p { flex: 1 1 260px; }
 .in-place { align-content: start; }
 
-/* ---------- beta.28: the top bar never squeezes ---------- */
+/* ---------- beta.29: the top bar never squeezes ---------- */
 /* Chips keep their size and stay on one line (the Steam chip on its two); the search box gives
    way first. On narrow windows (or zoomed in) the chips shorten instead: the account name and the
    Ctrl K hint go, then the Notices label, then Steam's words, leaving the dot and the count. Their full text stays in the tooltip and for screen readers. */

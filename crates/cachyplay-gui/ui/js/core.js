@@ -143,15 +143,16 @@ function renderChrome() {
     const waiting = ((state.live && state.live.waiting) || []).length;
     const kind = st === "closing" || (st === "running" && waiting) ? "busy" : st === "running" ? "open" : "closed";
     chip.className = `steam-chip ${kind}`;
-    chip.title = kind === "closed"
+    const who = `Signed in as ${o.steam.persona || `account ${o.steam.account_id}`}`;
+    chip.title = `${kind === "closed"
       ? "Steam is closed: CachyPlay can make every change right away."
-      : kind === "busy" ? "Changes are waiting for Steam to close." : "Steam is open and CachyPlay can read it.";
+      : kind === "busy" ? "Changes are waiting for Steam to close." : "Steam is open and CachyPlay can read it."} ${who}.`;
     chip.replaceChildren(
       h("span", { class: "dot" }),
       h("span", { class: "steam-lines" },
         h("span", {}, st === "closing" ? "Steam is closing…" : st === "running"
           ? (waiting ? `Steam is open, ${waiting} waiting` : "Steam is open") : "Steam is closed"),
-        h("span", { class: "who" }, `Signed in as ${o.steam.persona || `account ${o.steam.account_id}`}`))
+        h("span", { class: "who" }, who))
     );
   } else {
     chip.className = "steam-chip missing";

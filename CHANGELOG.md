@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.28]
+
+A tidier top bar.
+
+### Fixed
+- When an update was available, the top bar squeezed its items: "Steam is open" and the update
+  button wrapped onto three or four cramped lines. Items now keep their size and stay on one line
+  (the Steam chip on its two), and the search box gives way first.
+- The update button now says **Update available**; the version is in its tooltip and in the
+  update window.
+- On a narrow window (or zoomed in) the top bar shortens step by step instead of squeezing: the
+  account name and the Ctrl K hint go first, then the Notices label, then Steam's words, leaving
+  the dot and the count. The full text stays in the tooltips and for screen readers.
+
 ## [0.1.0-beta.27]
 
 Engines: CachyPlay recognises far more of them, and the game page says which one a game uses.

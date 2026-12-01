@@ -27,7 +27,7 @@ One command in a terminal. While the repository is private it uses the GitHub CL
 gh api repos/Matt-B-007/CachyPlay/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-That's it. It downloads the newest ready-made build from GitHub Releases, checks its checksum, installs it to `~/.local/bin` (its own location, never Downloads), adds it to your app menu and opens it. From then on CachyPlay **updates itself**: when there's a newer version, an **Update to v…** button appears at the top. Two clicks and a restart.
+That's it. It downloads the newest ready-made build from GitHub Releases, checks its checksum, installs it to `~/.local/bin` (its own location, never Downloads), adds it to your app menu and opens it. From then on CachyPlay **updates itself**: when there's a newer version, an **Update available** button appears at the top. Two clicks and a restart.
 
 - For the newest beta instead of stable, put `-s -- --beta` after `sh`.
 - Once the repository is public, the command becomes `curl -fsSL https://raw.githubusercontent.com/Matt-B-007/CachyPlay/main/install.sh | sh` and no GitHub sign-in is needed.
@@ -126,7 +126,7 @@ Each recording gets a chart (one colour per cause, with the GPU clock on the sam
 
 ## Updates
 
-CachyPlay checks GitHub for a newer version when it starts, and never interrupts you. When one exists, an **Update to v…** button appears at the top and in Settings → Updates. Click it to read what's new, then **Update now**. Two clicks, then restart CachyPlay.
+CachyPlay checks GitHub for a newer version when it starts, and never interrupts you. When one exists, an **Update available** button appears at the top, and the new version is shown in Settings → Updates. Click it to read what's new, then **Update now**. Two clicks, then restart CachyPlay.
 
 - **Stable or Beta:** pick a channel in Settings → Updates. Beta gets new features sooner. Beta builds follow the Beta channel until you choose; on Stable, CachyPlay tells you when a newer beta is out and offers **Switch to Beta and update**.
 - **Beta and Stable together:** a beta ranks below the finished version with the same number (`0.1.0-beta.11` < `0.1.0` < `0.1.1-beta.1`). If you're on a beta that's newer than the newest Stable and switch to Stable, CachyPlay offers **Switch to Stable now**; otherwise you get Stable from its next release.

@@ -39,7 +39,8 @@ function renderUpdate() {
   }
   if (u.available && u.latest) {
     pill.hidden = false;
-    pill.textContent = `Update to ${u.latest.tag}`;
+    pill.textContent = "Update available";
+    pill.title = `${u.latest.tag} is available. See what's new and update.`;
     line.className = "status-line new";
     line.textContent = `${u.latest.tag} is available. You have v${u.current}.`;
     btn.hidden = false;

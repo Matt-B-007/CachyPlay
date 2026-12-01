@@ -1,4 +1,4 @@
-# Testing beta.26 on a real PC
+# Testing beta.27 on a real PC
 
 What to try, what you should see, and how to check it. Commands are for fish.
 

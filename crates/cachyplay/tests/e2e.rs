@@ -638,14 +638,23 @@ fn launch_helper_is_fast_and_always_lets_the_game_start() {
     let game = fake_game(f.home());
 
     // Overhead: starting through CachyPlay adds well under a quarter second (debug build).
-    let t = std::time::Instant::now();
-    for _ in 0..5 {
-        assert_eq!(steam_launch(&f, &lo, &game, &[]).0, 0);
-    }
-    let per_launch = t.elapsed() / 5;
+    // One start first, untimed: the first run of a freshly built program also measures the disk.
+    // Then the middle of five timed starts, so one start slowed by the machine (other tests run
+    // at the same time, a busy CI runner) doesn't decide it. Anything CachyPlay itself does
+    // slowly slows every start, so it still fails here.
+    assert_eq!(steam_launch(&f, &lo, &game, &[]).0, 0);
+    let mut times: Vec<std::time::Duration> = (0..5)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            assert_eq!(steam_launch(&f, &lo, &game, &[]).0, 0);
+            t.elapsed()
+        })
+        .collect();
+    times.sort();
+    let per_launch = times[2];
     assert!(
         per_launch < std::time::Duration::from_millis(250),
-        "{per_launch:?} per launch"
+        "{per_launch:?} per launch (all five: {times:?})"
     );
 
     // A record is written when the game starts, and finished when it closes.

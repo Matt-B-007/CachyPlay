@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-beta.26]
+## [0.1.0-beta.27]
 
 Engines: CachyPlay recognises far more of them, and the game page says which one a game uses.
 

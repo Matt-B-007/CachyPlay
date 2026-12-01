@@ -70,6 +70,8 @@ after:   PROTON_LOG=1 sh -c '[ -x "$0" ] && exec "$0" run -- "$@"; exec "$@"' /u
 
 The `sh -c` part makes it **fail open**: if CachyPlay is missing or broken, the game starts exactly as it would without it. Inside the wrapper, any error or crash while preparing also falls back to launching the game unmodified.
 
+Games read graphics options in their own spelling: Unity reads `-force-d3d12`, Unreal `-dx12`, Godot `--rendering-driver vulkan`, Source 2 `-vulkan`. CachyPlay recognises the engine from the game's files (Unity, Unreal, Godot, Source, Source 2, Halo's Blam! and Slipspace, id Tech, RE Engine, REDengine, Frostbite, CryEngine, Creation, GameMaker, Ren'Py, RPG Maker, FNA), shows it as a tag next to the game's name, and only counts a spelling that engine reads. For engines whose spellings aren't known, every spelling counts.
+
 When the game starts, CachyPlay applies the game's fix file (environment variables, game arguments, CachyOS `game-performance`). When it exits, CachyPlay records how long it ran and its exit code.
 
 ## Safety

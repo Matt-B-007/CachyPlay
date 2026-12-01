@@ -114,7 +114,13 @@ pub fn gather(
         proton_layer,
         has_proton_log: proton_log.is_some(),
         is_unity: !unity_logs.is_empty(),
-        engine: crate::engine::detect(&game.install_dir),
+        // A Unity log is proof enough when the files don't say.
+        engine: match crate::engine::detect(&game.install_dir) {
+            crate::engine::Engine::Unknown if !unity_logs.is_empty() => {
+                crate::engine::Engine::Unity
+            }
+            e => e,
+        },
         performance,
         run_graphics,
         uses_proton: ctx.steam.compatdata(game).is_some()

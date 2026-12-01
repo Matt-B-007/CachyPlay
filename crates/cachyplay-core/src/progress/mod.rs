@@ -194,7 +194,7 @@ fn fix_use(ev: &Evidence, s: &Session, fixes: &[&crate::fixes::Fix]) -> FixUse {
         fix.env
             .iter()
             .all(|(k, v)| s.settings.iter().any(|x| x == &format!("{k}={v}")))
-            && fix.args.iter().all(|a| {
+            && crate::engine::joined(&fix.args).iter().all(|a| {
                 s.args
                     .iter()
                     .any(|x| crate::engine::same_option(ev.engine, a, x))
@@ -255,6 +255,7 @@ pub fn option_name(opt: &str) -> String {
         ("-force-d3d12", "Start in Direct3D 12"),
         ("-force-d3d11", "Start in Direct3D 11"),
         ("-force-vulkan", "Start in Vulkan"),
+        ("-force-glcore", "Start in OpenGL"),
     ] {
         if same_option(probe, opt) {
             return name.into();

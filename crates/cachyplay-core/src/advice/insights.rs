@@ -38,6 +38,49 @@ pub struct Insights {
     /// Changes made since the game last started (to warn before stacking another).
     pub changed_since_start: Vec<String>,
     pub performance: PerfView,
+    /// The game's engine, for the tag beside its name. `None` when it isn't recognised.
+    pub engine: Option<EngineTag>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EngineTag {
+    /// "Unity", "Godot", "Blam!".
+    pub name: String,
+    /// "6", "2022.3", "4.3", when the game's files or log say.
+    pub version: Option<String>,
+    /// What it is and which graphics options CachyPlay counts for it.
+    pub about: String,
+}
+
+/// The tag for a game's engine. Unity's version comes from its log ("6000.0.74f1" is Unity 6).
+pub fn engine_tag(
+    engine: crate::engine::Engine,
+    files_version: Option<String>,
+    unity: Option<&crate::insights::UnityInfo>,
+) -> Option<EngineTag> {
+    if engine == crate::engine::Engine::Unknown {
+        return None;
+    }
+    let version = match engine {
+        crate::engine::Engine::Unity => unity.and_then(|u| u.engine.as_deref()).map(|v| {
+            let mut parts = v.split('.');
+            let major = parts.next().unwrap_or(v);
+            let minor = parts.next();
+            match (major.strip_suffix("000"), minor) {
+                // Unity 6 and later: 6000.0 is "6", 6000.1 is "6.1".
+                (Some(n), Some("0") | None) if major.len() == 4 => n.to_string(),
+                (Some(n), Some(m)) if major.len() == 4 => format!("{n}.{m}"),
+                (_, Some(m)) => format!("{major}.{m}"),
+                (_, None) => major.to_string(),
+            }
+        }),
+        _ => files_version,
+    };
+    Some(EngineTag {
+        name: engine.name().to_string(),
+        version,
+        about: engine.about(),
+    })
 }
 
 /// Frame-time recordings for the window: the Overview's Performance card and History.
@@ -425,6 +468,11 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
         .find(|s| s.app_id == game.app_id)
         .and_then(|s| s.tool.as_deref().map(crate::compat::friendly));
     Insights {
+        engine: engine_tag(
+            ev.engine,
+            crate::engine::found(&game.install_dir).version,
+            ev.unity.as_ref(),
+        ),
         performance: perf_view(ctx, &ev),
         developer_report: crate::outreach::developer_report(&ev, driver.as_deref(), gpu.as_deref()),
         discussions_url: crate::outreach::discussions_url(&game.app_id),

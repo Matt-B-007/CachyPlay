@@ -144,12 +144,27 @@ function gameHead(d) {
     h("div", { class: "hero-text" },
       h("div", { class: "hero-title" },
         h("h1", {}, s.name),
+        engineTag(ins),
         h("span", { class: `light-chip ${chipLight}` }, h("span", { class: `light ${chipLight}` }), label || statusText(listed)),
         livePlaying(s.app_id) != null ? h("span", { class: "playing-chip" }, h("span", { class: "dot" }), "Playing now") : null,
         rating ? h("button", { class: `protondb ${rating.tier}`, title: `${rating.meaning} (${rating.reports} reports on ProtonDB)`, onclick: () => openUrl(rating.url) }, `ProtonDB: ${rating.tier}`) : null),
       ins ? h("p", { class: "head-next" }, nextStep(d, ins)) : null,
       ins ? h("p", { class: "head-facts" }, setupLine(ins) || headFacts(d, ins)) : null),
     switchCard(d));
+}
+
+/* "Unity 6", "Godot 4.3", "Blam!": the engine found in the game's files. Hover or focus it for
+   what that means for launch options. Nothing for an engine CachyPlay doesn't recognise. */
+function engineTag(ins) {
+  const e = ins && ins.engine;
+  if (!e) return null;
+  const text = e.version ? `${e.name} ${e.version}` : e.name;
+  return h("span", {
+    class: "engine-tag",
+    tabindex: "0",
+    title: `${text}. ${e.about}`,
+    "aria-label": `Engine: ${text}. ${e.about}`,
+  }, icon("chip", 13), text);
 }
 
 function switchCard(d) {

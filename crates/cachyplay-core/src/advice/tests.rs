@@ -1028,3 +1028,45 @@ fn a_game_that_never_crashed_gets_no_crash_advice_only_a_heads_up() {
     assert!(out[0].heads_up && out[0].title.starts_with("Heads-up"));
     assert!(out[0].why[0].starts_with("SHRED A BILLION is on this PC"));
 }
+
+#[test]
+fn the_engine_tag_names_the_engine_and_its_version() {
+    use crate::engine::Engine;
+    let unity = |v: &str| crate::insights::UnityInfo {
+        engine: Some(v.into()),
+        ..Default::default()
+    };
+    let tag = |e, files: Option<&str>, u: Option<&crate::insights::UnityInfo>| {
+        super::insights::engine_tag(e, files.map(str::to_string), u)
+    };
+    assert_eq!(
+        tag(Engine::Unity, None, Some(&unity("6000.0.74f1")))
+            .unwrap()
+            .version
+            .as_deref(),
+        Some("6")
+    );
+    assert_eq!(
+        tag(Engine::Unity, None, Some(&unity("6000.1.2f1")))
+            .unwrap()
+            .version
+            .as_deref(),
+        Some("6.1")
+    );
+    assert_eq!(
+        tag(Engine::Unity, None, Some(&unity("2022.3.10f1")))
+            .unwrap()
+            .version
+            .as_deref(),
+        Some("2022.3")
+    );
+    let godot = tag(Engine::Godot, Some("4.3"), None).unwrap();
+    assert_eq!(
+        (godot.name.as_str(), godot.version.as_deref()),
+        ("Godot", Some("4.3"))
+    );
+    assert!(godot.about.contains("--rendering-driver vulkan"));
+    let mcc = tag(Engine::Blam, None, None).unwrap();
+    assert!(mcc.about.contains("Unreal") && mcc.about.contains("every spelling"));
+    assert!(tag(Engine::Unknown, None, None).is_none());
+}

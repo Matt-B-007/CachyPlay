@@ -2,6 +2,35 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.26]
+
+Engines: CachyPlay recognises far more of them, and the game page says which one a game uses.
+
+### Added
+- **An engine tag next to the game's name**: "Unity 6", "Unreal Engine", "Godot 4.3", "Source 2",
+  "Slipspace". Hover it (or move to it with Tab) to see which graphics options that engine reads.
+  Games whose engine isn't recognised show no tag.
+- **More engines recognised from their files**: Godot (3 and 4, with the version read from the
+  game's pack), Source, Source 2, Halo: The Master Chief Collection (Blam!), Halo Infinite
+  (Slipspace), id Tech, RE Engine, REDengine, Frostbite, CryEngine, Creation / Gamebryo,
+  GameMaker, Ren'Py, RPG Maker and FNA / MonoGame. Unreal games that keep their program in
+  `<Game>/Binaries/Win64` without an `Engine` folder are now recognised too.
+- **Godot's own options count.** `--rendering-driver vulkan` (and `d3d12`, `opengl3`, or Godot 3's
+  `--video-driver GLES3`) typed in Steam is now seen as one option, credited like `-force-vulkan`
+  for a Unity game, and not added twice by a fix.
+
+### Changed
+- Only Unity, Unreal, Godot and Source 2 have their graphics spellings matched strictly. For every
+  other engine CachyPlay still counts every spelling as the same (as for all games before
+  beta.25), so it never says an option is ignored when it can't know.
+- A game with a Unity log counts as Unity even when its files don't say.
+
+### Fixed
+- Halo: The Master Chief Collection could be taken for an Unreal game: its program is named like
+  Unreal's (`MCC-Win64-Shipping.exe`). Halo is now checked first.
+- Options starting with `--` that you typed after the game in Steam's launch options were ignored
+  entirely; Steam's own `--verb=…` options are still left out.
+
 ## [0.1.0-beta.25]
 
 Lag spike detection, a calmer and more consistent game page, and advice you can trust: an option

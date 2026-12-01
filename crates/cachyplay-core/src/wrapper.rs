@@ -458,17 +458,18 @@ fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
     // Only a spelling the game's engine reads counts: `-dx12` typed for a Unity game doesn't stop
     // CachyPlay adding `-force-d3d12`.
     let engine = crate::engine::from_launch(command);
+    // Options with a value (`--rendering-driver vulkan`) are compared as one, and passed as two.
+    let typed = crate::engine::join_words(command.iter().filter_map(|c| c.to_str()));
     let already = |a: &String| {
-        command.iter().any(|c| {
-            c.to_str()
-                .is_some_and(|c| crate::engine::same_option(engine, c, a))
-        })
+        typed
+            .iter()
+            .any(|c| crate::engine::same_option(engine, c, a))
     };
     argv.extend(
-        plan.extra_args
+        crate::engine::joined(&plan.extra_args)
             .iter()
             .filter(|a| !already(a))
-            .map(OsString::from),
+            .flat_map(|a| a.split_whitespace().map(OsString::from).collect::<Vec<_>>()),
     );
     let mut c = Command::new(&argv[0]);
     c.args(&argv[1..]);
@@ -525,5 +526,35 @@ mod tests {
             ["-force-d3d12", "-nosplash"]
         );
         assert_eq!(args(&["game.exe"]), ["-force-d3d12", "-nosplash"]);
+    }
+
+    #[test]
+    fn an_option_with_a_value_is_checked_whole_and_passed_as_two_words() {
+        let plan = Plan {
+            extra_args: vec!["--rendering-driver".into(), "vulkan".into()],
+            ..Default::default()
+        };
+        let args = |cmd: &[&str]| -> Vec<String> {
+            let command: Vec<OsString> = cmd.iter().map(OsString::from).collect();
+            build(&command, &plan, false)
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(args(&["Game.x86_64"]), ["--rendering-driver", "vulkan"]);
+        assert_eq!(
+            args(&["Game.x86_64", "--rendering-driver", "vulkan"]),
+            ["--rendering-driver", "vulkan"]
+        );
+        // A different driver typed in Steam isn't the same option.
+        assert_eq!(
+            args(&["Game.x86_64", "--rendering-driver", "opengl3"]),
+            [
+                "--rendering-driver",
+                "opengl3",
+                "--rendering-driver",
+                "vulkan"
+            ]
+        );
     }
 }

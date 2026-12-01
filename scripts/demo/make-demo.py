@@ -185,6 +185,12 @@ def main():
             (STEAM / "appcache/librarycache").mkdir(parents=True, exist_ok=True)
             img.save(STEAM / f"appcache/librarycache/{app}_library_600x900.jpg", quality=80)
     write(STEAM / "steamapps/common/Moon Sweepers/Moon Sweepers_Data/globalgamemanagers", "")
+    # The files each engine leaves, so the game pages show an engine tag. Elden Ring stays
+    # unrecognised, to show a page without one.
+    write(STEAM / "steamapps/common/Halo Infinite/HaloInfinite.exe", "")
+    (STEAM / "steamapps/common/Halo Infinite/deploy").mkdir(parents=True, exist_ok=True)
+    write(STEAM / "steamapps/common/Deep Rock Galactic/FSD/Binaries/Win64/FSD-Win64-Shipping.exe", "")
+    (STEAM / "steamapps/common/Cyberpunk 2077/archive/pc/content").mkdir(parents=True, exist_ok=True)
     write(STEAM / "compatibilitytools.d/GE-Proton11-12-x86_64/compatibilitytool.vdf", '"compatibilitytools"\n{\n "compat_tools"\n {\n  "GE-Proton11-12"\n  {\n   "install_path" "."\n   "display_name" "GE-Proton11-12"\n   "from_oslist" "windows"\n   "to_oslist" "linux"\n  }\n }\n}\n')
     write(HOME / ".local/share/vulkan/implicit_layer.d/mangohud.json", '{"file_format_version":"1.0.0","layer":{"name":"VK_LAYER_MANGOHUD_overlay_x86_64","type":"GLOBAL","library_path":"/usr/lib/mangohud/libMangoHud.so","api_version":"1.3.0","implementation_version":"1","description":"Vulkan Hud Overlay","enable_environment":{"MANGOHUD":"1"},"disable_environment":{"DISABLE_MANGOHUD":"1"}}}\n')
     opts = {H: WRAP, M: WRAP, C: WRAP, "548430": WRAP, "1245620": "PROTON_LOG=1 %command%"}

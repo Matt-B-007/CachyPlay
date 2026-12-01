@@ -81,7 +81,7 @@ fn fix_parts_in(
         .map(|(k, v)| format!("{k}={v}"))
         .filter(|kv| words.contains(kv))
         .collect();
-    for a in &f.args {
+    for a in &crate::engine::joined(&f.args) {
         if let Some(w) = words
             .iter()
             .find(|w| crate::engine::same_option(engine, w, a))
@@ -93,7 +93,7 @@ fn fix_parts_in(
 }
 
 fn parts(f: &crate::fixes::Fix) -> usize {
-    f.env.len() + f.args.len()
+    f.env.len() + crate::engine::joined(&f.args).len()
 }
 
 /// A suggestion's fix was tried in Steam's launch options (or is there now): mark it, and say

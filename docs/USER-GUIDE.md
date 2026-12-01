@@ -12,6 +12,10 @@ fix you can undo, and checks that the fix really works.
 
 ## The game page
 
+- **The engine tag** next to the game's name, when CachyPlay recognises the engine from the
+  game's files: *Unity 6*, *Unreal Engine*, *Godot 4.3*, *Slipspace*. Hover it to see which
+  graphics options that engine reads. For engines whose options aren't known, CachyPlay counts
+  every spelling (`-dx12`, `-d3d12`, `-force-d3d12`) as the same.
 - **The status** next to the game's name: *Runs fine*, *Not working*, *Testing a fix*, *Works with
   a fix*. A green dot and *Playing now* show while the game is running.
 - **The sentence under the name** says what to do now. The line under it says what the game runs

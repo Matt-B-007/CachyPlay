@@ -149,15 +149,18 @@ fn other_spelling_note(
     args: &[String],
 ) -> Option<String> {
     let back = own.split_once(COMMAND).map_or(own, |(_, b)| b);
-    let typed = back.split_whitespace().find(|t| {
-        !crate::engine::reads(engine, t)
-            && args
-                .iter()
-                .any(|a| a != t && crate::progress::same_option(a, t))
-    })?;
+    let args = crate::engine::joined(args);
+    let typed = crate::engine::join_words(back.split_whitespace())
+        .into_iter()
+        .find(|t| {
+            !crate::engine::reads(engine, t)
+                && args
+                    .iter()
+                    .any(|a| a != t && crate::progress::same_option(a, t))
+        })?;
     let ours = args
         .iter()
-        .find(|a| crate::progress::same_option(a, typed))?;
+        .find(|a| crate::progress::same_option(a, &typed))?;
     Some(format!(
         "A fix you applied. The game reads {ours}; the {typed} in your own launch options does nothing and can be removed"
     ))

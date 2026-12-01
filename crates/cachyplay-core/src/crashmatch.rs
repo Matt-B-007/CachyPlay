@@ -51,10 +51,23 @@ pub fn args_in_command(line: &str) -> Vec<String> {
     else {
         return vec![];
     };
-    cmd.split_whitespace()
-        .filter(|t| t.len() > 1 && t.starts_with('-') && !t.starts_with("--"))
-        .map(str::to_string)
-        .collect()
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    // Steam's own `--verb=…` options come before the last lone `--`; the game's own `--options`
+    // (Godot's `--rendering-driver vulkan`) come after it.
+    let game_from = words.iter().rposition(|t| *t == "--").unwrap_or(0);
+    let mut kept: Vec<&str> = Vec::new();
+    let mut value_next = false;
+    for (i, t) in words.iter().enumerate() {
+        let double = t.starts_with("--");
+        let value = value_next && !t.starts_with('-');
+        let option =
+            t.len() > 1 && t.starts_with('-') && (!double || (i > game_from && t.len() > 2));
+        if value || option {
+            kept.push(t);
+        }
+        value_next = i > game_from && crate::engine::takes_value(t);
+    }
+    crate::engine::join_words(kept)
 }
 
 /// NAME=value words at the start of Steam's launch command, before the first program path.
@@ -379,6 +392,12 @@ mod tests {
         let s = &parse_steam_sessions(line)[0];
         assert_eq!(s.args, vec!["-dx12", "-nosplash"]);
         assert!(args_in_command(CONSOLE.lines().next().unwrap()).is_empty());
+        // A Godot game's two-word option, without Steam's own --verb.
+        let godot = "[2026-11-26 20:00:00] Game process added : AppID 7 \"/x/reaper SteamLaunch AppId=7 -- /x/_v2-entry-point --verb=waitforexitandrun -- /x/Game.x86_64 --rendering-driver opengl3 -nosplash\", ProcID 1";
+        assert_eq!(
+            args_in_command(godot),
+            vec!["--rendering-driver opengl3", "-nosplash"]
+        );
     }
 
     #[test]

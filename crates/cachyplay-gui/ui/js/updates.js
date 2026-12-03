@@ -235,14 +235,14 @@ async function installSelf() {
   load();
 }
 
-function chooseDialog(title, text, choices) {
+function chooseDialog(title, text, choices, cancelLabel = "Cancel") {
   return new Promise((resolve) => {
     const dlg = $("choose");
     $("choose-title").textContent = title;
     $("choose-text").textContent = text;
     $("choose-actions").replaceChildren(
       ...choices.map(([value, label, cls]) => h("button", { class: cls || "secondary", value }, label)),
-      h("button", { class: "secondary", value: "cancel" }, "Cancel"));
+      h("button", { class: "secondary", value: "cancel" }, cancelLabel));
     dlg.onclose = () => resolve(dlg.returnValue && dlg.returnValue !== "cancel" ? dlg.returnValue : null);
     dlg.returnValue = "";
     dlg.showModal();
@@ -255,6 +255,15 @@ const UNDO_REASONS = [["worse", "It made things worse", "danger-btn"], ["didnt_h
 
 async function undoChange(appId, item) {
   let reason = "testing";
+  // A fix that proved itself: ask before undoing it, especially when something else (a driver
+  // update) is the likelier cause of new crashes.
+  if (!item.temporary && item.clean_runs > 0) {
+    const runs = item.clean_runs === 1 ? "1 clean run" : `${item.clean_runs} clean runs`;
+    const go = await chooseDialog(`Keep "${item.label}"?`,
+      `This was in place for ${runs}.${item.caution ? " " + item.caution : ""} Undo it anyway?`,
+      [["undo", "Undo anyway", "danger-btn"]], "Keep it");
+    if (!go) return;
+  }
   if (!item.temporary) {
     reason = await chooseDialog(`Undo "${item.label}"?`, "Why? \"Made things worse\" and \"Didn't help\" cross it off for this game so it isn't suggested again. \"Just testing\" doesn't.", UNDO_REASONS);
     if (!reason) return;
@@ -269,6 +278,14 @@ async function undoChange(appId, item) {
 }
 
 async function undoAll(appId, items) {
+  const proven = items.filter((i) => !i.temporary && i.clean_runs > 0);
+  if (proven.length) {
+    const caution = proven.find((i) => i.caution)?.caution;
+    const go = await chooseDialog("Keep what has worked?",
+      `${proven.map((i) => i.label).join(", ")} ${proven.length === 1 ? "was" : "were"} in place for clean runs.${caution ? " " + caution : ""} Undo everything anyway?`,
+      [["undo", "Undo anyway", "danger-btn"]], "Keep them");
+    if (!go) return;
+  }
   const reason = await chooseDialog("Undo everything CachyPlay applies to this game?", `${items.length} change${items.length === 1 ? "" : "s"}: ${items.map((i) => i.label).join(", ")}. Why?`, UNDO_REASONS);
   if (!reason) return;
   for (const item of items) {

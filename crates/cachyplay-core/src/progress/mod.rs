@@ -62,6 +62,11 @@ pub struct Progress {
     pub needed_text: String,
     /// Why a clean run is that long, for "Why 18 min?".
     pub needed_why: String,
+    /// It worked, then a graphics driver update came and it has crashed since: "Dec 2
+    /// (620.73.04 → 620.85.02)". Shown as "Stopped working after a driver update".
+    pub broke_after: Option<String>,
+    /// A Proton version chosen in Steam after the crashes, being tested as the fix.
+    pub steam_tool: Option<String>,
     pub clean_runs: usize,
     pub clean_secs: i64,
     pub playing_secs: Option<i64>,
@@ -497,6 +502,8 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         needed_secs: needed,
         needed_text,
         needed_why,
+        broke_after: None,
+        steam_tool: None,
         clean_runs: clean.len(),
         clean_secs,
         playing_secs: playing,
@@ -624,6 +631,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             );
         }
         apply_credit(&mut p, credit.as_ref());
+        driver_broke_it(&mut p, ev);
         return p;
     }
 
@@ -686,27 +694,48 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 && counts_mode(s)
                 && s.secs().unwrap_or(0) >= needed.min(history::PLAYED)
         };
-        let opts = all
-            .iter()
-            .rev()
-            .find(|s| qualifies(s))
+        let good = all.iter().rev().find(|s| qualifies(s));
+        let opts = good
             .zip(bad_start)
             .map(|(good, bad)| new_options(ev.engine, good.session, bad.session))
             .unwrap_or_default();
+        // A Proton version chosen in Steam after the crashes is a fix too.
+        let tool_switch: Option<String> = good.zip(bad_start).and_then(|(g, b)| {
+            g.session
+                .tool
+                .clone()
+                .filter(|t| b.session.tool.as_ref() != Some(t))
+        });
         let with_opts: Vec<&Start> = all
             .iter()
             .filter(|s| qualifies(s) && has_options(ev.engine, s.session, &opts))
+            .filter(|s| tool_switch.is_none() || s.session.tool == tool_switch)
             .collect();
-        if !opts.is_empty() && !with_opts.is_empty() {
+        if (!opts.is_empty() || tool_switch.is_some()) && !with_opts.is_empty() {
             let label = opts
                 .iter()
                 .map(|o| option_name(o))
+                .chain(
+                    tool_switch
+                        .iter()
+                        .map(|t| format!("Switch to {}", crate::compat::friendly(t))),
+                )
                 .collect::<Vec<_>>()
                 .join(", ");
             let typed = opts.join(" ");
+            // "with -dx12 in Steam's launch options", "on proton-cachyos-slr (chosen in Steam)"
+            let how = match (&tool_switch, opts.is_empty()) {
+                (Some(t), true) => format!("on {} (chosen in Steam)", crate::compat::friendly(t)),
+                (Some(t), false) => format!(
+                    "with {typed} in Steam's launch options on {}",
+                    crate::compat::friendly(t)
+                ),
+                (None, _) => format!("with {typed} in Steam's launch options"),
+            };
             let secs: i64 = with_opts.iter().filter_map(|s| s.secs()).sum();
             p.fix_label = Some(label.clone());
-            p.steam_fix = Some(typed.clone());
+            p.steam_fix = (!typed.is_empty()).then(|| typed.clone());
+            p.steam_tool = tool_switch.clone();
             p.changed_at = with_opts
                 .first()
                 .map(|s| s.session.start - crate::clock::secs(1));
@@ -719,10 +748,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                     Stage::WorksWithFix,
                     Light::Green,
                     format!("Works with a fix: {label}"),
-                    Some(format!(
-                        "{n} with {typed} in Steam's launch options since the last problem on {}.",
-                        day(b)
-                    )),
+                    Some(format!("{n} {how} since the last problem on {}.", day(b))),
                 );
             } else {
                 set(
@@ -731,7 +757,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                     Light::Yellow,
                     format!("Testing a fix: {label}"),
                     Some(format!(
-                        "{n} with {typed} in Steam's launch options since the last problem on {}. {} more to be sure.",
+                        "{n} {how} since the last problem on {}. {} more to be sure.",
                         day(b),
                         history_count(RUNS_FOR_WORKS.saturating_sub(with_opts.len()), "clean run")
                     )),
@@ -787,6 +813,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         );
     }
     apply_credit(&mut p, credit.as_ref());
+    driver_broke_it(&mut p, ev);
     p
 }
 
@@ -795,4 +822,36 @@ fn capitalise(s: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
         .unwrap_or_default()
+}
+
+/// It worked until a graphics driver update, and has crashed since: say that, not just "Not
+/// working" or "Crashed again after" a fix that had been working.
+fn driver_broke_it(p: &mut Progress, ev: &Evidence) {
+    if p.stage != Stage::NotWorking {
+        return;
+    }
+    let Some((s, u)) =
+        crate::advice::streak(ev).and_then(|s| s.driver_change.clone().map(|u| (s, u)))
+    else {
+        return;
+    };
+    let base = |v: &str| {
+        v.rsplit_once('-')
+            .map_or(v.to_string(), |(a, _)| a.to_string())
+    };
+    let day = |t: DateTime| t.strftime("%b %-d").to_string();
+    p.broke_after = Some(format!(
+        "{} ({} → {})",
+        day(u.at),
+        base(&u.from),
+        base(&u.to)
+    ));
+    p.headline = "Stopped working after a driver update".into();
+    p.detail = Some(format!(
+        "It ran fine until {}. The graphics driver updated on {} ({} → {}), and it has crashed since. Try another Proton version first; going back to the old driver comes after that.",
+        day(s.last_good),
+        day(u.at),
+        base(&u.from),
+        base(&u.to)
+    ));
 }

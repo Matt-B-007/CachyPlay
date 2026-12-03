@@ -5,7 +5,10 @@ use super::*;
 
 /// Say what made the difference when the starts show it: often not the newest change.
 pub(super) fn apply_credit(p: &mut Progress, credit: Option<&Credit>) {
-    if matches!(p.stage, Stage::SeemsToWork | Stage::WorksWithFix) && p.steam_fix.is_none() {
+    if matches!(p.stage, Stage::SeemsToWork | Stage::WorksWithFix)
+        && p.steam_fix.is_none()
+        && p.steam_tool.is_none()
+    {
         if let Some(c) = credit {
             // Nothing shared, but the changes made together are already named ("Direct3D 12 or
             // GE-Proton11-12"): that says more than "several changes".

@@ -185,7 +185,8 @@ impl Evidence {
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
         for e in &self.events {
-            if !seen.insert(e.program_key()) {
+            // Display errors aren't crashes; they're listed apart in reports.
+            if crashmatch::display_only(e) || !seen.insert(e.program_key()) {
                 continue;
             }
             out.push(match &e.app_id {
@@ -198,6 +199,8 @@ impl Evidence {
                     let proc = e.faults[0].process.clone().unwrap_or_default();
                     if crashmatch::is_shader_precompiler(&proc) {
                         "Steam's shader pre-compiler (fossilize_replay)".to_string()
+                    } else if proc.is_empty() || proc == "?" || proc == "<unknown>" {
+                        "a program the log doesn't name".to_string()
                     } else {
                         format!("a program named \"{proc}\"")
                     }
@@ -205,6 +208,27 @@ impl Evidence {
             });
         }
         out
+    }
+
+    /// When a fix applied at `applied` ran clean and then a driver update broke the game: the
+    /// time of that update. Crashes after it say nothing about the fix.
+    pub(crate) fn driver_broke_after(&self, applied: DateTime) -> Option<DateTime> {
+        let s = driver::streak(self)?;
+        let u = s.driver_change?;
+        (applied < s.last_good).then_some(u.at)
+    }
+
+    /// Clean runs (5 minutes or more, no crash) since `applied`, before any driver update that
+    /// broke the game: how much a fix has proved.
+    pub(crate) fn clean_runs_since(&self, applied: DateTime) -> usize {
+        let cut = self.driver_broke_after(applied);
+        let all: Vec<&CrashEvent> = self.events.iter().collect();
+        self.runs(&all)
+            .iter()
+            .filter(|r| r.session.start > applied && cut.is_none_or(|c| r.session.start < c))
+            .filter(|r| matches!(r.outcome, history::Outcome::Played | history::Outcome::Ok))
+            .filter(|r| r.session.duration().is_some_and(|d| d.as_secs() >= 5 * 60))
+            .count()
     }
 
     pub(crate) fn status_of(&self, id: &str) -> Status {
@@ -231,7 +255,15 @@ impl Evidence {
             .filter(|l| l.started_at > fix.applied_at && !l.running)
             .collect();
         let applied_at = crate::clock::wall(&fix.applied_at);
-        let crashed_since = applied_at.is_some_and(|t| self.game_events().iter().any(|e| e.at > t));
+        // Crashes that began with a later driver update, after the fix had run clean, don't
+        // count against the fix: the driver changed, not the fix.
+        let cut = applied_at.and_then(|t| self.driver_broke_after(t));
+        let before_cut = |at: DateTime| cut.is_none_or(|c| at < c);
+        let crashed_since = applied_at.is_some_and(|t| {
+            self.game_events()
+                .iter()
+                .any(|e| e.at > t && before_cut(e.at))
+        });
         // Starts in Steam's log count too, even when CachyPlay was off for them.
         let steam_runs: Vec<&crashmatch::Session> = self
             .sessions
@@ -244,6 +276,7 @@ impl Evidence {
         let bad_note = self.sessions.iter().any(|s| {
             s.app_id == self.app_id
                 && applied_at.is_some_and(|t| s.start > t)
+                && before_cut(s.start)
                 && self
                     .notes
                     .get(s.start)

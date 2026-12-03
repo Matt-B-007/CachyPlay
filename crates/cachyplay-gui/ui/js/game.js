@@ -100,6 +100,7 @@ function stageLabel(d) {
   // "Playing now" has its own mark next to this chip; the chip keeps saying where the game is.
   if (p.playing_secs != null && !STAGE_LABEL[p.stage]) return "Playing now";
   if (["testing", "seems_to_work"].includes(p.stage)) return `Testing a fix · ${Math.min(p.clean_runs, 3)} of 3`;
+  if (p.stage === "not_working" && p.broke_after) return "Stopped working after a driver update";
   return STAGE_LABEL[p.stage] || null;
 }
 
@@ -299,8 +300,10 @@ function track(d) {
   // While a test run is going: how far it is, ticking every minute.
   const clean = `${Math.min(p.clean_runs, 3)} of 3 clean runs`;
   const steps = [
-    [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
-      firstBad ? `${capitalise(shortDay(firstBad.start))}, ${firstBad.text.replace(/^(graphics )?crash(ed)? /i, "")}` : "Found by CachyPlay"],
+    // After a driver update broke a game that worked: say so in the first step.
+    p.broke_after ? ["Crashed again", `After the driver update on ${p.broke_after}`]
+      : [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
+        firstBad ? `${capitalise(shortDay(firstBad.start))}, ${firstBad.text.replace(/^(graphics )?crash(ed)? /i, "")}` : "Found by CachyPlay"],
     [at > 1 ? "Tried a fix" : "Try a fix", at > 1 && fix ? changesText(fix) : "You are here: pick the next one"],
     [at > 2 ? "Tested" : "Testing", at > 2 ? `${p.clean_runs} clean ${p.clean_runs === 1 ? "run" : "runs"}` : at === 2 ? clean : `3 clean runs of ${duration(p.needed_secs)}`],
     ["Works with a fix", at > 2 ? "Done. Nothing to do." : "After 3 clean runs"],

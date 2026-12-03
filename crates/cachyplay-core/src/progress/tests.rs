@@ -744,3 +744,91 @@ fn testing_has_one_name_and_its_length_is_explained() {
     assert_eq!(p.stage, Stage::SeemsToWork);
     assert!(p.headline.starts_with("Testing a fix: "), "{}", p.headline);
 }
+
+/// SHRED A BILLION (bug report Dec 2): it worked with a fix for a week, the NVIDIA driver
+/// updated, and every start crashed after. That's "Stopped working after a driver update", the
+/// driver check looks at that update (not the one before the first crash ever), the fix isn't
+/// blamed, and trying another Proton comes first.
+fn shred_after_driver_update() -> Evidence {
+    let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
+    for (at, mins) in [
+        ("2026-11-26 08:00:00", 296),
+        ("2026-11-28 18:00:00", 16),
+        ("2026-12-01 19:50:00", 6),
+    ] {
+        ev.sessions.push(session(at, mins));
+    }
+    for at in ["2026-12-02 20:19:00", "2026-12-02 20:23:00"] {
+        let mut s = session(at, 0);
+        s.end = Some(t(at) + crate::clock::secs(9));
+        ev.sessions.push(s);
+    }
+    ev.events.push(crash("2026-12-02 20:19:05"));
+    ev.events.push(crash("2026-12-02 20:23:05"));
+    ev.driver_updates = vec![
+        crate::evidence::DriverUpdate {
+            at: t("2026-11-20 10:00:00"),
+            package: "nvidia-utils".into(),
+            from: "620.70.06-1".into(),
+            to: "620.73.04-1".into(),
+        },
+        crate::evidence::DriverUpdate {
+            at: t("2026-12-02 18:32:12"),
+            package: "nvidia-utils".into(),
+            from: "620.73.04-1".into(),
+            to: "620.85.02-1".into(),
+        },
+    ];
+    ev
+}
+
+#[test]
+fn a_driver_update_that_broke_a_working_game_is_named() {
+    let ev = shred_after_driver_update();
+    let now = t("2026-12-02 20:30:00");
+    let p = progress(&ev, now);
+    assert_eq!(p.stage, Stage::NotWorking, "{p:?}");
+    assert_eq!(p.headline, "Stopped working after a driver update");
+    assert_eq!(
+        p.broke_after.as_deref(),
+        Some("Dec 2 (620.73.04 → 620.85.02)")
+    );
+    let c = crate::advice::driver_context(&ev).unwrap();
+    assert_eq!(c.first_crash, t("2026-12-02 20:19:05"));
+    assert_eq!(c.version_change.unwrap().to, "620.85.02-1");
+    // The fix ran clean before the update: crashes after it don't count against the fix.
+    assert_eq!(ev.status_of("d3d12"), crate::advice::Status::Worked);
+    assert!(ev.clean_runs_since(t("2026-11-25 19:00:00")) >= 3);
+    let s = crate::advice::suggest(&ev);
+    let reg = s
+        .iter()
+        .find(|x| x.id == "driver_regression")
+        .expect("driver rule");
+    assert!(
+        reg.steps[0].starts_with("First try another Proton"),
+        "{:?}",
+        reg.steps
+    );
+    assert!(reg
+        .why
+        .iter()
+        .any(|w| w.contains("620.73.04-1 → 620.85.02-1")));
+}
+
+/// SHRED A BILLION (bug report Dec 2, later): after the crashes, proton-cachyos-slr was chosen in
+/// Steam and ran 16 min clean. That's a fix being tested, not "Runs fine again".
+#[test]
+fn a_proton_chosen_in_steam_is_a_fix_being_tested() {
+    let mut ev = halo();
+    let mut s = session("2026-11-25 20:00:00", 16);
+    s.tool = Some("proton-cachyos-slr".into());
+    ev.sessions.push(s);
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::SeemsToWork, "{p:?}");
+    assert_eq!(p.headline, "Testing a fix: Switch to proton-cachyos-slr");
+    assert_eq!(p.steam_tool.as_deref(), Some("proton-cachyos-slr"));
+    assert!(p
+        .detail
+        .unwrap_or_default()
+        .contains("on proton-cachyos-slr (chosen in Steam)"));
+}

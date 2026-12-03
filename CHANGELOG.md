@@ -2,6 +2,46 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.32]
+
+From a real evening of crashes: a driver update that broke a working game, and what CachyPlay
+should have said about it.
+
+### Added
+- **"Stopped working after a driver update"**: when a game ran properly and every start since a
+  graphics driver update has crashed, that's its status (in the game list, on the chip and in the
+  track's first step, "Crashed again: after the driver update on Dec 2 (620.73.04 → 620.85.02)"),
+  instead of plain "Not working".
+- **A suggestion for it, first in the list**: "This started with the Dec 2 graphics driver
+  update", with the last good run, the update, the crashes since, other programs that hit GPU
+  errors after it, and other games that ran fine on the new driver. Its first step is trying
+  another Proton version (a driver update can change which Proton works with a game, and it takes
+  a minute); going back to the old driver comes after that.
+- **Undoing a fix that proved itself asks first**: "Keep "New NVIDIA graphics feature off"? This
+  was in place for 4 clean runs. The crashes started after the graphics driver update on Dec 2,
+  not with this fix. Undo it anyway?" (Keep it is the default.) **Undo all** asks the same.
+
+### Changed
+- **A Proton version chosen in Steam after crashes is a fix being tested**: "Testing a fix: Switch
+  to proton-cachyos-slr · 1 of 3", "1 clean run on proton-cachyos-slr (chosen in Steam)", instead
+  of "Runs fine again".
+- **One graphics mode at a time**: turning on Direct3D 12 replaces Vulkan (and the other way
+  round). The one replaced isn't crossed off.
+- **A crash after a driver update doesn't count against a fix that ran clean before it**: the fix
+  stays "worked" and isn't flagged as having made things worse.
+- **The driver check looks at what changed before the crashes going on now**, not before the
+  game's first crash ever, so an update after an earlier, fixed problem is no longer called "can't
+  have caused it". "Other games ran fine on this driver" only counts runs since that update.
+- **Bug reports for a game that works list "Fixes in place" and "Tried and undone" apart**;
+  "None: the game runs without CachyPlay's fixes" when nothing is in place.
+
+### Fixed
+- A fix already in place (a fresh shader cache) could be called "the main suspect". Only
+  something not tried yet can be. A shader cache made fresh before a driver update now says the
+  driver rebuilt its own copy after the update.
+- Display errors (Xid 56) no longer count as a program crashing in the fix suggestions, and a
+  program the kernel log doesn't name is called that, not `a program named ""`.
+
 ## [0.1.0-beta.31]
 
 A usability pass: one name for each state, less said twice, plainer words, and a first screen.

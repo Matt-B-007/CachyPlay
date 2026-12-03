@@ -147,6 +147,13 @@ fn group(opt: &str) -> Option<usize> {
     SAME.iter().position(|g| g.contains(&opt))
 }
 
+/// Which graphics mode an option asks for (Direct3D 12, Direct3D 11, Vulkan, OpenGL), as a
+/// number; `None` for any other option. A game runs in one mode, so two fixes asking for
+/// different ones can't both be in place.
+pub fn graphics_mode(opt: &str) -> Option<usize> {
+    group(&norm(opt))
+}
+
 fn norm(opt: &str) -> String {
     opt.split_whitespace()
         .collect::<Vec<_>>()

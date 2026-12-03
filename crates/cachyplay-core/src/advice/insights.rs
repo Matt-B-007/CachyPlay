@@ -154,6 +154,11 @@ pub struct AppliedItem {
     /// The game's log or a crash says it made things worse.
     pub worse: Option<String>,
     pub temporary: bool,
+    /// Clean runs while it was in place: undoing a fix that proved itself asks first.
+    pub clean_runs: usize,
+    /// Why undoing it may be a mistake: "The crashes started after the graphics driver update on
+    /// Dec 2, not with this fix."
+    pub caution: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -409,6 +414,17 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
                 })
                 .and_then(|s| s.why.first().cloned()),
             temporary: f.temporary,
+            clean_runs: parse(&f.applied_at)
+                .map(|t| ev.clean_runs_since(t))
+                .unwrap_or(0),
+            caution: parse(&f.applied_at)
+                .and_then(|t| ev.driver_broke_after(t))
+                .map(|at| {
+                    format!(
+                        "The crashes started after the graphics driver update on {}, not with this fix.",
+                        at.strftime("%b %-d")
+                    )
+                }),
         })
         .collect();
     if let Some(tool) = &ev.switched_tool {
@@ -419,6 +435,13 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             since: ev.switched_at.map(crate::clock::short).unwrap_or_default(),
             worse: None,
             temporary: false,
+            clean_runs: ev.switched_at.map(|t| ev.clean_runs_since(t)).unwrap_or(0),
+            caution: ev.switched_at.and_then(|t| ev.driver_broke_after(t)).map(|at| {
+                format!(
+                    "The crashes started after the graphics driver update on {}, not with this switch.",
+                    at.strftime("%b %-d")
+                )
+            }),
         });
     }
     let last_start = ev

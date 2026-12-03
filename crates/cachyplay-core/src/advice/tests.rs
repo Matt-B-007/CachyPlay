@@ -1069,3 +1069,37 @@ fn the_engine_tag_names_the_engine_and_its_version() {
     assert!(mcc.about.contains("Unreal") && mcc.about.contains("every spelling"));
     assert!(tag(Engine::Unknown, None, None).is_none());
 }
+
+/// A display error (Xid 56, often a monitor waking) isn't a program crashing, and a program the
+/// log doesn't name isn't called `a program named ""` (bug report Dec 2).
+#[test]
+fn display_errors_and_nameless_programs_in_the_crash_list() {
+    use crate::crashmatch::{CrashEvent, GpuFault};
+    let when = |s: &str| crate::clock::parse(s, "%Y-%m-%d %H:%M:%S").unwrap();
+    let ev_at = |s: &str, xid: u32, process: Option<&str>| CrashEvent {
+        at: when(s),
+        app_id: None,
+        faults: vec![GpuFault {
+            at: when(s),
+            xid: Some(xid),
+            process: process.map(str::to_string),
+            ..Default::default()
+        }],
+    };
+    let ev = Evidence {
+        app_id: "1".into(),
+        events: vec![
+            ev_at("2026-11-29 07:33:11", 56, None),
+            ev_at("2026-12-02 18:38:47", 69, Some("plasmashell")),
+            ev_at("2026-12-02 19:00:00", 31, Some("")),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        ev.crashed_programs(),
+        vec![
+            "a program named \"plasmashell\"".to_string(),
+            "a program the log doesn't name".to_string()
+        ]
+    );
+}

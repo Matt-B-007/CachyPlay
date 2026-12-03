@@ -609,8 +609,30 @@ pub fn create_with(
             0
         };
         any_suggestions = !suggestions.is_empty() && !works;
-        if works && (left_out > 0 || !suggestions.is_empty()) {
+        // A game that works: what's in place, then what was tried and undone, apart.
+        let mut undone: Vec<crate::advice::Suggestion> = Vec::new();
+        if works {
+            let in_place = |sg: &crate::advice::Suggestion| {
+                sg.in_steam
+                    || ev
+                        .fixes
+                        .fixes
+                        .iter()
+                        .any(|f| f.id == sg.id || sg.fix.as_ref().is_some_and(|x| x.id == f.id))
+                    || sg
+                        .switch_tool
+                        .as_ref()
+                        .is_some_and(|t| ev.switched_tool.as_ref() == Some(&t.name))
+            };
+            let (keep, gone): (Vec<_>, Vec<_>) = suggestions.into_iter().partition(in_place);
+            suggestions = keep;
+            undone = gone;
+        }
+        if works && (left_out > 0 || !suggestions.is_empty() || !undone.is_empty()) {
             s.push_str("\n## Fixes in place\n\n");
+            if suggestions.is_empty() {
+                s.push_str("None: the game runs without CachyPlay's fixes.\n\n");
+            }
             if left_out > 0 {
                 s.push_str(&format!(
                     "The game works now, so CachyPlay's {left_out} other {} left out.\n\n",
@@ -669,6 +691,17 @@ pub fn create_with(
                 for st in &sg.steps {
                     s.push_str(&format!("   - Step: {st}\n"));
                 }
+            }
+        }
+        if !undone.is_empty() {
+            s.push_str("\n## Tried and undone\n\n");
+            for sg in &undone {
+                let why = ev
+                    .tries
+                    .ruled_out(&sg.id)
+                    .and_then(|t| t.ruled_out.clone())
+                    .unwrap_or_else(|| "Undone.".into());
+                s.push_str(&format!("- **{}**: {why}\n", sg.title));
             }
         }
     }

@@ -7,7 +7,14 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
     let mut out = Vec::new();
     let game_events = ev.game_events();
     let programs = ev.crashed_programs();
-    let several = crashmatch::several_programs(&ev.events);
+    // Display errors (a monitor waking) aren't crashes: they don't make "several programs".
+    let gpu_events: Vec<CrashEvent> = ev
+        .events
+        .iter()
+        .filter(|e| !crashmatch::display_only(e))
+        .cloned()
+        .collect();
+    let several = crashmatch::several_programs(&gpu_events);
     let gpu_trouble = !game_events.is_empty()
         || several
         || ev
@@ -61,6 +68,102 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         })
         .collect()
     };
+
+    // 0a. It worked, the graphics driver updated, and it has crashed since. Trying another Proton
+    //     comes first (a minute, and a driver update can change which Proton gets on with a
+    //     game); going back to the old driver after that.
+    let streak = super::driver::streak(ev);
+    let mut driver_regression = false;
+    if let Some((s, u)) = streak
+        .as_ref()
+        .and_then(|s| s.driver_change.as_ref().map(|u| (s, u)))
+    {
+        driver_regression = true;
+        let since: Vec<&history::Run> = runs
+            .iter()
+            .filter(|r| r.session.start >= s.first_bad && r.outcome.bad())
+            .collect();
+        let crashed = since
+            .iter()
+            .filter(|r| r.outcome == history::Outcome::Crashed)
+            .count();
+        let mut why = vec![
+            format!(
+                "It ran normally on {} ({}).",
+                day(s.last_good),
+                history::duration_text(crate::clock::secs(s.last_good_secs))
+            ),
+            format!(
+                "The graphics driver updated on {} ({} {} → {}).",
+                u.at.strftime("%b %-d at %H:%M"),
+                u.package,
+                u.from,
+                u.to
+            ),
+            format!(
+                "Since then, {} {} crashed{}.",
+                if since.len() == crashed {
+                    "every start"
+                } else {
+                    "starts"
+                },
+                if since.len() == 1 { "has" } else { "have" },
+                if crashed > 0 {
+                    format!(
+                        " ({} with a GPU driver crash)",
+                        plural(crashed, "start", "starts")
+                    )
+                } else {
+                    String::new()
+                }
+            ),
+        ];
+        let others: Vec<String> = ev
+            .events
+            .iter()
+            .filter(|e| {
+                e.at > u.at
+                    && e.app_id.as_deref() != Some(ev.app_id.as_str())
+                    && !crashmatch::display_only(e)
+            })
+            .filter_map(|e| match &e.app_id {
+                Some(id) => ev.names.get(id).cloned(),
+                None => e.faults[0]
+                    .process
+                    .clone()
+                    .filter(|p| !p.is_empty() && p != "?")
+                    .map(|p| format!("\"{p}\"")),
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !others.is_empty() {
+            why.push(format!(
+                "Other programs hit GPU errors after the update too: {}.",
+                others.join(", ")
+            ));
+        }
+        let fine = others_fine(u.at);
+        if !fine.is_empty() {
+            why.push(format!(
+                "Other games ran fine on the new driver ({}), so it may be how this game and this driver get along.",
+                fine.join("; ")
+            ));
+        }
+        out.push(Suggestion {
+            id: "driver_regression".into(),
+            title: format!("This started with the {} graphics driver update", day(u.at)),
+            why,
+            steps: vec![
+                "First try another Proton version for this game (in Steam: right-click the game → Properties → Compatibility). A driver update can change which Proton works with a game, and it only takes a minute to try.".into(),
+                format!("If no Proton works: go back to the driver from before {}. Restart and pick a snapshot from before the update in the boot menu (CachyOS keeps them), or use Snapper/Timeshift.", day(u.at)),
+                format!("If the old driver fixes it, report it on forums.developer.nvidia.com: {} hangs where {} didn't. Attach a CachyPlay bug report.", base_version(&u.to), base_version(&u.from)),
+            ],
+            priority: 4,
+            confidence: Confidence::Likely,
+            ..Default::default()
+        });
+    }
 
     // 0. It worked, the game updated, and it has failed every start since: the update is the
     //    most likely cause, more than a driver that other games still run fine on.
@@ -195,8 +298,8 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         });
     }
 
-    // 2. A graphics driver update shortly before system-wide trouble.
-    if several {
+    // 2. A graphics driver update shortly before system-wide trouble (unless 0a already said so).
+    if several && !driver_regression {
         let ctx = driver_context(ev);
         let mut why: Vec<String> = crash_line().into_iter().collect();
         let fmt_gap = |from: DateTime, to: DateTime| {
@@ -772,4 +875,9 @@ pub fn misplaced_launch_options(options: &str) -> Option<(Vec<String>, String)> 
         .map(|w| w.to_string())
         .collect();
     Some((bad, fixed.join(" ")))
+}
+
+/// "620.85.02" from "620.85.02-1".
+fn base_version(v: &str) -> &str {
+    v.rsplit_once('-').map_or(v, |(a, _)| a)
 }

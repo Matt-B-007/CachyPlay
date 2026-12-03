@@ -323,7 +323,9 @@ pub fn adjust(ev: &Evidence, out: &mut [Suggestion]) {
         .iter()
         .enumerate()
         .filter(|(_, s)| {
-            s.status != Status::DidntHelp
+            // Only something not tried yet can be "the main suspect": a fix already in place
+            // isn't a next step.
+            s.status == Status::New
                 && (s.fix.is_some() || s.switch_tool.is_some() || s.big_step || s.action.is_some())
         })
         .map(|(i, _)| i)
@@ -493,10 +495,26 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
 
     // Shader cache: a damaged saved shader can hang the card on particular maps.
     if !mine.is_empty() && ev.uses_proton {
+        let mut why = vec!["Games save compiled shaders, and a damaged one can hang the graphics card on particular maps or modes.".into()];
+        // Made fresh before a driver update that broke the game: the update rebuilds the
+        // driver's own copy anyway, so this isn't the next thing to try.
+        if let Some(at) = ev
+            .fixes
+            .fixes
+            .iter()
+            .find(|f| f.id == "shader_cache")
+            .and_then(|f| crate::clock::wall(&f.applied_at))
+            .and_then(|t| ev.driver_broke_after(t))
+        {
+            why.push(format!(
+                "Already started fresh, before the graphics driver update on {}. The driver keeps its own shader cache for each version, so that part rebuilt by itself after the update.",
+                at.strftime("%b %-d")
+            ));
+        }
         out.push(Suggestion {
             id: "shader_cache".into(),
             title: "Start the game's shader cache fresh".into(),
-            why: vec!["Games save compiled shaders, and a damaged one can hang the graphics card on particular maps or modes.".into()],
+            why,
             steps: vec!["CachyPlay moves the cache aside (Undo puts it back). The first start afterwards stutters a little while shaders rebuild.".into()],
             action: Some("reset_shader_cache".into()),
             status: status("shader_cache"),

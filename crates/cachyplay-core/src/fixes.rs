@@ -191,6 +191,27 @@ pub fn apply(paths: &Paths, app_id: &str, mut fix: Fix) -> Result<()> {
     }
     let mut all = load(paths, app_id);
     all.fixes.retain(|f| f.id != fix.id);
+    // One graphics mode at a time: a fix asking for Direct3D 12 replaces one asking for Vulkan.
+    // The one replaced isn't crossed off; it just isn't in place any more.
+    let modes = |f: &Fix| -> Vec<usize> {
+        crate::engine::joined(&f.args)
+            .iter()
+            .filter_map(|a| crate::engine::graphics_mode(a))
+            .collect()
+    };
+    let wanted = modes(&fix);
+    if !wanted.is_empty() {
+        let replaced: Vec<String> = all
+            .fixes
+            .iter()
+            .filter(|f| f.id != YOUR_SETTINGS && modes(f).iter().any(|m| !wanted.contains(m)))
+            .map(|f| f.id.clone())
+            .collect();
+        for id in &replaced {
+            let _ = crate::tries::record_off(paths, app_id, id, None);
+        }
+        all.fixes.retain(|f| !replaced.contains(&f.id));
+    }
     all.fixes.push(fix);
     write_json(&path(paths, app_id), &all)
 }
@@ -238,9 +259,35 @@ pub fn games_with_fixes(paths: &Paths) -> Vec<String> {
 mod tests {
 
     #[test]
+    fn one_graphics_mode_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("cp-modes-{}", std::process::id()));
+        let paths = Paths::isolated(&dir);
+        let fix = |id: &str, arg: &str| Fix {
+            id: id.into(),
+            label: id.into(),
+            env: BTreeMap::new(),
+            args: vec![arg.into()],
+            applied_at: String::new(),
+            temporary: false,
+            verdict: None,
+        };
+        apply(&paths, "7", fix("shader_cache", "-nosplash")).unwrap();
+        apply(&paths, "7", fix("unity_vulkan", "-force-vulkan")).unwrap();
+        apply(&paths, "7", fix("unity_d3d12", "-force-d3d12")).unwrap();
+        let ids: Vec<String> = load(&paths, "7").fixes.into_iter().map(|f| f.id).collect();
+        // Direct3D 12 replaced Vulkan; the unrelated fix stays.
+        assert_eq!(ids, ["shader_cache", "unity_d3d12"]);
+        // Replaced, not crossed off.
+        assert!(crate::tries::load(&paths, "7")
+            .ruled_out("unity_vulkan")
+            .is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn saved_fixes_get_their_plain_names() {
         let dir = std::env::temp_dir().join(format!("cp-plain-{}", std::process::id()));
-        let paths = Paths::for_home(&dir);
+        let paths = Paths::isolated(&dir);
         let file = path(&paths, "7");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(

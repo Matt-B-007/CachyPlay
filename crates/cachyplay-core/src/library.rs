@@ -417,6 +417,9 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
         };
         let p = crate::progress::progress(&ev, now);
         g.stage = Some(match p.stage {
+            Stage::NotWorking if p.broke_after.is_some() => {
+                "Stopped working after a driver update".to_string()
+            }
             Stage::NotWorking => "Not working".to_string(),
             // A game that works keeps its name while played; anything else says it's running.
             Stage::Testing | Stage::RunsFine | Stage::Unknown | Stage::SeemsToWork

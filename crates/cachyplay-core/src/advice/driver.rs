@@ -43,18 +43,82 @@ pub struct DriverContext<'a> {
     pub after: Vec<&'a DriverUpdate>,
 }
 
-pub fn driver_context(ev: &Evidence) -> Option<DriverContext<'_>> {
-    let first_crash = ev
-        .events
+/// "620.85.02" from "620.85.02-1": a rebuild of the same version isn't a driver change.
+fn base(v: &str) -> String {
+    v.rsplit_once('-')
+        .map(|(a, _)| a.to_string())
+        .unwrap_or_else(|| v.to_string())
+}
+
+/// The crashes going on now, when the game ran properly before them.
+#[derive(Debug, Clone)]
+pub struct Streak {
+    /// The last start that ran properly before the crashes began.
+    pub last_good: DateTime,
+    /// How long that start ran (seconds).
+    pub last_good_secs: i64,
+    /// The first start of the crashes going on now.
+    pub first_bad: DateTime,
+    /// A real graphics driver version change between the two: the likely cause.
+    pub driver_change: Option<DriverUpdate>,
+}
+
+/// It ran properly (5 minutes or more without a crash), then every start since crashed or closed
+/// within minutes. Starts after the newest crash don't matter here: they can be a fix being tested.
+pub fn streak(ev: &Evidence) -> Option<Streak> {
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    let runs = ev.runs(&all);
+    let newest = runs
         .iter()
-        .filter(|e| e.app_id.as_deref() == Some(ev.app_id.as_str()))
-        .map(|e| e.at)
-        .min()?;
-    let base = |v: &str| {
-        v.rsplit_once('-')
-            .map(|(a, _)| a.to_string())
-            .unwrap_or_else(|| v.to_string())
+        .rposition(|r| r.outcome == history::Outcome::Crashed)?;
+    let mut i = newest;
+    while i > 0 && runs[i - 1].outcome.bad() {
+        i -= 1;
+    }
+    let good = runs[..i].last()?;
+    let secs = good.session.duration()?.as_secs();
+    if !matches!(
+        good.outcome,
+        history::Outcome::Played | history::Outcome::Ok
+    ) || secs < 5 * 60
+    {
+        return None;
+    }
+    let first_bad = runs[i].session.start;
+    let driver_change = ev
+        .driver_updates
+        .iter()
+        .filter(|u| {
+            is_driver_package(&u.package)
+                && !u.package.starts_with("linux")
+                && base(&u.from) != base(&u.to)
+                && u.at > good.session.start
+                && u.at <= first_bad
+        })
+        .max_by_key(|u| u.at)
+        .cloned();
+    Some(Streak {
+        last_good: good.session.start,
+        last_good_secs: secs,
+        first_bad,
+        driver_change,
+    })
+}
+
+pub fn driver_context(ev: &Evidence) -> Option<DriverContext<'_>> {
+    let game_crashes = || {
+        ev.events
+            .iter()
+            .filter(|e| e.app_id.as_deref() == Some(ev.app_id.as_str()))
+            .map(|e| e.at)
     };
+    // When it worked and then started crashing again, what matters is what changed before the
+    // crashes going on now, not before the first crash it ever had.
+    let first_crash = match streak(ev) {
+        Some(s) => game_crashes().filter(|t| *t >= s.first_bad).min(),
+        None => None,
+    }
+    .or_else(|| game_crashes().min())?;
     let drivers: Vec<&DriverUpdate> = ev
         .driver_updates
         .iter()

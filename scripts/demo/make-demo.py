@@ -9,7 +9,7 @@ never drifts. Run it again to reset.
 
 Then start the window with the command it prints. The games, matching the design mockups:
 
-  Halo Infinite       crashed once, fixed (Vulkan add-ons off), then stutter from heat; the
+  Halo Infinite       crashed once, fixed (Graphics add-ons off), then stutter from heat; the
                       frame-rate cap fixed it. Five recordings, recording every start.
   Moon Sweepers       crashes after 9 s in Direct3D 11; testing Direct3D 12, 1 of 3 clean runs,
                       playing now (7 min in). A Unity game.
@@ -94,15 +94,15 @@ def start(app, t, secs, tool=PROTON, args="", through=None, crash_after=None, no
 H = "1240440"
 start(H, at(9, clock="19:10"), 2 * 3600 + 300, tool=GE)
 start(H, at(8, clock="18:36"), 240, tool=GE, crash_after=236)
-start(H, at(8, clock="20:05"), 3700, tool=GE, through=["Fix: Vulkan add-ons off"])
-start(H, at(7, clock="20:30"), 2900, tool=GE, through=["Fix: Vulkan add-ons off"])
-start(H, at(6, clock="21:00"), 3300, tool=GE, through=["Fix: Vulkan add-ons off"])
-start(H, at(5, clock="20:00"), 3600, tool=GE, through=["Fix: Vulkan add-ons off"], record="heat")
-start(H, at(2, clock="22:05"), 48 * 60, tool=GE, through=["Fix: Vulkan add-ons off"], note="network", record="smooth")
-start(H, at(1, clock="20:12"), 64 * 60, tool=GE, through=["Fix: Vulkan add-ons off"], record="heat")
-start(H, at(0, hours=10), 38 * 60, tool=GE, through=["Fix: Vulkan add-ons off", "Fix: Capped at 116 FPS"])
-start(H, at(0, hours=7), 52 * 60, tool=GE, through=["Fix: Vulkan add-ons off", "Fix: Capped at 116 FPS"], record="shaders-fading")
-start(H, at(0, hours=4), 45 * 60, tool=GE, through=["Fix: Vulkan add-ons off", "Fix: Capped at 116 FPS"], record="smooth")
+start(H, at(8, clock="20:05"), 3700, tool=GE, through=["Fix: Graphics add-ons off"])
+start(H, at(7, clock="20:30"), 2900, tool=GE, through=["Fix: Graphics add-ons off"])
+start(H, at(6, clock="21:00"), 3300, tool=GE, through=["Fix: Graphics add-ons off"])
+start(H, at(5, clock="20:00"), 3600, tool=GE, through=["Fix: Graphics add-ons off"], record="heat")
+start(H, at(2, clock="22:05"), 48 * 60, tool=GE, through=["Fix: Graphics add-ons off"], note="network", record="smooth")
+start(H, at(1, clock="20:12"), 64 * 60, tool=GE, through=["Fix: Graphics add-ons off"], record="heat")
+start(H, at(0, hours=10), 38 * 60, tool=GE, through=["Fix: Graphics add-ons off", "Fix: Capped at 116 FPS"])
+start(H, at(0, hours=7), 52 * 60, tool=GE, through=["Fix: Graphics add-ons off", "Fix: Capped at 116 FPS"], record="shaders-fading")
+start(H, at(0, hours=4), 45 * 60, tool=GE, through=["Fix: Graphics add-ons off", "Fix: Capped at 116 FPS"], record="smooth")
 
 # Moon Sweepers: works for a while, the game updates, then crashes after 9 s in Direct3D 11.
 M = "5335510"
@@ -119,7 +119,7 @@ C = "1091500"
 start(C, at(4, clock="20:00"), 2 * 3600)
 start(C, at(2, clock="20:30"), 600, crash_after=580)
 start(C, at(2, clock="21:10"), 420, crash_after=410)
-start(C, at(0, hours=2), 12, through=["Fix: NVIDIA features off"])
+start(C, at(0, hours=2), 12, through=["Fix: New NVIDIA graphics feature off"])
 
 # Deep Rock Galactic and Elden Ring: fine.
 for d, mins in [(13, 80), (11, 125), (9, 100), (6, 95), (3, 75), (1, 80)]:
@@ -228,10 +228,10 @@ def main():
             "running": secs is None})
     fix = lambda i, label, when, env=None, args=None: {"id": i, "label": label, "env": env or {}, "args": args or [], "applied_at": when.isoformat(), "temporary": False}
     jwrite(DATA / f"fixes/{H}.json", {"app_id": H, "fixes": [
-        {**fix("vulkan_layers_off", "Vulkan add-ons off", at(8, clock="19:40"), {"VK_LOADER_LAYERS_DISABLE": "~implicit~"}), "verdict": True},
+        {**fix("disable_vulkan_layers", "Graphics add-ons off", at(8, clock="19:40"), {"VK_LOADER_LAYERS_DISABLE": "~implicit~"}), "verdict": True},
         fix("frame_cap", "Capped at 116 FPS", at(1, clock="21:20"), {"DXVK_FRAME_RATE": "116", "VKD3D_FRAME_RATE": "116"})]})
     jwrite(DATA / f"fixes/{M}.json", {"app_id": M, "fixes": [fix("unity_d3d12", "Start in Direct3D 12", at(1, clock="21:40"), args=["-force-d3d12"])]})
-    jwrite(DATA / f"fixes/{C}.json", {"app_id": C, "fixes": [fix("nvapi_off", "NVIDIA features off", at(0, hours=2, minutes=10), {"PROTON_ENABLE_NVAPI": "0"})]})
+    jwrite(DATA / f"fixes/{C}.json", {"app_id": C, "fixes": [fix("nvidia_raw_access_chains", "New NVIDIA graphics feature off", at(0, hours=2, minutes=10), {"VKD3D_DISABLE_EXTENSIONS": "VK_NV_raw_access_chains", "DXVK_CONFIG": "dxvk.enableNvRawAccessChains = False"})]})
     for app, n in notes.items():
         jwrite(DATA / f"run-notes/{app}.json", {"notes": n})
     jwrite(STATE / "performance/choices.json", {"every_start": [H], "next_start": []})

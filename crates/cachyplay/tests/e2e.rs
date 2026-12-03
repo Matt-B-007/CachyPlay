@@ -280,13 +280,21 @@ fn general_report_names_the_crashing_games() {
          [2026-11-23 18:37:15] Game process added : AppID 1240440 \"x\", ProcID 236800, IP 0.0.0.0:0\n",
     )
     .unwrap();
-    let log = concat!(
+    let fixture = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../cachyplay-core/tests/fixtures/kernel-warnings-short.log"
     );
+    // Plus a display engine error (a monitor waking) after the last crash, with no program named.
+    let log = f.home().join("kernel.log");
+    fs::write(
+        &log,
+        fs::read_to_string(fixture).unwrap()
+            + "Nov 23 19:00:00 <hostname> kernel: NVRM: Xid (PCI:0000:02:00): 56, pid='<unknown>', name=<unknown>, CMDre 00000001 00000080 00000000 00000005 00000000\n",
+    )
+    .unwrap();
 
     let out = ok(cmd(&f, &["report"])
-        .env("CACHYPLAY_KERNEL_LOG_FILE", log)
+        .env("CACHYPLAY_KERNEL_LOG_FILE", log.as_os_str())
         .output()
         .unwrap());
     // Halo crashed most recently, so the general report is filed under Halo automatically.
@@ -322,6 +330,15 @@ fn general_report_names_the_crashing_games() {
         summary.contains("Several different games hit GPU driver errors"),
         "{summary}"
     );
+    // The display error is listed on its own, not as a crash.
+    let display = summary
+        .find("## Display errors")
+        .expect("display errors section");
+    assert!(
+        summary[display..].contains("19:00:00: NVIDIA Xid 56"),
+        "{summary}"
+    );
+    assert!(!summary[..display].contains("Xid 56"), "{summary}");
     let halo_pos = summary.find("18:40:28").unwrap();
     let moon_pos = summary.find("18:34:54").unwrap();
     assert!(halo_pos < moon_pos, "newest first");
@@ -334,7 +351,7 @@ fn general_report_names_the_crashing_games() {
 
     // A report for Moon Sweepers itself includes its Unity log and the update date.
     ok(cmd(&f, &["report", "5335510"])
-        .env("CACHYPLAY_KERNEL_LOG_FILE", log)
+        .env("CACHYPLAY_KERNEL_LOG_FILE", log.as_os_str())
         .output()
         .unwrap());
     let moon_zip = fs::read_dir(f.home().join("Desktop"))

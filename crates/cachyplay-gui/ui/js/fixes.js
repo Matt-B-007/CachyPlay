@@ -119,7 +119,7 @@ function addonsCard(d) {
   if (!extra.length) return null;
   return card("addons",
     h("h2", { class: "card-title" }, "Vulkan add-ons on this PC"),
-    h("p", { class: "muted" }, "Extra programs that can load into games. Only active ones affect games; \"Vulkan add-ons off\" is only offered when one is active."),
+    h("p", { class: "muted" }, "Extra programs that can load into games. Only active ones affect games; \"Graphics add-ons off\" is only offered when one is active."),
     h("ul", { class: "rows" }, extra.map((l) => h("li", {},
       h("span", {}, h("strong", {}, l.name), " ", h("span", { class: "muted" }, l.what)),
       h("span", { class: l.active ? "warn" : "muted" }, l.active ? "Active: loads into every game" : "Installed, not active")))));

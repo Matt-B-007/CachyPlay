@@ -330,6 +330,17 @@ pub fn several_programs(events: &[CrashEvent]) -> bool {
         >= 2
 }
 
+/// NVIDIA Xid codes from the display engine (the part that drives the screens), not a game's work.
+const DISPLAY_XIDS: &[u32] = &[56];
+
+/// Only display-engine errors: often a monitor waking or changing mode, not a crash.
+pub fn display_only(e: &CrashEvent) -> bool {
+    !e.faults.is_empty()
+        && e.faults
+            .iter()
+            .all(|f| f.xid.is_some_and(|x| DISPLAY_XIDS.contains(&x)))
+}
+
 /// Plain-English meaning of common NVIDIA Xid codes.
 pub fn xid_meaning(xid: u32) -> &'static str {
     match xid {
@@ -342,6 +353,7 @@ pub fn xid_meaning(xid: u32) -> &'static str {
         69 => "a graphics engine exception",
         79 => "the GPU dropped off the PCIe bus (often power, overclock or hardware)",
         109 => "the game's graphics work hung and the GPU couldn't switch away from it",
+        56 => "a display engine error (the part that drives the screens)",
         _ => "a GPU driver error",
     }
 }

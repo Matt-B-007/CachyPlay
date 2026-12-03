@@ -15,10 +15,14 @@ function renderEmptyMain() {
 }
 
 async function showGame(appId, opts = {}) {
+  const switching = state.selected !== appId;
   state.selected = appId;
   markRail();
   const main = $("main");
   const scroll = main.scrollTop;
+  // Opening another game: its name and status at once, with the cards' outlines, while the rest
+  // is read (rather than the previous game staying on screen).
+  if (switching) showLoading(appId);
   try {
     state.detail = await invoke("game_detail", { appId });
   } catch (e) {
@@ -43,6 +47,21 @@ async function showGame(appId, opts = {}) {
       if (state.selected === appId) renderMain();
     }).catch(() => {});
   }
+}
+
+function showLoading(appId) {
+  const g = state.overview && state.overview.games.find((x) => x.app_id === appId);
+  if (!g) return;
+  $("main").replaceChildren(
+    h("section", { class: "hero game-head", "aria-busy": "true" },
+      h("div", { class: "hero-cover" }, h("span", {}, g.name.slice(0, 2).toUpperCase())),
+      h("div", { class: "hero-text" },
+        h("h1", {}, g.name),
+        h("div", { class: "hero-status" }, h("span", { class: `light-chip ${g.light}` }, h("span", { class: `light ${g.light}` }), statusText(g))),
+        h("div", { class: "skeleton" }), h("div", { class: "skeleton short" }))),
+    h("div", { class: "two-cards" }, card("loading", h("div", { class: "skeleton" }), h("div", { class: "skeleton short" })),
+      card("loading", h("div", { class: "skeleton" }), h("div", { class: "skeleton short" }))));
+  $("main").scrollTop = 0;
 }
 
 function renderMain() {
@@ -70,18 +89,24 @@ function suggestionsFor(appId) {
   return i ? i.suggestions : undefined;
 }
 
-const STAGE_LABEL = { not_working: "Not working", testing: "Testing a fix", seems_to_work: "Seems to work", works_with_fix: "Works with a fix", runs_fine: "Runs fine" };
+/* One set of words for where a game stands, the same in the list, on the chip and on the track.
+   (The stage after the first clean run is still testing: it has the same name.) */
+const STAGE_LABEL = { not_working: "Not working", testing: "Testing a fix", seems_to_work: "Testing a fix", works_with_fix: "Works with a fix", runs_fine: "Runs fine" };
 
-/* The status words: the game list's own words when they name the fix ("Works with a fix:
-   Direct3D 12"), otherwise the stage. */
+/* The status words, with how far testing has got ("Testing a fix · 1 of 3"). */
 function stageLabel(d) {
   const p = insightsFor(d.summary.app_id)?.progress;
   if (!p) return null;
   // "Playing now" has its own mark next to this chip; the chip keeps saying where the game is.
   if (p.playing_secs != null && !STAGE_LABEL[p.stage]) return "Playing now";
-  const listed = (state.overview.games.find((g) => g.app_id === d.summary.app_id) || d.summary).stage;
-  if (p.stage === "works_with_fix" && listed && listed.startsWith("Works with a fix")) return listed;
+  if (["testing", "seems_to_work"].includes(p.stage)) return `Testing a fix · ${Math.min(p.clean_runs, 3)} of 3`;
   return STAGE_LABEL[p.stage] || null;
+}
+
+/* A short answer that opens in place on click or tap (not on hover, which touch screens and
+   controllers don't have). */
+function whyNote(summary, ...body) {
+  return h("details", { class: "why" }, h("summary", {}, summary), h("div", { class: "why-body" }, ...body));
 }
 
 
@@ -142,29 +167,27 @@ function gameHead(d) {
   return h("section", { class: "hero game-head" },
     h("div", { class: "hero-cover" }, h("span", {}, s.name.slice(0, 2).toUpperCase())),
     h("div", { class: "hero-text" },
-      h("div", { class: "hero-title" },
-        h("h1", {}, s.name),
-        engineTag(ins),
+      // Every game's header has the same shape: name, then a status line, then what to do, then
+      // what it runs on.
+      h("h1", {}, s.name),
+      h("div", { class: "hero-status" },
         h("span", { class: `light-chip ${chipLight}` }, h("span", { class: `light ${chipLight}` }), label || statusText(listed)),
         livePlaying(s.app_id) != null ? h("span", { class: "playing-chip" }, h("span", { class: "dot" }), "Playing now") : null,
         rating ? h("button", { class: `protondb ${rating.tier}`, title: `${rating.meaning} (${rating.reports} reports on ProtonDB)`, onclick: () => openUrl(rating.url) }, `ProtonDB: ${rating.tier}`) : null),
-      ins ? h("p", { class: "head-next" }, nextStep(d, ins)) : null,
-      ins ? h("p", { class: "head-facts" }, setupLine(ins) || headFacts(d, ins)) : null),
+      ins ? h("div", { class: "head-next" }, nextStep(d, ins)) : null,
+      ins ? h("div", { class: "head-facts" }, h("span", {}, setupLine(ins) || headFacts(d, ins)), engineTag(ins)) : null),
     switchCard(d));
 }
 
-/* "Unity 6", "Godot 4.3", "Blam!": the engine found in the game's files. Hover or focus it for
-   what that means for launch options. Nothing for an engine CachyPlay doesn't recognise. */
+/* "Unity 6", "Godot 4.3", "Blam!": the engine found in the game's files. Click or tap it for what
+   that means for launch options. Nothing for an engine CachyPlay doesn't recognise. */
 function engineTag(ins) {
   const e = ins && ins.engine;
   if (!e) return null;
   const text = e.version ? `${e.name} ${e.version}` : e.name;
-  return h("span", {
-    class: "engine-tag",
-    tabindex: "0",
-    title: `${text}. ${e.about}`,
-    "aria-label": `Engine: ${text}. ${e.about}`,
-  }, icon("chip", 13), text);
+  return h("details", { class: "engine-tag" },
+    h("summary", { "aria-label": `Engine: ${text}` }, icon("chip", 13), text),
+    h("div", { class: "pop-body" }, h("p", {}, e.about), h("p", { class: "muted" }, "Found from the game's files.")));
 }
 
 function switchCard(d) {
@@ -177,7 +200,7 @@ function switchCard(d) {
   const otherWaiting = !!s.waiting && !s.waiting.startsWith("Turn CachyPlay");
   const note = otherWaiting ? "A change waits for Steam to close"
     : s.waiting ? s.waiting.replace(/ for .*$/, "") + " when Steam closes"
-    : canQueue ? (s.enabled ? "On · changes wait for Steam to close" : "Off · turning on waits for Steam to close")
+    : canQueue ? (s.enabled ? "On for this game" : "Off for this game")
     : blocked ? "Close Steam to change"
     : notInstalled && !s.enabled ? "Install CachyPlay first"
     : s.removed_in_steam ? "Off: Steam's launch options were edited"
@@ -221,11 +244,21 @@ function nextStep(d, ins) {
     return `Playing now, ${mins} min in.`;
   }
   if (testing) {
-    const left = Math.max(0, 3 - p.clean_runs);
-    return `Play as usual. ${left === 1 ? "One more clean run" : `${left} more clean runs`} of ${duration(p.needed_secs)} and the fix is confirmed.`;
+    // The one instruction on the page; the cards below only show progress.
+    const left = Math.max(1, 3 - p.clean_runs);
+    const dur = duration(p.needed_secs);
+    return [`Play ${dur} without a crash${left === 1 ? " once more" : `, ${left} more times (about ${duration(left * p.needed_secs)} of play)`}, and the fix is confirmed. `,
+      whyNote(`Why ${dur}?`, p.needed_why || `A clean run is ${p.needed_text}.`)];
   }
   if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place.";
-  if (["grey", "green"].includes(sum.light)) return s.enabled ? "Nothing to do. CachyPlay checks every start." : "Nothing to do.";
+  if (!s.enabled && ["grey", "green"].includes(sum.light)) {
+    const canTurnOn = !editBlocked() || (state.overview.steam && state.overview.steam.can_queue);
+    return canTurnOn && state.overview.installed_cli
+      ? ["Turn it on and CachyPlay watches every start for crashes. ",
+        h("button", { class: "secondary small", onclick: () => setEnabled(s.app_id, true) }, "Turn on CachyPlay")]
+      : "Nothing to do.";
+  }
+  if (["grey", "green"].includes(sum.light)) return "Nothing to do. CachyPlay checks every start.";
   return sum.todo || sum.what;
 }
 
@@ -243,6 +276,16 @@ function notCountingText(s) {
     : "This run won't count: the fix isn't in use (turn CachyPlay on, or add it in Steam)";
 }
 
+/* What went in, for the track: "Direct3D 12 and GE-Proton11-12 (2 changes)". The status says
+   "A or B" when it can't tell which helped; on the track that read like a choice. */
+function changesText(fix) {
+  const together = fix.match(/^\d+ changes at once \((.*)\)$/);
+  const parts = together ? together[1].split(", ") : / or /.test(fix) ? fix.split(/, | or /) : null;
+  if (!parts || parts.length < 2) return fix;
+  const short = parts.map((x) => x.replace(/^(Start in|Switch to|Turn on) /, ""));
+  return `${short.slice(0, -1).join(", ")} and ${short[short.length - 1]} (${short.length} changes)`;
+}
+
 /* ---------- progress track: where the game is on the way to working ---------- */
 function track(d) {
   const ins = insightsFor(d.summary.app_id);
@@ -258,7 +301,7 @@ function track(d) {
   const steps = [
     [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
       firstBad ? `${capitalise(shortDay(firstBad.start))}, ${firstBad.text.replace(/^(graphics )?crash(ed)? /i, "")}` : "Found by CachyPlay"],
-    [at > 1 ? "Tried a fix" : "Try a fix", at > 1 && fix ? fix : "You are here: pick the next one"],
+    [at > 1 ? "Tried a fix" : "Try a fix", at > 1 && fix ? changesText(fix) : "You are here: pick the next one"],
     [at > 2 ? "Tested" : "Testing", at > 2 ? `${p.clean_runs} clean ${p.clean_runs === 1 ? "run" : "runs"}` : at === 2 ? clean : `3 clean runs of ${duration(p.needed_secs)}`],
     ["Works with a fix", at > 2 ? "Done. Nothing to do." : "After 3 clean runs"],
   ];
@@ -307,7 +350,7 @@ setInterval(() => {
   }
 }, 60000);
 
-const TABS = [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Settings"], ["history", "History"]];
+const TABS = [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]];
 
 function tabs(d) {
   const list = suggestionsFor(d.summary.app_id);
@@ -401,7 +444,7 @@ function brief(d) {
   }
   const note = s.removed_in_steam && !s.waiting
     ? h("p", { class: "note put-back" }, h("strong", {}, "CachyPlay was removed from this game's launch options in Steam. "),
-      "Editing launch options in Steam replaces the whole line, including CachyPlay's part. Turn the CachyPlay switch back on to put it back; your new options are kept. Tip: use \"Try these settings\" on the Settings tab instead, so Steam's launch options never change.")
+      "Editing launch options in Steam replaces the whole line, including CachyPlay's part. Turn the CachyPlay switch back on to put it back; your new options are kept. Tip: use \"Try these settings\" on the Setup tab instead, so Steam's launch options never change.")
     : null;
   return card("brief" + (showHome ? " works" : ""), note, h("div", { class: "brief-grid" }, ...blocks));
 }

@@ -14,6 +14,16 @@ function renderRail() {
   }, h("span", { class: "thumb home-thumb" }, icon("gamepad", 18)), h("span", { class: "rail-text" }, h("span", { class: "rail-name" }, "Library"), h("span", { class: "rail-status" }, "All games at a glance")))];
   for (const [title, cls, list] of railGroups(games)) {
     if (!list.length) continue;
+    // "Other games" can be most of a big library: folded unless opened, searched, or the open
+    // game is in it.
+    if (!cls) {
+      const open = state.otherOpen || !!q || list.some((g) => g.app_id === state.selected);
+      parts.push(h("h2", { class: "rail-title" },
+        h("button", { class: "rail-fold", "aria-expanded": open ? "true" : "false", onclick: () => { state.otherOpen = !open; renderRail(); } },
+          h("span", { class: "fold-arrow", "aria-hidden": "true" }, open ? "▾" : "▸"), title, h("span", { class: "rail-count" }, String(list.length)))));
+      if (open) parts.push(...list.map(railItem));
+      continue;
+    }
     parts.push(h("h2", { class: `rail-title ${cls}` }, title, h("span", { class: "rail-count" }, String(list.length))));
     parts.push(...list.map(railItem));
   }

@@ -77,7 +77,13 @@ fn file(paths: &Paths, app_id: &str) -> PathBuf {
 }
 
 pub fn load(paths: &Paths, app_id: &str) -> Tries {
-    read_json(&file(paths, app_id)).unwrap_or_default()
+    let mut t: Tries = read_json(&file(paths, app_id)).unwrap_or_default();
+    for x in &mut t.tries {
+        if let Some(l) = crate::fixes::plain_label(&x.id) {
+            x.label = l.into();
+        }
+    }
+    t
 }
 
 fn save(paths: &Paths, app_id: &str, t: &Tries) -> Result<()> {

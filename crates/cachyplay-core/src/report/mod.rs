@@ -177,7 +177,11 @@ pub fn create_with(
     let dir = paths.report_dir();
 
     let logs = evidence::kernel_logs();
-    let events = evidence::crash_events(paths, ctx, &logs, now);
+    // Display errors (NVIDIA Xid 56) come from the part of the card that drives the screens, often
+    // when a monitor wakes or changes mode: listed on their own, not counted as game crashes.
+    let (display_errors, events): (Vec<_>, Vec<_>) = evidence::crash_events(paths, ctx, &logs, now)
+        .into_iter()
+        .partition(crashmatch::display_only);
     let (journal_now, journal_prev) = (logs.this_boot.clone(), logs.previous_boot.clone());
 
     // A general report names the game that crashed most recently, if we can tell.
@@ -475,11 +479,16 @@ pub fn create_with(
         let who = match &e.app_id {
             Some(id) => game_name(id),
             None => {
-                let proc = e.faults[0].process.clone().unwrap_or_else(|| "?".into());
-                if crashmatch::is_shader_precompiler(&proc) {
-                    "Steam's shader pre-compiler (fossilize_replay), not a game".to_string()
-                } else {
-                    format!("unknown game (process \"{proc}\")")
+                match e.faults[0]
+                    .process
+                    .as_deref()
+                    .filter(|p| !p.is_empty() && !matches!(*p, "?" | "<unknown>"))
+                {
+                    Some(p) if crashmatch::is_shader_precompiler(p) => {
+                        "Steam's shader pre-compiler (fossilize_replay), not a game".to_string()
+                    }
+                    Some(p) => format!("unknown game (process \"{p}\")"),
+                    None => "no program named in the log".to_string(),
                 }
             }
         };
@@ -500,6 +509,23 @@ pub fn create_with(
                 String::new()
             };
             s.push_str(&format!("  - {what}{when}\n"));
+        }
+    }
+    if !display_errors.is_empty() {
+        s.push_str("\n## Display errors (newest first)\n\n");
+        s.push_str("Errors from the part of the graphics card that drives the screens. They often happen when a monitor wakes, sleeps or changes mode, and aren't counted as game crashes.\n\n");
+        for e in display_errors.iter().take(10) {
+            let codes: Vec<String> = e
+                .faults
+                .iter()
+                .filter_map(|f| f.xid)
+                .map(|x| format!("NVIDIA Xid {x}"))
+                .collect();
+            s.push_str(&format!(
+                "- {}: {}\n",
+                e.at.strftime("%Y-%m-%d %H:%M:%S"),
+                codes.join(", ")
+            ));
         }
     }
     if crashmatch::several_programs(&events) {
@@ -621,8 +647,14 @@ pub fn create_with(
                     let t: Vec<String> = f
                         .env
                         .iter()
-                        .map(|(k, v)| format!("{k}={v}"))
-                        .chain(f.args.iter().cloned())
+                        .map(|(k, v)| {
+                            if v.contains(char::is_whitespace) {
+                                format!("`{k}=\"{v}\"`")
+                            } else {
+                                format!("`{k}={v}`")
+                            }
+                        })
+                        .chain(f.args.iter().map(|a| format!("`{a}`")))
                         .collect();
                     let how = if sg.status == crate::advice::Status::New {
                         "One-click fix in CachyPlay"
@@ -630,8 +662,8 @@ pub fn create_with(
                         "Applied by CachyPlay"
                     };
                     s.push_str(&format!(
-                        "   - {how} (sets `{}` for this game only)\n",
-                        t.join(" ")
+                        "   - {how} (sets {} for this game only)\n",
+                        and_list(&t)
                     ));
                 }
                 for st in &sg.steps {
@@ -835,4 +867,13 @@ pub fn create_with(
         files: files.into_iter().map(|(p, _)| p).collect(),
         text,
     })
+}
+
+/// "a", "a and b", "a, b and c".
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }

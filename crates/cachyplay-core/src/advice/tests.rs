@@ -756,8 +756,7 @@ fn summary_waits_for_an_applied_fix_before_offering_another() {
     let sum = summary(&ev, &suggest(&ev));
     assert_eq!(sum.light, Light::Yellow);
     assert!(
-        sum.what
-            .starts_with("Testing the fix: Start in Direct3D 12"),
+        sum.what.starts_with("Testing a fix: Start in Direct3D 12"),
         "{}",
         sum.what
     );

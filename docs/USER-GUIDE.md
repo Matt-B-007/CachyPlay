@@ -6,29 +6,34 @@ fix you can undo, and checks that the fix really works.
 ## Getting started
 
 1. Install CachyPlay (the window offers it the first time) so Steam can always find it.
-2. Open a game in the list on the left and turn on the **CachyPlay** switch. Do this while Steam is
-   closed; if Steam is open, the change waits and is made the moment Steam closes.
+2. The first screen asks **Which game is giving you trouble?** Pick it and CachyPlay turns itself
+   on for that game. If Steam is open, that waits and is made the moment Steam closes (CachyPlay
+   can close Steam for you). For any other game, open it and turn on the **CachyPlay** switch.
 3. Play the game from Steam as usual. CachyPlay checks every start.
 
 ## The game page
 
-- **The engine tag** next to the game's name, when CachyPlay recognises the engine from the
-  game's files: *Unity 6*, *Unreal Engine*, *Godot 4.3*, *Slipspace*. Hover it to see which
-  graphics options that engine reads. For engines whose options aren't known, CachyPlay counts
-  every spelling (`-dx12`, `-d3d12`, `-force-d3d12`) as the same.
-- **The status** next to the game's name: *Runs fine*, *Not working*, *Testing a fix*, *Works with
-  a fix*. A green dot and *Playing now* show while the game is running.
-- **The sentence under the name** says what to do now. The line under it says what the game runs
-  on, for example "GE-Proton11-12, Direct3D 12".
+- **The status** under the game's name: *Runs fine*, *Not working*, *Testing a fix · 1 of 3*,
+  *Works with a fix* or *Not using CachyPlay*. The same words are used in the game list and on the
+  track. A green dot and *Playing now* show while the game is running.
+- **The sentence under it** says what to do now. While a fix is tested it says how long to play
+  and how many more times; **Why 10 min?** explains where that length comes from.
+- **The line under that** says what the game runs on ("GE-Proton11-12, Direct3D 12"), with the
+  **engine tag** when CachyPlay recognises the engine from the game's files: *Unity 6*, *Unreal
+  Engine*, *Godot 4.3*, *Slipspace*. Click it to see which graphics options that engine reads. For
+  engines whose options aren't known, CachyPlay counts every spelling (`-dx12`, `-d3d12`,
+  `-force-d3d12`) as the same.
 - **The track** (for a game that has crashed) shows where it is on the way to working: Crashed,
   Tried a fix, Testing, Works with a fix.
 - **Overview**:
+  - **CachyPlay changed N things for this game**, with **See or undo**, when something is in place.
   - **Stability**: what's happening now. While a fix is being tested, the bar fills as you play
-    and shows how far this run is from counting.
+    and shows how far this run is from counting. Crashed starts are striped as well as red.
   - **Performance**: how smoothly the game ran in its latest recording, or how to record one.
+    While a crash is being dealt with, it's one line: "Stutters? Record the next start."
   - **Recent starts**: the last few starts, fixes and game updates.
 - **Fixes**: what CachyPlay suggests and what's in place, each with Undo.
-- **Settings**: try your own launch options without changing Steam's.
+- **Setup**: try your own launch options without changing Steam's, and the game's other settings.
 - **History**: every start, recordings, and the chart of recent starts.
 
 ## When a game crashes
@@ -38,7 +43,8 @@ to help. **Fix it** applies it; you can undo it any time.
 
 Then play normally. A **clean run** is a start that runs long enough without a crash: longer than
 the game used to last. After three clean runs, the fix is confirmed and the game shows *Works with
-a fix*.
+a fix* (two clean runs adding up to an hour confirm it too). When that happens, CachyPlay tells
+you, in the window and on the desktop.
 
 If a start only counts when something is true (for example the problem only happens online), say
 so on the History tab.

@@ -19,7 +19,7 @@ const BADGE_TEXT = {
   your_tweaks: "Your tweaks",
   last_failed: "Last start failed",
   crashed: "Crashed recently",
-  off: "Not set up",
+  off: "Not using CachyPlay",
 };
 
 /* ---------- tiny DOM helper (no innerHTML: game names are data) ---------- */
@@ -77,11 +77,13 @@ state.protondb = new Map();
 state.settings = {};
 
 async function load() {
+  const before = new Map(((state.overview && state.overview.games) || []).map((g) => [g.app_id, g.stage || ""]));
   try {
     state.overview = await invoke("overview");
   } catch (e) {
     state.overview = { version: "", games: [], steam: null, steam_error: String(e), installed_cli: null, system_crashes: null, system: {} };
   }
+  noticeConfirmed(before);
   renderChrome();
   renderRail();
   if (state.settings.auto_on_new) {
@@ -97,6 +99,19 @@ async function load() {
   if (state.selected && !games.some((g) => g.app_id === state.selected)) state.selected = null;
   if (state.selected) showGame(state.selected, { keepScroll: true });
   else renderEmptyMain();
+}
+
+/* A fix that has just been confirmed (testing → works): say so, here and on the desktop, so
+   nobody has to keep checking. */
+function noticeConfirmed(before) {
+  for (const g of state.overview.games) {
+    const was = before.get(g.app_id);
+    if (was && was.startsWith("Testing a fix") && (g.stage || "").startsWith("Works with a fix")) {
+      const msg = `${g.name}: the fix is confirmed. Nothing more to check.`;
+      toast(msg, "success");
+      invoke("desktop_notice", { title: "Fix confirmed", body: msg }).catch(() => {});
+    }
+  }
 }
 
 function editBlocked() {
@@ -128,12 +143,7 @@ function statusText(g) {
 function renderChrome() {
   const o = state.overview;
   $("version").textContent = o.version ? `v${o.version}` : "";
-  // Driver and kernel, so it's clear what a crash happened on (the full picture is on Library).
-  const sys = o.system || {};
-  const sysBits = [sys.driver, sys.kernel ? `Kernel ${sys.kernel}` : null].filter(Boolean);
-  $("sys-chip").hidden = !sysBits.length;
-  $("sys-chip").replaceChildren(icon("monitor", 14), h("span", {}, sysBits.join(" · ")));
-  $("sys-chip").title = [sys.gpu, sys.driver, sys.kernel ? `Linux ${sys.kernel}` : null, sys.distro].filter(Boolean).join(", ");
+  // The driver and kernel are under "This PC" on Library; the top bar keeps to what changes.
   const chip = $("steam-chip");
   // Green: Steam is open and CachyPlay can read it. Grey: closed (nothing wrong; every change can
   // be made now). Amber: closing, or changes are waiting for it to close. Red: Steam not found.
@@ -142,22 +152,28 @@ function renderChrome() {
     const st = (state.live && state.live.steam) || o.steam.state || (o.steam.running ? "running" : "closed");
     const waiting = ((state.live && state.live.waiting) || []).length;
     const kind = st === "closing" || (st === "running" && waiting) ? "busy" : st === "running" ? "open" : "closed";
+    const open = chip.open;
     chip.className = `steam-chip ${kind}`;
     const who = `Signed in as ${o.steam.persona || `account ${o.steam.account_id}`}`;
-    chip.title = `${kind === "closed"
+    const what = kind === "closed"
       ? "Steam is closed: CachyPlay can make every change right away."
-      : kind === "busy" ? "Changes are waiting for Steam to close." : "Steam is open and CachyPlay can read it."} ${who}.`;
+      : kind === "busy" ? "Changes are waiting for Steam to close. They go in as soon as it does."
+      : "Steam is open and CachyPlay can read it. Fixes and your settings work right away; turning CachyPlay on or off, switching Proton and keeping a fix in Steam wait until Steam closes.";
+    // Opens on click or tap (not hover), so it works with touch and controllers too.
     chip.replaceChildren(
-      h("span", { class: "dot" }),
-      h("span", { class: "steam-lines" },
-        h("span", {}, st === "closing" ? "Steam is closing…" : st === "running"
-          ? (waiting ? `Steam is open, ${waiting} waiting` : "Steam is open") : "Steam is closed"),
-        h("span", { class: "who" }, who))
-    );
+      h("summary", { "aria-label": `${st === "running" ? "Steam is open" : st === "closing" ? "Steam is closing" : "Steam is closed"}. ${who}.` },
+        h("span", { class: "dot" }),
+        h("span", { class: "steam-lines" },
+          h("span", {}, st === "closing" ? "Steam is closing…" : st === "running"
+            ? (waiting ? `Steam is open, ${waiting} waiting` : "Steam is open") : "Steam is closed"),
+          h("span", { class: "who" }, who))),
+      h("div", { class: "pop-body" }, h("p", {}, what), h("p", { class: "muted" }, `${who}.`),
+        kind !== "closed" && o.steam.can_queue ? h("button", { class: "secondary small", onclick: closeSteam }, "Close Steam for me") : null));
+    chip.open = open;
   } else {
     chip.className = "steam-chip missing";
-    chip.title = o.steam_error || "Install Steam and log in once.";
-    chip.replaceChildren(h("span", { class: "dot" }), h("span", {}, "Steam not found"));
+    chip.replaceChildren(h("summary", {}, h("span", { class: "dot" }), h("span", {}, "Steam not found")),
+      h("div", { class: "pop-body" }, h("p", {}, o.steam_error || "Install Steam and log in once.")));
   }
   updateNotices();
 }
@@ -203,10 +219,17 @@ function banners() {
     out.push(h("div", { class: "banner bad" },
       h("p", {}, h("strong", {}, "Steam wasn't found"), o.steam_error || "Install Steam and log in once.")));
   } else if (o.steam.blocked_reason) {
+    // Steam being open is normal: the Steam chip says so. A notice only when something waits for
+    // it to close, or when Steam can't be changed at all.
     const waiting = (state.live && state.live.waiting) || [];
-    out.push(h("div", { class: `banner ${o.steam.kind === "flatpak" ? "bad" : "warn"}` },
-      h("p", {}, h("strong", {}, o.steam.kind === "flatpak" ? "Flatpak Steam" : o.steam.running ? (waiting.length ? `${waiting.length === 1 ? "1 change is" : waiting.length + " changes are"} waiting for Steam to close` : "Steam is open") : "Read-only for now"), o.steam.blocked_reason),
-      o.steam.can_queue ? h("button", { class: waiting.length ? "primary" : "secondary", onclick: closeSteam }, "Close Steam for me") : null));
+    if (o.steam.kind === "flatpak" || !o.steam.running) {
+      out.push(h("div", { class: `banner ${o.steam.kind === "flatpak" ? "bad" : "warn"}` },
+        h("p", {}, h("strong", {}, o.steam.kind === "flatpak" ? "Flatpak Steam" : "Read-only for now"), o.steam.blocked_reason)));
+    } else if (waiting.length && o.steam.can_queue) {
+      out.push(h("div", { class: "banner warn one-line", title: o.steam.blocked_reason },
+        h("p", {}, h("strong", {}, `${waiting.length === 1 ? "1 change is" : waiting.length + " changes are"} waiting for Steam to close.`)),
+        h("button", { class: "primary", onclick: closeSteam }, "Close Steam for me")));
+    }
   }
   const problems = (state.pcCheck || []).filter((c) => c.level === "bad");
   if (problems.length) {
@@ -228,7 +251,8 @@ function banners() {
   const still = sc ? sc.programs.filter((n) => !fixed.has(n)) : [];
   const scKey = sc ? `${sc.crashes}:${still.join("|")}` : "";
   if (sc && still.length >= 2 && state.dismissedSystem !== scKey) {
-    out.push(h("div", { class: "banner warn system" },
+    // In Notices only: Library's This PC card already says "Driver crashes in N games".
+    out.push(h("div", { class: "banner warn system notice-only" },
       h("p", {},
         h("strong", {}, still.length === sc.programs.length
           ? `${sc.crashes} graphics driver crashes in ${still.length} different games`

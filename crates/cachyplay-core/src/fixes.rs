@@ -52,10 +52,26 @@ fn path(paths: &Paths, app_id: &str) -> PathBuf {
 }
 
 pub fn load(paths: &Paths, app_id: &str) -> GameFixes {
-    read_json(&path(paths, app_id)).unwrap_or_else(|| GameFixes {
+    let mut f: GameFixes = read_json(&path(paths, app_id)).unwrap_or_else(|| GameFixes {
         app_id: app_id.into(),
         fixes: vec![],
-    })
+    });
+    for x in &mut f.fixes {
+        if let Some(l) = plain_label(&x.id) {
+            x.label = l.into();
+        }
+    }
+    f
+}
+
+/// Short names for fixes, by what they do rather than the technical name (that's in the fix's
+/// details). Older saved fixes are shown with these too.
+pub fn plain_label(id: &str) -> Option<&'static str> {
+    match id {
+        "nvidia_raw_access_chains" => Some("New NVIDIA graphics feature off"),
+        "disable_vulkan_layers" => Some("Graphics add-ons off"),
+        _ => None,
+    }
 }
 
 /// Environment variables a fix may set: the recipe allow-list, plus the loader switch for add-ons.
@@ -220,6 +236,25 @@ pub fn games_with_fixes(paths: &Paths) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn saved_fixes_get_their_plain_names() {
+        let dir = std::env::temp_dir().join(format!("cp-plain-{}", std::process::id()));
+        let paths = Paths::for_home(&dir);
+        let file = path(&paths, "7");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"app_id":"7","fixes":[{"id":"nvidia_raw_access_chains","label":"NVIDIA raw access chains off","env":{},"args":[],"applied_at":"2026-11-25T21:31:04-08:00"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            load(&paths, "7").fixes[0].label,
+            "New NVIDIA graphics feature off"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn your_settings_are_parsed_and_checked() {
         let d = tempfile::tempdir().unwrap();

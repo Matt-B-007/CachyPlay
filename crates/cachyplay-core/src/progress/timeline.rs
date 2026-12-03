@@ -19,6 +19,8 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
     let changed_at = p.changed_at;
     let fixes = tested_fixes(ev, changed_at.is_some() && p.steam_fix.is_none());
     let mut clean_n = 0;
+    let mut clean_secs = 0;
+    let mut confirmed = false;
     let mut rows: Vec<(DateTime, Item)> = Vec::new();
     for s in &all {
         let st = s.session.start;
@@ -50,7 +52,7 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
             }
             (_, Some(x), _) if x < history::SHORT => ("short", format!("Closed after {}", mins(x))),
             (_, Some(x), _) => ("fine", format!("Ran fine · {}", mins(x))),
-            _ => ("ok", "No end time in Steam's log".into()),
+            _ => ("ok", "Ended, time not recorded".into()),
         };
         let after_change = changed_at.is_some_and(|c| st > c);
         let used = if after_change {
@@ -68,13 +70,12 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
             && (!p.online_only || s.note.and_then(|n| n.online) == Some(true))
         {
             clean_n += 1;
+            clean_secs += secs.unwrap_or(0);
+            let text = clean_text(clean_n, clean_secs, &mut confirmed);
             Some(if used == FixUse::InSteam {
-                format!(
-                    "✓ {} (CachyPlay off, fix in Steam: counts too)",
-                    clean_text(clean_n)
-                )
+                format!("✓ {text} (CachyPlay off, fix in Steam: counts too)")
             } else {
-                clean_text(clean_n)
+                format!("✓ {text}")
             })
         } else if p.online_only && s.note.and_then(|n| n.online).is_none() {
             Some("was it online? answer to count it".into())
@@ -169,7 +170,13 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
         events.push((g, "game", format!("{} updated by Steam", ev.game_name)));
     }
     for (t, what, text) in events {
-        if first.is_some_and(|f| t >= f) {
+        // A game or driver update in the day before the first start is often why it started:
+        // show it too.
+        let from = |f: DateTime| match what {
+            "game" | "driver" => f - crate::clock::hours(24),
+            _ => f,
+        };
+        if first.is_some_and(|f| t >= from(f)) {
             rows.push((
                 t,
                 Item::Event {
@@ -196,11 +203,19 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
     out
 }
 
-/// "✓ clean run 2 of 3"; once the fix is confirmed, every later one is just "✓ clean run".
-fn clean_text(n: usize) -> String {
-    if n <= RUNS_FOR_WORKS {
-        format!("✓ clean run {n} of {RUNS_FOR_WORKS}")
+/// "clean run 2 of 3". Two runs adding up to an hour confirm the fix too, and the second says so.
+/// Once the fix is confirmed, every later one is just "clean run".
+fn clean_text(n: usize, secs_so_far: i64, confirmed: &mut bool) -> String {
+    if *confirmed {
+        return "clean run".to_string();
+    }
+    if n >= RUNS_FOR_WORKS {
+        *confirmed = true;
+        format!("clean run {n} of {RUNS_FOR_WORKS}")
+    } else if n >= 2 && secs_so_far >= 3600 {
+        *confirmed = true;
+        format!("clean run {n}: fix confirmed (over an hour in all)")
     } else {
-        "✓ clean run".to_string()
+        format!("clean run {n} of {RUNS_FOR_WORKS}")
     }
 }

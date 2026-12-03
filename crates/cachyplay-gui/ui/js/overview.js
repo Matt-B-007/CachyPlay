@@ -13,19 +13,36 @@ function overviewTab(d) {
   const list = ins.suggestions || [];
   const p = ins.progress;
   const out = [...askCards(d, ins, list)];
+  const changed = changedLine(ins);
+  if (changed) out.push(changed);
   const broken = needsAction(ins);
   if (broken) {
     out.push(brief(d));
     const side = [upNextCard(d), ruledOutCard(d)].filter(Boolean);
     if (side.length) out.push(h("div", { class: "overview-side" }, ...side));
   }
-  out.push(h("div", { class: "two-cards" + (p && ["testing", "seems_to_work"].includes(p.stage) ? " natural" : "") },
-    stabilityCard(d, ins), performanceCard(d, ins)));
+  // While a crash is being dealt with, performance waits: one line instead of a card.
+  const slim = performanceLine(d, ins);
+  if (slim) out.push(stabilityCard(d, ins), slim);
+  else {
+    out.push(h("div", { class: "two-cards" + (p && ["testing", "seems_to_work"].includes(p.stage) ? " natural" : "") },
+      stabilityCard(d, ins), performanceCard(d, ins)));
+  }
   const keep = keepCard(d, ins);
   if (keep) out.push(keep);
   out.push(recentStarts(d, ins));
   if (broken && ins.working && ins.working.length && ins.summary.light === "red") out.push(compareCard(ins));
   return out;
+}
+
+/* "CachyPlay changed 2 things for this game. See or undo.": what's in place, in one line. */
+function changedLine(ins) {
+  const items = (ins.applied || []).filter((it) => !it.temporary);
+  if (!items.length) return null;
+  return h("div", { class: "changed-line" },
+    icon("check", 14),
+    h("span", {}, `CachyPlay changed ${items.length === 1 ? "1 thing" : `${items.length} things`} for this game.`),
+    h("button", { class: "nav-link", onclick: () => switchTab("fixes") }, "See or undo"));
 }
 
 /* Broken and not being tested: the brief with its one main action leads. */
@@ -68,12 +85,12 @@ function whatHappenedCard(d, ask) {
   const answer = (kind) => setRunNote(id, ask.start, kind);
   return card("ask what-happened",
     h("h2", {}, `${d.summary.name} closed after ${duration(ask.secs)}. What happened?`),
-    h("p", { class: "muted" }, `${ask.when}, right after "${ask.after}" went on. Your answer decides whether this start counts against that change.`),
+    h("p", { class: "muted" }, `${ask.when}, right after "${ask.after}" went on. Your answer decides whether this start counts against that change. Older starts can be answered in History.`),
     h("div", { class: "actions" },
       h("button", { class: "secondary", onclick: () => answer("crash") }, "It crashed"),
       h("button", { class: "secondary", onclick: () => answer("black_screen") }, "The screen stayed black"),
       h("button", { class: "secondary", onclick: () => answer("quit") }, "I closed it myself"),
-      h("button", { class: "link-button", onclick: () => { switchTab("history"); setTimeout(() => openRun(ask.start), 50); } }, "Something else")));
+      h("button", { class: "secondary", onclick: () => { switchTab("history"); setTimeout(() => openRun(ask.start), 50); } }, "Something else")));
 }
 
 /* A size worked out from the data. Set through the style object: the window's security rules
@@ -91,14 +108,15 @@ function startStrip(runs, label) {
   const last = runs.slice(0, 10).reverse();
   if (!last.length) return null;
   const has = (cls) => last.some((r) => STRIP_CLASS[r.outcome] === cls);
+  const count = (cls) => last.filter((r) => STRIP_CLASS[r.outcome] === cls).length;
   return h("div", { class: "strip-box" },
     h("span", { class: "card-sub" }, label),
     h("div", { class: "strip", role: "img", "aria-label": last.map((r) => r.text).join(", ") },
       last.map((r) => h("span", { class: `strip-cell ${STRIP_CLASS[r.outcome] || "skip"}`, title: `${when(r.start)}: ${r.text}` }))),
     h("div", { class: "strip-key" },
-      has("good") ? h("span", {}, h("span", { class: "key good" }), "Fine") : null,
-      has("bad") ? h("span", {}, h("span", { class: "key bad" }), "Crashed") : null,
-      has("skip") ? h("span", {}, h("span", { class: "key skip" }), "Didn't count") : null,
+      has("bad") ? h("span", {}, h("span", { class: "key bad" }), `${count("bad")} crashed`) : null,
+      has("good") ? h("span", {}, h("span", { class: "key good" }), `${count("good")} fine`) : null,
+      has("skip") ? h("span", {}, h("span", { class: "key skip" }), `${count("skip")} didn't count`) : null,
       has("live") ? h("span", {}, h("span", { class: "key live" }), "Playing now") : null));
 }
 
@@ -136,7 +154,7 @@ function stabilityCard(d, ins) {
     let head;
     if (live && !p.playing_counts) head = notCountingText(s);
     else if (live) head = reached ? "This run is clean." : `This run: ${duration(Math.min(playing, p.needed_secs))} of ${duration(p.needed_secs)}.`;
-    else head = `Next: play ${duration(p.needed_secs)} without a crash.`;
+    else head = `${done} of 3 clean runs`;
     kids.push(h("p", { class: "card-verdict" + (reached && p.playing_counts ? " good" : "") }, head));
     const segs = [0, 1, 2].map((i) => {
       if (i < done) return h("span", { class: "seg done" });
@@ -148,7 +166,6 @@ function stabilityCard(d, ins) {
     kids.push(h("div", { class: "segs", role: "img", "aria-label": `${done} of 3 clean runs done` }, ...segs));
     kids.push(h("div", { class: "seg-labels" }, ...[0, 1, 2].map((i) =>
       h("span", {}, i < done ? "Done" : i === done ? (live ? "This run" : "Next run") : "To go"))));
-    kids.push(h("p", { class: "card-sub" }, `A clean run is ${p.needed_text}.`));
     kids.push(startStrip(runs, "Last 10 starts, oldest first"));
     kids.push(cardFoot(navLink("See the fix being tested", () => switchTab("fixes"))));
   } else if (stage === "works_with_fix" || (ins.summary.light === "green" && bad.length)) {
@@ -156,7 +173,8 @@ function stabilityCard(d, ins) {
     kids.push(h("p", { class: "card-verdict" }, lastBad ? `No crashes since ${shortDay(lastBad.start)}.` : "No crashes seen."));
     const since = lastBad ? runs.filter((r) => r.start > lastBad.start) : runs;
     kids.push(cardNumbers([
-      p && p.clean_runs ? [`${Math.min(p.clean_runs, 3)} of 3`, "clean runs"] : null,
+      // The same count as the track ("9 clean runs"), not "3 of 3" once it's confirmed.
+      p && p.clean_runs ? [String(p.clean_runs), p.clean_runs === 1 ? "clean run" : "clean runs"] : null,
       [duration(playedTotal(since)), "played since"],
     ]));
     kids.push(startStrip(runs, "Last 10 starts, oldest first"));
@@ -202,12 +220,23 @@ function keepCard(d, ins) {
 
 /* ---------- Performance ---------- */
 
+/* While the game crashes or a fix is being tested, and nothing has been recorded or asked for:
+   one line, not a card. */
+function performanceLine(d, ins) {
+  const pv = ins.performance || { available: false, mode: "off", recordings: [] };
+  const p = ins.progress;
+  const crashFirst = p && ["testing", "seems_to_work", "not_working"].includes(p.stage);
+  if (!crashFirst || (pv.recordings || []).length || pv.mode !== "off") return null;
+  return h("p", { class: "perf-line" }, icon("activity", 14), "Stutters? ",
+    pv.available
+      ? h("button", { class: "nav-link", onclick: () => setRecording(d.summary.app_id, "next") }, "Record the next start")
+      : h("span", { class: "muted" }, "Install MangoHud to record a start: ", h("code", {}, "sudo pacman -S mangohud")));
+}
+
 function performanceCard(d, ins) {
   const s = d.summary;
   const pv = ins.performance || { available: false, mode: "off", recordings: [] };
   const recs = pv.recordings || [];
-  const p = ins.progress;
-  const crashFirst = p && ["testing", "seems_to_work", "not_working"].includes(p.stage);
   const label = h("h2", { class: "card-label" }, "Performance");
   const record = (mode, primary) => h("button", { class: primary ? "primary" : "secondary", onclick: () => setRecording(s.app_id, mode) },
     mode === "next" ? "Record next start" : mode === "every" ? "Record every start" : "Cancel");
@@ -222,10 +251,6 @@ function performanceCard(d, ins) {
           ? "Play as usual. Nothing shows on screen; the results appear here when you quit."
           : "Turn CachyPlay on for this game: recording happens when it starts the game."),
         cardFoot(record("off", false)));
-    } else if (crashFirst) {
-      kids.push(h("p", { class: "card-verdict" }, "Not recorded yet."),
-        h("p", { class: "card-sub" }, "The crash comes first. Once the fix is confirmed, record a start here if the game stutters."),
-        cardFoot(record("next", false)));
     } else {
       kids.push(h("p", { class: "card-verdict" }, "Not recorded yet."),
         h("p", { class: "card-sub" }, "If the game stutters or feels slow, record one start. You'll see the frame rate, the slowest moments and any lag spikes, with what caused them."),

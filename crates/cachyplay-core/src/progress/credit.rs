@@ -44,7 +44,22 @@ pub(super) fn apply_credit(p: &mut Progress, credit: Option<&Credit>) {
                 } else if c.names.len() > 1 {
                     p.detail = Some(
                         format!(
-                            "{} Every start since the last crash had these, so CachyPlay can't tell which one helped.",
+                            "{} {}, so CachyPlay can't tell which one helped.",
+                            p.detail.clone().unwrap_or_default(),
+                            if c.clean_runs_only {
+                                "Every clean run had these"
+                            } else {
+                                "Every start since the last crash had these"
+                            }
+                        )
+                        .trim()
+                        .to_string(),
+                    );
+                }
+                if c.names.len() == 1 && c.clean_runs_only {
+                    p.detail = Some(
+                        format!(
+                            "{} Every clean run had it.",
                             p.detail.clone().unwrap_or_default()
                         )
                         .trim()
@@ -68,6 +83,9 @@ pub(super) const SEVERAL: &str = "several changes went in together";
 pub(super) struct Credit {
     pub(super) names: Vec<String>,
     pub(super) typed: Vec<String>,
+    /// The names come from the clean runs only: a short start that got past the old crash point
+    /// had a different setup.
+    pub(super) clean_runs_only: bool,
 }
 
 pub(super) fn add_factor(
@@ -177,15 +195,33 @@ pub(super) fn credit(
     let each: Vec<Vec<(String, Option<String>)>> =
         good.iter().map(|s| factors(ev, s.session)).collect();
     let newest = each.last()?;
-    let names: Vec<String> = each[0]
-        .iter()
-        .map(|x| x.0.clone())
-        .filter(|n| {
-            let typed_now = newest.iter().any(|x| &x.0 == n && x.1.is_some());
-            !in_bad.contains(&(n.clone(), typed_now))
-        })
-        .filter(|n| each.iter().all(|f| f.iter().any(|x| &x.0 == n)))
-        .collect();
+    let shared = |set: &[&Vec<(String, Option<String>)>]| -> Vec<String> {
+        set[0]
+            .iter()
+            .map(|x| x.0.clone())
+            .filter(|n| {
+                let typed_now = newest.iter().any(|x| &x.0 == n && x.1.is_some());
+                !in_bad.contains(&(n.clone(), typed_now))
+            })
+            .filter(|n| set.iter().all(|f| f.iter().any(|x| &x.0 == n)))
+            .collect()
+    };
+    let mut names = shared(&each.iter().collect::<Vec<_>>());
+    let mut clean_runs_only = false;
+    if names.is_empty() {
+        // A short start that only got past the old crash point can have had a different setup
+        // (a 39-second try in Direct3D 12). Hours of clean runs say more: credit what they share.
+        let clean: Vec<&Vec<(String, Option<String>)>> = good
+            .iter()
+            .zip(&each)
+            .filter(|(s, _)| s.secs().unwrap_or(0) >= needed.min(history::PLAYED))
+            .map(|(_, f)| f)
+            .collect();
+        if clean.len() < each.len() && !clean.is_empty() {
+            names = shared(&clean);
+            clean_runs_only = !names.is_empty();
+        }
+    }
     if names.is_empty() {
         // The clean starts don't share any change: several went in together and were mixed.
         let mixed: std::collections::BTreeSet<&String> =
@@ -193,11 +229,16 @@ pub(super) fn credit(
         return (mixed.len() >= 2).then(|| Credit {
             names: Vec::new(),
             typed: Vec::new(),
+            clean_runs_only: false,
         });
     }
     let typed = names
         .iter()
         .filter_map(|n| newest.iter().find(|x| &x.0 == n).and_then(|x| x.1.clone()))
         .collect();
-    Some(Credit { names, typed })
+    Some(Credit {
+        names,
+        typed,
+        clean_runs_only,
+    })
 }

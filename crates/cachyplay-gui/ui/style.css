@@ -936,3 +936,56 @@ dialog .toasts { position: fixed; }
   .steam-lines { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .steam-chip { padding: 0 10px; }
 }
+
+/* ---------- beta.31: the usability review ---------- */
+/* Short answers that open on click or tap: "Why 10 min?", the engine tag, the Steam chip. */
+.why { display: inline; margin-left: 2px; }
+.why > summary, .engine-tag > summary, .steam-chip > summary { list-style: none; cursor: pointer; }
+.why > summary::-webkit-details-marker, .engine-tag > summary::-webkit-details-marker, .steam-chip > summary::-webkit-details-marker { display: none; }
+.why > summary { display: inline; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.why-body { margin: 8px 0 2px; padding: 10px 12px; max-width: 560px; border-radius: var(--r-control); background: var(--card); border: 1px solid var(--border); color: var(--text); }
+.pop-body {
+  position: absolute; top: calc(100% + 6px); z-index: 25; width: min(320px, 80vw);
+  padding: 12px 14px; display: grid; gap: 8px; text-align: left; white-space: normal;
+  font-size: 13px; font-weight: 400; color: var(--text);
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: 0 12px 32px var(--shadow);
+}
+.pop-body p { margin: 0; }
+.steam-chip { position: relative; }
+.steam-chip > summary { display: flex; align-items: center; gap: var(--s2); height: 100%; }
+.steam-chip .pop-body { right: 0; }
+
+/* Every game header has one shape: name, status line, what to do, what it runs on. */
+.hero-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.head-facts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.engine-tag { position: relative; display: inline-block; height: auto; padding: 0; border: 0; cursor: default; }
+.engine-tag > summary { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.engine-tag > summary:hover, .engine-tag[open] > summary { color: var(--text); border-color: var(--muted); }
+.engine-tag .pop-body { left: 0; }
+
+/* "CachyPlay changed 2 things for this game. See or undo." */
+.changed-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--r-card); border: 1px solid var(--border); color: var(--muted); }
+.changed-line .icon { color: var(--success); }
+
+/* Performance while a crash is being dealt with: one line. */
+.perf-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; color: var(--muted); }
+
+/* Crashed starts have a pattern as well as a colour, for colour-blind players. */
+.strip-cell.bad, .key.bad { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--bg) 55%, transparent) 3px 5px); }
+
+/* "1 change is waiting for Steam to close." with its button, on one line. */
+.banner.one-line { align-items: center; }
+.banner.one-line p { margin: 0; }
+
+/* "Other games" folds. */
+.rail-fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fold-arrow { width: 10px; display: inline-block; }
+
+/* The first screen. */
+.first-run { max-width: 900px; display: grid; gap: 18px; }
+.first-run h1 { font-size: 28px; }
+.first-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.first-steps strong { color: var(--text); }
+.first-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.first-game { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--border); text-align: left; min-width: 0; color: var(--text); cursor: pointer; }
+.first-game:hover, .first-game:focus-visible { border-color: var(--accent); }

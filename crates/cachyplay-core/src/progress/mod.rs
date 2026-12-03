@@ -2,8 +2,8 @@
 //! Where a game stands, step by step, and the timeline behind it.
 //!
 //! Status steps after a change (a fix, your own settings, or a Proton switch):
-//!   Testing the fix → Seems to work (1 clean run) → Works with a fix (3 clean runs, or 2 adding up
-//!   to an hour). Any graphics crash after the change → Not working again.
+//!   Testing a fix (0, 1 or 2 clean runs; the stage is still called SeemsToWork after the first,
+//!   but the words are the same) → Works with a fix (3 clean runs, or 2 adding up to an hour). Any graphics crash after the change → Not working again.
 //! A clean run lasts twice as long as the longest recent crash took (at least 10 minutes, at most
 //! 60; 20 when there's no crash to compare with), and ends without a graphics driver crash. When
 //! the problem only happens online, only online starts count.
@@ -60,6 +60,8 @@ pub struct Progress {
     pub needed_secs: i64,
     /// "18 min without a crash (it used to crash within 3–9 min)"
     pub needed_text: String,
+    /// Why a clean run is that long, for "Why 18 min?".
+    pub needed_why: String,
     pub clean_runs: usize,
     pub clean_secs: i64,
     pub playing_secs: Option<i64>,
@@ -411,6 +413,32 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         ),
         None => format!("{} without a crash", mins(needed)),
     };
+    let needed_why = match range {
+        None => format!(
+            "There's no recent crash to compare with, so a clean run is {}.",
+            mins(needed)
+        ),
+        Some((lo, hi)) => {
+            let when = if lo == hi {
+                format!("after {}", mins(hi))
+            } else if hi < 60 {
+                format!("within {lo}–{hi} s")
+            } else {
+                format!("within {}–{}", mins(lo), mins(hi))
+            };
+            let rule = if needed == MIN_CLEAN {
+                format!("{} is the shortest run CachyPlay counts", mins(needed))
+            } else if needed == MAX_CLEAN {
+                "an hour is the longest CachyPlay asks for".to_string()
+            } else {
+                format!("{} is about twice the longest of those", mins(needed))
+            };
+            format!(
+                "It used to crash {when}. {}, so a run that long without a crash shows the fix holds.",
+                capitalise(&rule)
+            )
+        }
+    };
     let online_only = ev.notes.online_only;
     let counts_mode = |s: &Start| !online_only || s.note.and_then(|n| n.online) == Some(true);
     let changed = change(ev);
@@ -468,6 +496,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         changed_at: changed.as_ref().map(|c| c.1),
         needed_secs: needed,
         needed_text,
+        needed_why,
         clean_runs: clean.len(),
         clean_secs,
         playing_secs: playing,
@@ -551,7 +580,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 &mut p,
                 Stage::Testing,
                 Light::Yellow,
-                format!("Testing the fix: {label}"),
+                format!("Testing a fix: {label}"),
                 Some(format!("Playing now, {} of {}.", mins(secs), mins(needed))),
             );
         } else if !clean.is_empty() || clean_secs >= needed {
@@ -560,7 +589,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 &mut p,
                 Stage::SeemsToWork,
                 Light::Yellow,
-                format!("Seems to work: {label}"),
+                format!("Testing a fix: {label}"),
                 Some(format!(
                     "{} without a crash since {}. {} more to be sure.",
                     mins(clean_secs),
@@ -573,7 +602,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 &mut p,
                 Stage::Testing,
                 Light::Yellow,
-                format!("Testing the fix: {label}"),
+                format!("Testing a fix: {label}"),
                 Some(format!(
                     "No crash so far, but too short to count yet ({} of {}).",
                     mins(clean_secs),
@@ -590,7 +619,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 &mut p,
                 Stage::Testing,
                 Light::Yellow,
-                format!("Testing the fix: {label}"),
+                format!("Testing a fix: {label}"),
                 Some(msg),
             );
         }
@@ -700,7 +729,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                     &mut p,
                     Stage::SeemsToWork,
                     Light::Yellow,
-                    format!("Seems to work: {label}"),
+                    format!("Testing a fix: {label}"),
                     Some(format!(
                         "{n} with {typed} in Steam's launch options since the last problem on {}. {} more to be sure.",
                         day(b),
@@ -759,4 +788,11 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
     }
     apply_credit(&mut p, credit.as_ref());
     p
+}
+
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }

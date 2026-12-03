@@ -180,7 +180,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             why,
             fix: Some(fix(
                 "disable_vulkan_layers",
-                "Vulkan add-ons off",
+                crate::fixes::plain_label("disable_vulkan_layers").unwrap_or_default(),
                 &[(
                     "VK_LOADER_LAYERS_DISABLE",
                     &vklayers::disable_value(&suspects),

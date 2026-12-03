@@ -168,7 +168,7 @@ fn other_spelling_note(
 
 fn friendly(k: &str) -> String {
     match k {
-        "VK_LOADER_LAYERS_DISABLE" => "Vulkan add-ons off".into(),
+        "VK_LOADER_LAYERS_DISABLE" => "Graphics add-ons off".into(),
         "PROTON_ENABLE_NVAPI" => "NVIDIA DLSS & Reflex".into(),
         "PROTON_ENABLE_WAYLAND" => "Native Wayland window".into(),
         other => other.into(),

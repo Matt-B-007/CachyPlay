@@ -243,7 +243,7 @@ pub fn pc_checks(root: &Root, libraries: &[PathBuf]) -> Vec<Check> {
             "kept_prefixes",
             "Old copies of games' Windows files",
             Level::Info,
-            format!("Resets set aside {} old cop{} ({}), using {}. Once the games run fine, delete them on each game's Settings tab, or all at once with the command below.", kept.len(), if kept.len() == 1 { "y" } else { "ies" }, if ids.len() == 1 { "1 game".to_string() } else { format!("{} games", ids.len()) }, crate::prefix::human_size(total)),
+            format!("Resets set aside {} old cop{} ({}), using {}. Once the games run fine, delete them on each game's Setup tab, or all at once with the command below.", kept.len(), if kept.len() == 1 { "y" } else { "ies" }, if ids.len() == 1 { "1 game".to_string() } else { format!("{} games", ids.len()) }, crate::prefix::human_size(total)),
             Some("cachyplay reset-prefix all --delete-kept"),
         ));
     }

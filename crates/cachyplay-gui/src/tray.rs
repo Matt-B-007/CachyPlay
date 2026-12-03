@@ -85,10 +85,9 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
             .find(|g| g.app_id == s.app_id && g.last_failed)
     });
     let testing = ov.games.iter().find(|g| {
-        matches!(
-            g.stage.as_deref(),
-            Some("Testing the fix") | Some("Seems to work")
-        )
+        g.stage
+            .as_deref()
+            .is_some_and(|s| s.starts_with("Testing a fix"))
     });
     let waiting = ov.games.iter().find(|g| g.waiting.is_some());
     let (state, tooltip) = if let (Some(g), None) = (failed, running) {

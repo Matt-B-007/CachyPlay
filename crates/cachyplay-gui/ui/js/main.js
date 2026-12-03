@@ -94,3 +94,16 @@ startWatching();
 loadAppSettings().then(() => { if (state.settings.daily_check !== false) checkUpdates(true); });
 // Quietly check the PC; problems show as a banner.
 runPcCheck();
+
+// The Steam chip and engine tag open on click; a click elsewhere or Esc closes them.
+const POPOVERS = "details.steam-chip[open], details.engine-tag[open]";
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll(POPOVERS)) if (!d.contains(e.target)) d.open = false;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  for (const d of document.querySelectorAll(POPOVERS)) {
+    d.open = false;
+    d.querySelector("summary").focus();
+  }
+});

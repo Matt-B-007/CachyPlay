@@ -528,7 +528,7 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
             ],
             fix: Some(fix(
                 "nvidia_raw_access_chains",
-                "NVIDIA raw access chains off",
+                crate::fixes::plain_label("nvidia_raw_access_chains").unwrap_or_default(),
                 &[("VKD3D_DISABLE_EXTENSIONS", "VK_NV_raw_access_chains"), ("DXVK_CONFIG", "dxvk.enableNvRawAccessChains = False")],
                 false,
             )),

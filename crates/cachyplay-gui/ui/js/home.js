@@ -26,11 +26,17 @@ function renderHome() {
   }
   const main = $("main");
   const scroll = main.scrollTop;
-  main.replaceChildren(...banners(),
+  // Before CachyPlay is used for any game: one question, not a dashboard.
+  if (games.length && !games.some((g) => g.enabled || g.waiting) && !state.skipFirstRun) {
+    main.replaceChildren(...banners().filter((b) => !b.classList.contains("notice-only")), firstRun(games));
+    main.scrollTop = scroll;
+    return;
+  }
+  main.replaceChildren(...banners().filter((b) => !b.classList.contains("notice-only")),
     h("section", { class: "home" },
       h("div", { class: "home-head" },
         h("h1", {}, "Library"),
-        h("p", { class: "muted" }, `${games.length} ${games.length === 1 ? "game" : "games"} · CachyPlay on for ${on}`)),
+        h("p", { class: "muted" }, `CachyPlay is on for ${on} of ${games.length} ${games.length === 1 ? "game" : "games"}.`)),
       needs.length ? h("section", { class: "home-section" },
         h("h2", { class: "home-title attention" }, "Needs you"),
         h("div", { class: "needs-grid" }, needs.slice(0, 4).map(needsCard)),
@@ -50,6 +56,32 @@ function renderHome() {
               h("button", { role: "tab", "aria-selected": state.homeFilter === id ? "true" : "false", onclick: () => { state.homeFilter = id; renderHome(); } }, label)))),
         tileGrid(games))));
   main.scrollTop = scroll;
+}
+
+/* The first screen: "Which game is giving you trouble?", then three steps. Games that crashed
+   come first; the search box at the top narrows the list. */
+function firstRun(games) {
+  const q = state.query;
+  const list = games.filter((g) => !q || g.name.toLowerCase().includes(q))
+    .slice().sort((a, b) => (b.gpu_crashes || 0) - (a.gpu_crashes || 0) || a.name.localeCompare(b.name));
+  const pick = async (g) => {
+    await setEnabled(g.app_id, true);
+    openGame(g.app_id);
+  };
+  return h("section", { class: "home first-run" },
+    h("h1", {}, "Which game is giving you trouble?"),
+    h("ol", { class: "first-steps" },
+      h("li", {}, h("strong", {}, "Pick the game."), " Type in the search box at the top to find it."),
+      h("li", {}, h("strong", {}, "CachyPlay turns itself on for it."), " If Steam is open, that waits until Steam closes; CachyPlay can close it for you."),
+      h("li", {}, h("strong", {}, "Start the game from Steam as usual."), " CachyPlay watches the start and, if it crashes, works out why and suggests a fix.")),
+    list.length
+      ? h("div", { class: "first-games" }, list.slice(0, 12).map((g) => h("button", { class: "first-game", onclick: () => pick(g) },
+        coverInto(h("span", { class: "tile-cover" }, h("span", {}, g.name.slice(0, 2).toUpperCase())), g.app_id),
+        h("span", { class: "tile-name" }, g.name),
+        g.gpu_crashes ? h("span", { class: "rail-status" }, h("span", { class: "light red", "aria-hidden": "true" }), `Crashed ${times(g.gpu_crashes)}`) : null)))
+      : h("p", { class: "muted" }, "No games match your search."),
+    list.length > 12 ? h("p", { class: "muted" }, `And ${list.length - 12} more: search to find yours.`) : null,
+    h("p", {}, h("button", { class: "nav-link", onclick: () => { state.skipFirstRun = true; renderHome(); } }, "Nothing's wrong: show all my games")));
 }
 
 function openGame(appId) {
@@ -95,7 +127,10 @@ function systemCards() {
     h("span", { class: "sys-detail" }, detail),
     onclick ? h("button", { class: "link", onclick }, "Details") : null);
   return [
-    sysCard("Graphics", sys.driver || sys.gpu || "Not detected", crashing.length >= 2 ? `Driver crashes in ${crashing.length} games` : (sys.driver && sys.gpu ? sys.gpu : "No driver crashes across games"), crashing.length >= 2 ? "warn" : ""),
+    // Not knowing the card isn't the same as having none: say CachyPlay couldn't read it.
+    sysCard("Graphics", sys.driver || sys.gpu || "Couldn't read the card",
+      crashing.length >= 2 ? `Driver crashes in ${crashing.length} games` : (sys.driver && sys.gpu ? sys.gpu : !(sys.driver || sys.gpu) ? "See the PC check" : "No driver crashes across games"),
+      crashing.length >= 2 ? "warn" : ""),
     sysCard("System", sys.distro, sys.kernel ? `Kernel ${sys.kernel}` : ""),
     sysCard("PC check", !state.pcCheck ? "Checking…" : bad ? `${bad} ${bad === 1 ? "problem" : "problems"}` : warn ? `${warn} to look at` : "All good",
       "Graphics, Vulkan, Steam and limits", bad ? "bad" : warn ? "warn" : "good",

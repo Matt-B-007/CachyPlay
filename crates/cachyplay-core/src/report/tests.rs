@@ -258,3 +258,12 @@ fn creates_zip_on_desktop() {
     assert!(summary.contains("missing_dll"), "{summary}");
     assert!(!summary.contains(&f.home().display().to_string()));
 }
+
+#[test]
+fn settings_are_listed_one_by_one_and_quoted_when_they_have_spaces() {
+    assert_eq!(super::and_list(&["`A=1`".into()]), "`A=1`");
+    assert_eq!(
+        super::and_list(&["a".into(), "b".into(), "c".into()]),
+        "a, b and c"
+    );
+}

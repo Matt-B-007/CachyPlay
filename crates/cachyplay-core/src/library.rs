@@ -66,7 +66,7 @@ pub struct GameSummary {
     pub removed_in_steam: bool,
     /// A change waiting for Steam to close ("Turn CachyPlay on for Halo Infinite").
     pub waiting: Option<String>,
-    /// Status words for the list: "Testing a fix", "Seems to work", "Works with a fix"…
+    /// Status words for the list: "Testing a fix · 1 of 3", "Works with a fix"…
     pub stage: Option<String>,
 }
 
@@ -424,15 +424,14 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
             {
                 "Playing now".into()
             }
-            Stage::Testing => "Testing a fix".into(),
-            Stage::SeemsToWork => "Seems to work".into(),
-            // "Works with a fix: Direct3D 12": the fix is named, so it's clear what keeps it working.
-            Stage::WorksWithFix => match p.fix_label.as_deref() {
-                Some(l) if !l.contains(" changes at once") => {
-                    format!("Works with a fix: {}", crate::progress::fix_short(l))
-                }
-                _ => "Works with a fix".into(),
-            },
+            // One name for testing everywhere, with how far it has got.
+            Stage::Testing | Stage::SeemsToWork => format!(
+                "Testing a fix · {} of {}",
+                p.clean_runs.min(crate::progress::RUNS_FOR_WORKS),
+                crate::progress::RUNS_FOR_WORKS
+            ),
+            // The fix itself is named on the game's page; the list only says where it stands.
+            Stage::WorksWithFix => "Works with a fix".into(),
             Stage::RunsFine => "Runs fine".into(),
             Stage::Unknown => String::new(),
         })

@@ -219,7 +219,7 @@ fn a_fix_typed_into_steam_counts_as_a_fix() {
     }
     let p = progress(&ev, t(NOW));
     assert_eq!(p.stage, Stage::SeemsToWork, "{p:?}");
-    assert_eq!(p.headline, "Seems to work: Start in Direct3D 12");
+    assert_eq!(p.headline, "Testing a fix: Start in Direct3D 12");
     assert_eq!(p.steam_fix.as_deref(), Some("-dx12"));
     let mut s = session("2026-11-25 22:00:00", 30);
     s.args = vec!["-dx12".into()];
@@ -428,6 +428,43 @@ fn mixed_changes_are_called_several_changes() {
     assert_eq!(fix_short(SEVERAL), "several changes");
 }
 
+/// SHRED A BILLION (bug report Nov 30): a 39-second try in Direct3D 12 on another Proton got past
+/// the old crash point (8–9 s), but every clean run since was on GE-Proton. The short try mustn't
+/// hide that: the clean runs get the credit, and the report doesn't claim they differed.
+#[test]
+fn a_short_try_with_another_setup_doesnt_hide_what_the_clean_runs_share() {
+    let mut ev = Evidence {
+        app_id: "1".into(),
+        game_name: "Shred".into(),
+        ..Default::default()
+    };
+    let mut run = |at: &str, secs: i64, tool: &str, args: &[&str]| {
+        let mut s = session(at, 0);
+        s.end = Some(t(at) + crate::clock::secs(secs));
+        s.tool = Some(tool.into());
+        s.args = args.iter().map(|a| a.to_string()).collect();
+        ev.sessions.push(s);
+    };
+    run("2026-11-25 21:04:10", 8, "proton_experimental", &[]);
+    run("2026-11-25 21:06:03", 9, "proton-cachyos-slr", &[]);
+    run("2026-11-25 21:07:36", 39, "proton-cachyos-slr", &["-dx12"]);
+    run("2026-11-26 08:10:21", 17_760, "GE-Proton11-11-x86_64", &[]);
+    run("2026-11-28 18:32:07", 960, "GE-Proton11-11-x86_64", &[]);
+    for at in ["2026-11-25 21:04:18", "2026-11-25 21:06:12"] {
+        ev.events.push(crash(at));
+    }
+    ev.switched_tool = Some("GE-Proton11-11-x86_64".into());
+    ev.switched_at = Some(t("2026-11-25 21:09:39"));
+    let p = progress(&ev, t("2026-11-30 22:00:00"));
+    assert!(p.headline.contains("GE-Proton11-11"), "{p:?}");
+    let detail = p.detail.unwrap_or_default();
+    assert!(
+        !detail.contains("didn't all have the same changes"),
+        "{detail}"
+    );
+    assert!(detail.contains("Every clean run had it"), "{detail}");
+}
+
 /// SHRED A BILLION (bug report Nov 28): crashed at 8–9 s; then Direct3D 12, GE-Proton, a fresh
 /// shader cache and NVIDIA raw access chains off went on and off over several starts. Only
 /// Direct3D 12 (CachyPlay's at first, then -dx12 typed in Steam) was in every start since.
@@ -511,7 +548,7 @@ fn credit_goes_to_what_every_clean_start_shared() {
     ev.switched_at = Some(t("2026-11-25 21:09:39"));
     let p = progress(&ev, t("2026-11-28 17:00:00"));
     assert_eq!(p.stage, Stage::SeemsToWork, "{p:?}");
-    assert_eq!(p.headline, "Seems to work: Start in Direct3D 12");
+    assert_eq!(p.headline, "Testing a fix: Start in Direct3D 12");
     assert_eq!(p.steam_fix.as_deref(), Some("-dx12"));
     // Without the 21:07 start, Direct3D 12, the cache and the NVIDIA switch can't be told apart.
     ev.sessions.retain(|s| s.start != t("2026-11-25 21:07:36"));
@@ -644,4 +681,66 @@ fn timeline_reads_like_a_story() {
             .count(),
         2
     );
+}
+
+/// Steam updated the game half an hour before its first start, which crashed: the update shows
+/// at the bottom of the story, though it came before the first start.
+#[test]
+fn a_game_update_just_before_the_first_start_is_shown() {
+    let mut ev = halo();
+    ev.game_updated = Some(t("2026-11-25 15:30:00"));
+    let has_update = |ev: &Evidence| {
+        timeline(ev, t(NOW), 12)
+            .iter()
+            .any(|i| matches!(i, Item::Event { what: "game", .. }))
+    };
+    assert!(has_update(&ev));
+    // An update days before isn't part of this story.
+    ev.game_updated = Some(t("2026-11-20 18:30:00"));
+    assert!(!has_update(&ev));
+}
+
+/// Two clean runs adding up to an hour confirm a fix; the story says so at the second, instead of
+/// "clean run 2 of 3" next to "Works with a fix" (bug report Nov 30).
+#[test]
+fn two_long_clean_runs_say_the_fix_is_confirmed() {
+    let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
+    ev.sessions.push(session("2026-11-25 20:00:00", 50));
+    ev.sessions.push(session("2026-11-25 21:00:00", 30));
+    ev.sessions.push(session("2026-11-25 22:00:00", 30));
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::WorksWithFix);
+    let counts: Vec<String> = timeline(&ev, t(NOW), 12)
+        .iter()
+        .filter_map(|i| match i {
+            Item::Run(r) => r.counts.clone(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        counts[..3],
+        [
+            "✓ clean run".to_string(),
+            "✓ clean run 2: fix confirmed (over an hour in all)".to_string(),
+            "✓ clean run 1 of 3".to_string()
+        ]
+    );
+}
+
+/// "Why 18 min?" has an answer, and testing has one name from the first start to the second
+/// clean run.
+#[test]
+fn testing_has_one_name_and_its_length_is_explained() {
+    let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
+    let p = progress(&ev, t(NOW));
+    assert!(p.headline.starts_with("Testing a fix: "), "{}", p.headline);
+    assert!(
+        p.needed_why.contains("within 3 min–9 min") && p.needed_why.contains("twice"),
+        "{}",
+        p.needed_why
+    );
+    ev.sessions.push(session("2026-11-25 20:00:00", 25));
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::SeemsToWork);
+    assert!(p.headline.starts_with("Testing a fix: "), "{}", p.headline);
 }

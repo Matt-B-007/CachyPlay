@@ -2,6 +2,84 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.31]
+
+A usability pass: one name for each state, less said twice, plainer words, and a first screen.
+
+### Changed
+- **One set of words for where a game stands**: *Not working*, *Testing a fix · 1 of 3*, *Works
+  with a fix*, *Runs fine* and *Not using CachyPlay*, the same in the game list, on the status
+  chip and on the track. "Seems to work" and "Testing the fix" are gone; the list no longer
+  repeats the fix's name after "Works with a fix".
+- **Two clean runs adding up to an hour** now say so in a game's story ("clean run 2: fix
+  confirmed (over an hour in all)"), instead of "clean run 2 of 3" next to "Works with a fix".
+- **The game page says what to do once.** The sentence under the status says how long to play,
+  how many more times, and about how much play that is; **Why 19 min?** opens the reason. The
+  Stability card shows only progress ("1 of 3 clean runs").
+- **While a crash is being dealt with, Performance is one line** ("Stutters? Record the next
+  start") and Stability gets the full width.
+- **Every game header has the same shape**: name, status line, what to do, what it runs on. The
+  engine tag moved into the last line.
+- **Steam being open is no longer a notice.** The Steam chip says so; click it for what that means
+  and **Close Steam for me**. A notice appears only when changes are waiting for Steam to close,
+  in one line with the button. The CachyPlay switch just says *On for this game* or *Off for this
+  game*.
+- **"Graphics driver crashes in N games" is in Notices only**; Library's Graphics card already
+  says it.
+- **The kernel chip left the top bar**; the kernel is under *This PC* on Library.
+- **Plainer words**: *Not using CachyPlay* (was "Not set up"), with **Turn on CachyPlay** on the
+  game's page; *CachyPlay is on for 4 of 9 games*; *Ended, time not recorded* (was "No end time in
+  Steam's log"); *New NVIDIA graphics feature off* and *Graphics add-ons off* as fix names, also
+  for fixes applied before (the technical names are in the fix's details); the track says
+  "Direct3D 12 and GE-Proton11-12 (2 changes)" instead of "… or …"; a graphics card CachyPlay
+  can't read says *Couldn't read the card*.
+- **The game's Settings tab is now Setup**, so it isn't confused with the app's Settings.
+- **"Other games" folds** in the game list (opened by a click, a search, or when the open game is
+  in it).
+
+### Added
+- **A first screen**: until CachyPlay is on for any game, Library asks **Which game is giving you
+  trouble?**, with three steps and the games that crashed first. Picking one turns CachyPlay on
+  for it. **Nothing's wrong: show all my games** skips it.
+- **CachyPlay changed N things for this game. See or undo.** at the top of a game's Overview.
+- **A notice when a fix is confirmed**, in the window and on the desktop.
+- **Opening a game shows its name, status and the cards' outlines at once**, instead of the
+  previous game staying on screen while it loads.
+- **Crashed starts are striped** in the starts strip as well as red, with counts beside the key
+  ("6 crashed, 3 fine"), for colour-blind players.
+- **Click or tap instead of hover**: the engine tag and the Steam chip open small panels, so they
+  work with touch and controllers. A click elsewhere or Esc closes them.
+- **"What happened?"** has four equal buttons, and says older starts can be answered in History.
+
+### Fixed
+- The tray icon never showed its amber "testing a fix" dot: it looked for words the game list
+  stopped using.
+- A game working with a fix showed "3 of 3 clean runs" on its Stability card and "9 clean runs"
+  on the track. Both now show the real count.
+
+## [0.1.0-beta.30]
+
+Fixes from a real bug report: clearer credit for what fixed a game, and a tidier report.
+
+### Fixed
+- **Credit for a fix ignored hours of clean play.** A short try with a different setup (a
+  39-second start in Direct3D 12 on another Proton) that got past the old crash point made
+  CachyPlay say the starts that ran fine "didn't all have the same changes", even when every
+  clean run had the same ones. Now the clean runs decide: "Works with a fix: GE-Proton11-11,
+  Fresh shader cache or NVIDIA raw access chains off. Every clean run had these, so CachyPlay
+  can't tell which one helped."
+- **Display errors are no longer counted as GPU crashes.** NVIDIA Xid 56 comes from the part of
+  the card that drives the screens, often when a monitor wakes or changes mode. Bug reports list
+  these under their own heading, and they no longer count towards "several different games hit
+  GPU driver errors" or pick the game for a general report.
+- In bug reports, a fix's settings are listed one by one and quoted when they contain spaces
+  (`DXVK_CONFIG="dxvk.enableNvRawAccessChains = False"` and
+  `VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains`), instead of run together.
+- A GPU crash with no program in the kernel log says "no program named in the log", not
+  `unknown game (process "?")`.
+- A game or driver update in the day before a game's first known start now shows in its story
+  (Recent starts in reports), since it's often why the trouble began.
+
 ## [0.1.0-beta.29]
 
 A tidier top bar.

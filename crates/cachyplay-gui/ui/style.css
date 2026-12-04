@@ -989,3 +989,7 @@ dialog .toasts { position: fixed; }
 .first-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 .first-game { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--border); text-align: left; min-width: 0; color: var(--text); cursor: pointer; }
 .first-game:hover, .first-game:focus-visible { border-color: var(--accent); }
+
+/* ---------- beta.33 ---------- */
+/* "Experimental" beside a setting's heading. */
+.exp-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; vertical-align: middle; }

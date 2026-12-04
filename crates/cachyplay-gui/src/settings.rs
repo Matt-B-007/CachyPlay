@@ -10,6 +10,65 @@ pub(super) fn app_settings() -> CmdResult<update::Settings> {
 
 /// Change one setting: "protondb", "big_screen", "daily_check", "tour_seen", "tray" (true/false)
 /// or "theme".
+/// The experimental compatibility tool: whether it's in Steam's folder, and which games use it.
+#[derive(serde::Serialize)]
+pub(super) struct CompatToolState {
+    on: bool,
+    installed: bool,
+    games: Vec<String>,
+}
+
+#[tauri::command(async)]
+pub(super) fn compat_tool_state() -> CmdResult<CompatToolState> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let names: Vec<String> = cachyplay_core::compattool::games_using(&c.steam.compat_mapping())
+        .iter()
+        .filter_map(|id| c.steam.find_game(id).map(|g| g.name))
+        .collect();
+    Ok(CompatToolState {
+        on: update::Settings::load(&p).compat_tool,
+        installed: cachyplay_core::compattool::is_installed(&c.steam.root),
+        games: names,
+    })
+}
+
+/// Put CachyPlay in Steam's compatibility tools (or take it out). Steam lists it after its next
+/// start. Taking it out is refused while games are still set to it.
+#[tauri::command(async)]
+pub(super) fn set_compat_tool(on: bool) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    if on {
+        let bin = library::installed_cli(&p)
+            .ok_or("CachyPlay isn't installed yet. Use the Install button at the top first.")?;
+        cachyplay_core::compattool::install(&c.steam.root, &bin).map_err(|e| format!("{e:#}"))?;
+    } else {
+        let using = cachyplay_core::compattool::games_using(&c.steam.compat_mapping());
+        if !using.is_empty() {
+            let names: Vec<String> = using
+                .iter()
+                .filter_map(|id| c.steam.find_game(id).map(|g| g.name))
+                .collect();
+            return Err(format!(
+                "{} {} still set to CachyPlay in Steam. Pick a Proton for {} in Steam (Properties > Compatibility) first.",
+                names.join(", "),
+                if names.len() == 1 { "is" } else { "are" },
+                if names.len() == 1 { "it" } else { "them" }
+            ));
+        }
+        cachyplay_core::compattool::uninstall(&c.steam.root).map_err(|e| format!("{e:#}"))?;
+    }
+    let mut s = update::Settings::load(&p);
+    s.compat_tool = on;
+    s.save(&p).map_err(|e| format!("{e:#}"))?;
+    Ok(if on {
+        "CachyPlay is now a Steam compatibility tool. Restart Steam once so it lists it, then pick CachyPlay in a game's Properties > Compatibility.".into()
+    } else {
+        "CachyPlay is no longer a Steam compatibility tool.".into()
+    })
+}
+
 #[tauri::command(async)]
 pub(super) fn set_app_setting(
     app: tauri::AppHandle,

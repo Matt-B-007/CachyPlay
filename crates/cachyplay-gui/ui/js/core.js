@@ -260,6 +260,26 @@ function banners() {
         `${still.join(", ")}. When several games crash the same way, the cause is usually the driver or an add-on every game loads, not the games.`),
       h("button", { class: "secondary", title: "Hide this until something changes", onclick: () => { state.dismissedSystem = scKey; redrawBanners(); } }, "Dismiss")));
   }
+  // A game set to a Proton that's gone: Steam can't start it with it.
+  for (const m of o.missing_protons || []) {
+    out.push(h("div", { class: "banner warn" },
+      h("p", {}, h("strong", {}, `${m.tool} isn't installed any more`),
+        `${m.game} is set to it in Steam, so Steam can't start it with it.${m.replacement ? ` ${m.replacement.display} is the closest one you have.` : ""}`),
+      m.replacement
+        ? h("button", { class: "secondary", onclick: () => compatAction("switch_compat_tool", { appId: m.app_id, name: m.replacement.name }) },
+          canQueueNow() && !viaTool(m.app_id) ? `Switch to ${m.replacement.display} when Steam closes` : `Switch to ${m.replacement.display}`)
+        : h("button", { class: "secondary", onclick: () => openGame(m.app_id) }, "Open the game")));
+  }
+  // A new GE-Proton: it doesn't update itself, and nobody opens ProtonUp-Qt every day.
+  const ge = o.ge_news;
+  if (ge) {
+    out.push(h("div", { class: "banner info notice-only" },
+      h("p", {}, h("strong", {}, `${ge.latest} is out`),
+        `You have ${ge.installed}. Install it with ProtonUp-Qt (sudo pacman -S protonup-qt) and restart Steam. Games that work keep the Proton they're on.`),
+      h("div", { class: "actions" },
+        h("button", { class: "secondary", onclick: () => openUrl(ge.url) }, "What's new"),
+        h("button", { class: "secondary", title: "This release isn't mentioned again; the next one is", onclick: async () => { await invoke("dismiss_ge_news", { tag: ge.latest }).catch(() => {}); await load(); redrawBanners(); } }, "Hide until the next one"))));
+  }
   // Every banner leads with its status icon, so an amber warning never reads as the accent.
   for (const b of out) {
     const kind = b.classList.contains("info") ? "info" : b.classList.contains("bad") ? "octagon" : "alert";

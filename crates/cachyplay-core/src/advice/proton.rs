@@ -223,11 +223,28 @@ pub(crate) fn compat_suggestion(
                 || (tried.is_empty() && crashed.is_empty())
         })
         .collect();
-    candidates.sort_by_key(|t| rank(t));
+    // Newest first within each family: GE-Proton11-12 before GE-Proton10-25.
+    candidates.sort_by(|a, b| {
+        rank(a).cmp(&rank(b)).then_with(|| {
+            crate::compat::version_key(&b.name).cmp(&crate::compat::version_key(&a.name))
+        })
+    });
 
     if let Some(next) = candidates.first() {
         if !crashed_names.is_empty() && why.is_empty() {
             why.push(format!("It crashed on: {}.", crashed_names.join(", ")));
+        }
+        // It worked, then broke: a newer build of the Proton it worked on is a good first try.
+        if let Some(last) = super::driver::streak(ev).and_then(|s| s.last_good_tool) {
+            if crate::compat::family(&next.name) == crate::compat::family(&last)
+                && crate::compat::version_key(&next.name) > crate::compat::version_key(&last)
+            {
+                why.push(format!(
+                    "{} is newer than {}, which it last worked on.",
+                    next.display,
+                    crate::compat::friendly(&last)
+                ));
+            }
         }
         let long_shot = failed.len() >= 2;
         if long_shot {
@@ -237,6 +254,12 @@ pub(crate) fn compat_suggestion(
             ));
         } else if why.is_empty() {
             why.push("Some games only work with certain Proton versions.".into());
+        }
+        if let Some(n) = crate::protonnews::news(ev.ge_release.as_ref(), &ev.tools) {
+            why.push(format!(
+                "{} is out and not installed yet (you have {}). Install it with ProtonUp-Qt to try it too.",
+                n.latest, n.installed
+            ));
         }
         Some(Suggestion {
             id: "compat_tool".into(),

@@ -113,6 +113,13 @@ pub struct Game {
     pub last_updated: Option<i64>,
 }
 
+/// config.vdf's path and stamp, and every game's compatibility tool read from it.
+type MappingCache = (
+    std::path::PathBuf,
+    Option<crate::fsutil::Stamp>,
+    std::collections::HashMap<String, String>,
+);
+
 impl Steam {
     /// Locate Steam under `home`. Native installs win over Flatpak when both exist.
     pub fn locate(home: &Path) -> Result<Steam> {
@@ -293,18 +300,41 @@ impl Steam {
     /// The compatibility tool chosen for a game in Steam (e.g. "proton_experimental"),
     /// or None when Steam's default is used.
     pub fn compat_tool(&self, app_id: &str) -> Option<String> {
-        let text = fs::read_to_string(self.root.join("config/config.vdf")).ok()?;
-        let doc = Doc::parse(&text).ok()?;
-        let name = doc.get_str(&[
-            "InstallConfigStore",
-            "Software",
-            "Valve",
-            "Steam",
-            "CompatToolMapping",
-            app_id,
-            "name",
-        ])?;
-        (!name.is_empty()).then(|| name.to_string())
+        self.compat_mapping().get(app_id).cloned()
+    }
+
+    /// Every game's chosen compatibility tool, read once per change of Steam's config.vdf (the
+    /// game list asks for each game).
+    pub fn compat_mapping(&self) -> std::collections::HashMap<String, String> {
+        static CACHE: std::sync::Mutex<Option<MappingCache>> = std::sync::Mutex::new(None);
+        let path = self.root.join("config/config.vdf");
+        crate::fsutil::cached(&CACHE, &path, || {
+            let mut out = std::collections::HashMap::new();
+            let Ok(text) = fs::read_to_string(&path) else {
+                return out;
+            };
+            let Ok(doc) = Doc::parse(&text) else {
+                return out;
+            };
+            if let Some(map) = doc.lookup(&[
+                "InstallConfigStore",
+                "Software",
+                "Valve",
+                "Steam",
+                "CompatToolMapping",
+            ]) {
+                for g in map.children() {
+                    if let Some(n) = g
+                        .get("name")
+                        .and_then(|n| n.str())
+                        .filter(|n| !n.is_empty())
+                    {
+                        out.insert(g.key.clone(), n.to_string());
+                    }
+                }
+            }
+            out
+        })
     }
 
     /// Game starts and ends from Steam's console logs. Reads only what Steam added since the last

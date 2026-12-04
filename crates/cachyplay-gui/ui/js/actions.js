@@ -27,10 +27,16 @@ async function applyFix(appId, id, btn) {
   await load();
 }
 
+/* Set to CachyPlay in Steam's Compatibility menu: CachyPlay picks the Proton, so switching is
+   instant and never waits for Steam. */
+function viaTool(appId) {
+  return !!(state.overview && state.overview.games.find((g) => g.app_id === appId)?.via_compat_tool);
+}
+
 async function compatAction(cmd, args) {
   if (cmd === "switch_compat_tool" && !(await okToStack(args.appId))) return;
   try {
-    if (canQueueNow()) {
+    if (canQueueNow() && !viaTool(args.appId)) {
       const action = cmd === "undo_compat_tool" ? { action: "undo_tool", app_id: args.appId } : { action: "switch_tool", app_id: args.appId, tool: args.name };
       toast(await invoke("queue_action", { action }), "success", { label: "Close Steam for me", run: closeSteam });
     } else {

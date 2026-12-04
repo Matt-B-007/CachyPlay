@@ -26,11 +26,18 @@ To work out why a game crashes or stutters, CachyPlay reads, on your PC only:
 - **Steam's launch options**, only for games you turn on, and only when Steam is closed. It keeps
   a backup first, and Undo, turning a game off, "Restore all games" or uninstalling puts them back.
 - Bug reports, only when you ask for one: a zip file on your Desktop.
+- **A CachyPlay folder in Steam's compatibility tools**, only if you turn on the experimental
+  "Steam compatibility tool" setting: three small files in `compatibilitytools.d/CachyPlay`.
+  Turning the setting off removes them. The Proton chosen for each game set to CachyPlay is saved
+  in CachyPlay's own data folder.
 
 ## What goes over the network
 
 - **Checking for updates**: CachyPlay asks GitHub for its newest release. If your system can't
   look up GitHub's address, it tries once more through public DNS over HTTPS (Cloudflare 1.1.1.1, then Quad9 9.9.9.9).
+- **New GE-Proton releases**, only if GE-Proton is installed and the daily update check is on:
+  at most once a day, CachyPlay asks GitHub for GE-Proton's newest release (no information about
+  you or your games is sent). Turning off the daily check in Settings › Updates turns this off too.
 - **ProtonDB ratings**, only if you turn on "Show each game's ProtonDB rating" in Settings: it asks
   ProtonDB for the rating of each game in your list.
 

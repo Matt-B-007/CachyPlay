@@ -832,3 +832,40 @@ fn a_proton_chosen_in_steam_is_a_fix_being_tested() {
         .unwrap_or_default()
         .contains("on proton-cachyos-slr (chosen in Steam)"));
 }
+
+/// When a working game breaks, a newer build of the Proton it worked on is named first; and a
+/// game set to a Proton that's gone gets told so, with the newest of that family to switch to.
+#[test]
+fn newer_and_missing_protons_are_named() {
+    let tool = |n: &str| crate::compat::Tool {
+        name: n.into(),
+        folder: n.into(),
+        display: n.into(),
+        ..Default::default()
+    };
+    let mut ev = shred_after_driver_update();
+    for s in &mut ev.sessions {
+        s.tool = Some("GE-Proton11-11".into());
+    }
+    ev.tools = vec![tool("GE-Proton10-25"), tool("GE-Proton11-12")];
+    let s = crate::advice::suggest(&ev);
+    let reg = s.iter().find(|x| x.id == "driver_regression").unwrap();
+    assert!(
+        reg.steps[0].contains("GE-Proton11-12 is newer than GE-Proton11-11"),
+        "{:?}",
+        reg.steps
+    );
+    ev.forced_tool = Some("GE-Proton11-11".into());
+    let s = crate::advice::suggest(&ev);
+    let gone = s
+        .iter()
+        .find(|x| x.id == "proton_missing")
+        .expect("missing Proton");
+    assert_eq!(gone.title, "GE-Proton11-11 isn't installed any more");
+    assert_eq!(gone.switch_tool.as_ref().unwrap().name, "GE-Proton11-12");
+    // Steam's own Protons are installed by Steam when needed: never "missing".
+    ev.forced_tool = Some("proton_9".into());
+    assert!(!crate::advice::suggest(&ev)
+        .iter()
+        .any(|x| x.id == "proton_missing"));
+}

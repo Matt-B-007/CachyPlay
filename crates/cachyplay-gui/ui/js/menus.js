@@ -85,6 +85,7 @@ function onKey(e) {
 /* ---------- Ctrl+K: search everything ---------- */
 const SETTING_SECTIONS = [
   ["set-general", "General", "tray icon notifications new games install auto turn on automatically"],
+  ["set-compat", "Steam compatibility tool", "compatibility tool proton switch steam restart experimental"],
   ["set-appearance", "Appearance", "theme dark light system colours big screen mode controller gamepad tv big picture larger"],
   ["set-updates", "Updates", "stable beta channel check version go back previous rollback daily automatic"],
   ["set-privacy", "Privacy", "protondb rating bug reports saved files"],

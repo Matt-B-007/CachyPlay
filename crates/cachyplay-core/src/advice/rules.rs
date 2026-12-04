@@ -69,6 +69,33 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         .collect()
     };
 
+    // 00. Set to a Proton that isn't installed any more: Steam can't use it.
+    if let Some(name) = ev.forced_tool.as_deref().filter(|n| {
+        !n.is_empty()
+            && !n.starts_with("proton_")
+            && !n.to_ascii_lowercase().starts_with("steamlinuxruntime")
+            && *n != "cachyplay"
+            && !ev.tools.iter().any(|t| t.name == *n || t.folder == *n)
+    }) {
+        let replacement = crate::compat::replacement_for(name, &ev.tools);
+        out.push(Suggestion {
+            id: "proton_missing".into(),
+            title: format!("{} isn't installed any more", crate::compat::friendly(name)),
+            why: vec![
+                format!("{} is set to it in Steam, so Steam can't start the game with it.", ev.game_name),
+                "Proton versions go when ProtonUp-Qt removes old ones, or when their package is uninstalled.".into(),
+            ],
+            steps: vec![match &replacement {
+                Some(t) => format!("Switch to {} with the button below, or pick another one in Steam: right-click {} → Properties → Compatibility.", t.display, ev.game_name),
+                None => format!("Pick another one in Steam: right-click {} → Properties → Compatibility.", ev.game_name),
+            }],
+            switch_tool: replacement,
+            priority: 1,
+            confidence: Confidence::Likely,
+            ..Default::default()
+        });
+    }
+
     // 0a. It worked, the graphics driver updated, and it has crashed since. Trying another Proton
     //     comes first (a minute, and a driver update can change which Proton gets on with a
     //     game); going back to the old driver after that.
@@ -150,12 +177,29 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                 fine.join("; ")
             ));
         }
+        // A newer build of the Proton it worked on is the obvious first try.
+        let newer = s.last_good_tool.as_deref().and_then(|last| {
+            ev.tools
+                .iter()
+                .filter(|t| {
+                    crate::compat::family(&t.name) == crate::compat::family(last)
+                        && crate::compat::version_key(&t.name) > crate::compat::version_key(last)
+                })
+                .max_by(|a, b| {
+                    crate::compat::version_key(&a.name).cmp(&crate::compat::version_key(&b.name))
+                })
+                .map(|t| (t.display.clone(), crate::compat::friendly(last)))
+        });
+        let first_step = match newer {
+            Some((n, last)) => format!("First try another Proton version for this game: {n} is newer than {last}, which it worked on. A driver update can change which Proton works with a game, and it only takes a minute to try."),
+            None => "First try another Proton version for this game (in Steam: right-click the game → Properties → Compatibility). A driver update can change which Proton works with a game, and it only takes a minute to try.".into(),
+        };
         out.push(Suggestion {
             id: "driver_regression".into(),
             title: format!("This started with the {} graphics driver update", day(u.at)),
             why,
             steps: vec![
-                "First try another Proton version for this game (in Steam: right-click the game → Properties → Compatibility). A driver update can change which Proton works with a game, and it only takes a minute to try.".into(),
+                first_step,
                 format!("If no Proton works: go back to the driver from before {}. Restart and pick a snapshot from before the update in the boot menu (CachyOS keeps them), or use Snapper/Timeshift.", day(u.at)),
                 format!("If the old driver fixes it, report it on forums.developer.nvidia.com: {} hangs where {} didn't. Attach a CachyPlay bug report.", base_version(&u.to), base_version(&u.from)),
             ],

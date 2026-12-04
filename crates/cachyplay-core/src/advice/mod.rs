@@ -66,6 +66,8 @@ pub struct Evidence {
     pub tools: Vec<crate::compat::Tool>,
     /// The tool this game is forced to in Steam (internal name), if any.
     pub forced_tool: Option<String>,
+    /// The newest GE-Proton release seen on GitHub (from the last daily check; no network here).
+    pub ge_release: Option<crate::protonnews::GeRelease>,
     /// The tool CachyPlay switched this game to, if it did.
     pub switched_tool: Option<String>,
     /// What the game's Unity log says (graphics mode, frame generation, version).

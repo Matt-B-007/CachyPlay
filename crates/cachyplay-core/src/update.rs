@@ -87,6 +87,9 @@ pub struct Settings {
     /// it changes Steam's launch options without asking each time.
     #[serde(default)]
     pub auto_on_new: bool,
+    /// Experimental: CachyPlay installed as a Steam compatibility tool. Off unless turned on.
+    #[serde(default)]
+    pub compat_tool: bool,
 }
 
 fn yes() -> bool {
@@ -106,6 +109,7 @@ impl Default for Settings {
             tour_seen: false,
             tray: false,
             auto_on_new: false,
+            compat_tool: false,
         }
     }
 }
@@ -449,6 +453,24 @@ fn curl(args: &[&str], timeout: Duration) -> Option<(bool, String, String)> {
         }
     }
     first
+}
+
+/// A small JSON answer from GitHub's API (other release checks, like GE-Proton's).
+pub(crate) fn curl_text(url: &str) -> Option<String> {
+    match curl(
+        &[
+            "-fsSL",
+            "--max-time",
+            "15",
+            "-H",
+            "Accept: application/vnd.github+json",
+            url,
+        ],
+        NET_TIMEOUT,
+    ) {
+        Some((true, body, _)) => Some(body),
+        _ => None,
+    }
 }
 
 /// Public DNS-over-HTTPS servers, tried in order when the system's DNS fails.

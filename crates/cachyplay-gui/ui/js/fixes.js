@@ -27,7 +27,7 @@ function suggestionBody(appId, s) {
     out.push(h("div", { class: "actions" },
       s.switched
         ? h("button", { class: "secondary", disabled: !!blocked && !canQueueNow(), title: blocked || "", onclick: () => compatAction("undo_compat_tool", { appId }) }, canQueueNow() ? "Undo when Steam closes" : "Undo")
-        : h("button", { class: "primary", disabled: !!blocked && !canQueueNow(), title: blocked || "", onclick: () => compatAction("switch_compat_tool", { appId, name: s.switch_tool.name }) }, canQueueNow() ? `Switch to ${s.switch_tool.display} when Steam closes` : `Switch to ${s.switch_tool.display}`),
+        : h("button", { class: "primary", disabled: !!blocked && !canQueueNow() && !viaTool(appId), title: viaTool(appId) ? "" : blocked || "", onclick: () => compatAction("switch_compat_tool", { appId, name: s.switch_tool.name }) }, canQueueNow() && !viaTool(appId) ? `Switch to ${s.switch_tool.display} when Steam closes` : `Switch to ${s.switch_tool.display}`),
       blocked && !canQueueNow() ? h("span", { class: "muted" }, "Close Steam first.") : null));
   }
   if (s.action === "reset_shader_cache") {

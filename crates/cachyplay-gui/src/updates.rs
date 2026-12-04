@@ -15,10 +15,24 @@ pub(super) async fn update_status(force: Option<bool>) -> CmdResult<update::Upda
             update::check_background(&p)
         };
         tray::UPDATE_READY.store(st.available, Ordering::Relaxed);
+        // GE-Proton doesn't update itself: look for a new one alongside CachyPlay's own check
+        // (at most once a day, only if GE-Proton is installed and the daily check is on).
+        if let Ok(c) = ctx(&p) {
+            let tools =
+                cachyplay_core::compat::installed(&c.steam.root, &c.steam.library_folders());
+            cachyplay_core::protonnews::refresh(&p, &tools, force.unwrap_or(true));
+        }
         Ok(st)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// "Hide until the next one" on the new GE-Proton notice.
+#[tauri::command(async)]
+pub(super) fn dismiss_ge_news(tag: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::protonnews::dismiss(&p, &tag).map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command(async)]

@@ -57,6 +57,8 @@ pub struct Streak {
     pub last_good: DateTime,
     /// How long that start ran (seconds).
     pub last_good_secs: i64,
+    /// The Proton it ran on then (folder name from Steam's log).
+    pub last_good_tool: Option<String>,
     /// The first start of the crashes going on now.
     pub first_bad: DateTime,
     /// A real graphics driver version change between the two: the likely cause.
@@ -100,6 +102,7 @@ pub fn streak(ev: &Evidence) -> Option<Streak> {
     Some(Streak {
         last_good: good.session.start,
         last_good_secs: secs,
+        last_good_tool: good.session.tool.clone(),
         first_bad,
         driver_change,
     })

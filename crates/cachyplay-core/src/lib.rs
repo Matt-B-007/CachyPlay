@@ -4,6 +4,7 @@
 pub mod advice;
 pub mod clock;
 pub mod compat;
+pub mod compattool;
 pub mod crash;
 pub mod crashmatch;
 pub mod diagnose;
@@ -32,6 +33,7 @@ pub mod perf;
 pub mod prefix;
 pub mod progress;
 pub mod protondb;
+pub mod protonnews;
 pub mod recipes;
 pub mod report;
 pub mod selftest;

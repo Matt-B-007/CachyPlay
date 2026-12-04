@@ -99,3 +99,26 @@ are behind the **Notices** button in the header. The Library page shows them in 
 - Settings › About & uninstall › **Uninstall** restores every game, then removes CachyPlay.
 
 See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
+
+## Proton versions
+
+- **Which one CachyPlay suggests**: the newest build of each kind you have, proton-cachyos first,
+  then GE-Proton, then Proton Experimental. It never suggests one the game already crashed on.
+- **A Proton that's gone**: if a game is set to a Proton that isn't installed any more, Notices says
+  so, with a button to switch to the closest one you have.
+- **New GE-Proton releases**: GE-Proton doesn't update itself. When it's installed, CachyPlay
+  checks once a day (if the daily update check is on) and Notices says when a newer one is out.
+  **Hide until the next one** hides that release. Games that work stay on their Proton.
+
+## Steam compatibility tool (experimental)
+
+1. Settings › Compatibility tool › **Add CachyPlay to Steam's compatibility tools**.
+2. Restart Steam once, so it lists CachyPlay.
+3. In Steam, right-click a Windows game › Properties › Compatibility › tick "Force the use of a
+   specific Steam Play compatibility tool" › pick **CachyPlay**. CachyPlay is now on for that
+   game, without closing Steam.
+4. From then on, CachyPlay picks the Proton: the newest proton-cachyos, GE-Proton or Proton
+   Experimental, until a fix switches it. Switching Proton happens at once, with Steam open.
+
+To stop, pick a Proton for the game in Steam again, then turn the setting off. The setting can't
+be turned off while games are still set to CachyPlay.

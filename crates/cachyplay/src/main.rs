@@ -158,6 +158,18 @@ enum Cmd {
 fn main() -> ExitCode {
     // The wrapper path must not depend on argument parsing succeeding: handle it first, raw.
     let args: Vec<OsString> = std::env::args_os().collect();
+    // Steam's compatibility tool entry (experimental), also before argument parsing.
+    if args.get(1).is_some_and(|a| a == "compat-run") {
+        let rest: Vec<OsString> = args[2..].to_vec();
+        let code = match Paths::from_env() {
+            Ok(p) => cachyplay_core::compattool::run(&p, rest),
+            Err(_) => {
+                eprintln!("CachyPlay: HOME isn't set; pick a Proton in the game's Steam Properties > Compatibility.");
+                1
+            }
+        };
+        return ExitCode::from(code.clamp(0, 255) as u8);
+    }
     if args.get(1).is_some_and(|a| a == "run") {
         let rest: Vec<OsString> = args[2..]
             .iter()

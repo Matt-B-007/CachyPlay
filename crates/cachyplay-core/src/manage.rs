@@ -81,6 +81,8 @@ pub struct Status {
     /// Launch options were changed outside CachyPlay after it last wrote them.
     pub edited_since: bool,
     pub tweaks: Vec<String>,
+    /// On because the game is set to CachyPlay in Steam's Compatibility menu.
+    pub via_compat_tool: bool,
 }
 
 impl Ctx {
@@ -347,9 +349,12 @@ impl Ctx {
         let ours = self
             .change_log(&game.app_id)
             .and_then(|l| l.changes.into_iter().find(|c| c.id == "launch_wrapper"));
+        let via_compat_tool =
+            self.steam.compat_tool(&game.app_id).as_deref() == Some(crate::compattool::NAME);
         Ok(Status {
             app_id: game.app_id.clone(),
-            applied: launch_options::is_applied(&lo),
+            applied: launch_options::is_applied(&lo) || via_compat_tool,
+            via_compat_tool,
             user_options: launch_options::strip(&lo),
             edited_since: ours.is_some_and(|c| c.after != lo),
             tweaks: detect_file_tweaks(&game.install_dir),

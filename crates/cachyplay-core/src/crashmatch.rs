@@ -106,6 +106,10 @@ impl Session {
 /// The compatibility tool in a Steam command line: the folder that holds the `proton` script.
 /// `…/compatibilitytools.d/GE-Proton11-12-x86_64'/proton waitforexitandrun …` → GE-Proton11-12-x86_64.
 pub fn tool_in_command(line: &str) -> Option<String> {
+    // Set to CachyPlay in Steam: the Proton comes from CachyPlay's own record of the start.
+    if line.contains("/cachyplay-compat waitforexitandrun") {
+        return None;
+    }
     let i = line.find("/proton waitforexitandrun")?;
     let before = line[..i].trim_end_matches(['\'', '"']);
     let name = before.rsplit('/').next()?.trim_matches(['\'', '"']);

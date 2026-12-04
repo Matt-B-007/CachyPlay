@@ -199,6 +199,13 @@ function switchCard(d) {
   const canToggle = (!blocked || canQueue) && !(notInstalled && !s.enabled);
   const fixInSteam = d.fix_home && d.fix_home.in_steam && !s.enabled;
   const otherWaiting = !!s.waiting && !s.waiting.startsWith("Turn CachyPlay");
+  // On through Steam's Compatibility menu: Steam's own setting turns it off, not this switch.
+  if (s.via_compat_tool) {
+    return h("div", { class: "switch-card" },
+      h("span", { class: "switch-label" }, h("strong", {}, "CachyPlay"), h("span", {}, "On: set in Steam's Compatibility menu")),
+      h("button", { class: "switch", role: "switch", "aria-checked": "true", "aria-label": `CachyPlay for ${s.name}`, disabled: true,
+        title: "To turn it off, pick a Proton for the game in Steam: Properties > Compatibility." }));
+  }
   const note = otherWaiting ? "A change waits for Steam to close"
     : s.waiting ? s.waiting.replace(/ for .*$/, "") + " when Steam closes"
     : canQueue ? (s.enabled ? "On for this game" : "Off for this game")
@@ -624,7 +631,7 @@ function upNextCard(d) {
     h("ul", { class: "next-list" }, next.map((x) => {
       let btn;
       if (x.fix) btn = h("button", { class: "secondary small", onclick: (e) => applyFix(appId, x.id, e.currentTarget) }, x.try_again ? "Try again" : "Try");
-      else if (x.switch_tool && !x.switched) btn = h("button", { class: "secondary small", disabled: !!blocked && !canQueueNow(), title: blocked || "", onclick: () => compatAction("switch_compat_tool", { appId, name: x.switch_tool.name }) }, "Try");
+      else if (x.switch_tool && !x.switched) btn = h("button", { class: "secondary small", disabled: !!blocked && !canQueueNow() && !viaTool(appId), title: viaTool(appId) ? "" : blocked || "", onclick: () => compatAction("switch_compat_tool", { appId, name: x.switch_tool.name }) }, "Try");
       else btn = h("button", { class: "link", onclick: () => switchTab("fixes") }, "How");
       return h("li", {},
         h("span", { class: "next-text" }, h("strong", {}, x.title),

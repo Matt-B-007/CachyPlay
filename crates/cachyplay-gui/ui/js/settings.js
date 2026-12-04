@@ -59,6 +59,7 @@ function renderAppSettings() {
   $("daily-check").checked = st.daily_check !== false;
   $("tray").checked = !!st.tray;
   $("auto-on-new").checked = !!st.auto_on_new;
+  showCompatTool();
 }
 
 async function setAppSetting(key, value) {
@@ -288,4 +289,23 @@ function railKeys(e) {
     next.focus();
     next.click();
   }
+}
+
+/* The experimental compatibility tool: on or off, and which games use it. */
+async function showCompatTool() {
+  let cs;
+  try { cs = await invoke("compat_tool_state"); } catch { return; }
+  $("compat-tool").checked = cs.on && cs.installed;
+  $("compat-tool-status").textContent = !cs.installed ? ""
+    : cs.games.length ? `Games set to CachyPlay in Steam: ${cs.games.join(", ")}.`
+    : "No game is set to it yet. In Steam: right-click a game > Properties > Compatibility > CachyPlay (after restarting Steam once).";
+}
+
+async function setCompatTool(on) {
+  try {
+    toast(await invoke("set_compat_tool", { on }), "success");
+  } catch (e) {
+    toast(String(e), "error");
+  }
+  showCompatTool();
 }

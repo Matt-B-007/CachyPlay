@@ -67,7 +67,9 @@ pub fn gather(
             Some((at, crate::insights::unity_info(&text, &game.name).graphics?))
         })
         .collect();
-    let sessions = ctx.steam.sessions();
+    let mut sessions = ctx.steam.sessions();
+    // Starts through CachyPlay as Steam's compatibility tool: the Proton is in CachyPlay's record.
+    crate::compattool::fill_tools(&mut sessions, &crate::evidence::all_launches(paths));
     let performance = {
         let mine: Vec<&crate::crashmatch::Session> = sessions
             .iter()
@@ -131,7 +133,17 @@ pub fn gather(
         sessions,
         user_options: status.map(|s| s.user_options).unwrap_or_default(),
         tools: crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
-        forced_tool: ctx.steam.compat_tool(&game.app_id),
+        // Set to CachyPlay in Steam: the Proton it runs on is CachyPlay's choice.
+        forced_tool: match ctx.steam.compat_tool(&game.app_id) {
+            Some(n) if n == crate::compattool::NAME => crate::compattool::resolve(
+                paths,
+                &game.app_id,
+                &crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
+            )
+            .map(|t| t.name),
+            other => other,
+        },
+        ge_release: crate::protonnews::cached(&ctx.paths),
         switched_tool: crate::compat::switched_to(ctx, &game.app_id),
         switched_at: crate::compat::switched_at(ctx, &game.app_id),
         notes: crate::notes::load(paths, &game.app_id),

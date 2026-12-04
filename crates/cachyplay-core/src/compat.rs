@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
 pub struct Tool {
     /// Steam's internal name, written to config.vdf ("proton_experimental", "GE-Proton11-12").
     pub name: String,
@@ -20,6 +20,34 @@ pub struct Tool {
     pub folder: String,
     /// What Steam shows in its menu.
     pub display: String,
+    /// Where it's installed (for running it as CachyPlay's compatibility tool).
+    #[serde(skip)]
+    pub path: PathBuf,
+}
+
+/// The numbers in a tool's name, for "newest first": "GE-Proton11-12" → [11, 12],
+/// "proton-cachyos-10.0-20251101-slr" → [10, 0, 20251101]. Compared as lists, 11-12 beats 10-25
+/// (which a plain alphabetical sort gets wrong).
+pub fn version_key(name: &str) -> Vec<u64> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse().ok())
+        .collect()
+}
+
+/// Which family a tool belongs to, for comparing versions within one ("ge-proton", "cachyos",
+/// "experimental", or its name without numbers).
+pub fn family(name: &str) -> String {
+    let n = name.to_ascii_lowercase();
+    if n.contains("cachyos") {
+        "cachyos".into()
+    } else if n.contains("ge-proton") || n.contains("proton-ge") {
+        "ge-proton".into()
+    } else if n.contains("experimental") {
+        "experimental".into()
+    } else {
+        n.chars().filter(|c| !c.is_ascii_digit()).collect()
+    }
 }
 
 /// A friendly name for a tool folder: "GE-Proton11-12-x86_64" → "GE-Proton11-12".
@@ -42,6 +70,7 @@ fn tool_from_vdf(dir: &Path) -> Option<Tool> {
         name: first.key.clone(),
         folder,
         display,
+        path: dir.to_path_buf(),
     })
 }
 
@@ -58,6 +87,7 @@ pub fn installed(steam_root: &Path, libraries: &[PathBuf]) -> Vec<Tool> {
                 name: "proton_experimental".into(),
                 folder: "Proton - Experimental".into(),
                 display: "Proton Experimental".into(),
+                path: lib.join("steamapps/common/Proton - Experimental"),
             });
             break;
         }
@@ -71,7 +101,8 @@ pub fn installed(steam_root: &Path, libraries: &[PathBuf]) -> Vec<Tool> {
         dirs.sort();
         for d in dirs {
             if let Some(t) = tool_from_vdf(&d) {
-                if !out.iter().any(|x| x.name == t.name) {
+                // CachyPlay's own entry runs a Proton; it isn't one to suggest or switch to.
+                if t.name != crate::compattool::NAME && !out.iter().any(|x| x.name == t.name) {
                     out.push(t);
                 }
             }
@@ -137,8 +168,24 @@ fn write_mapping(ctx: &Ctx, app_id: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The game is set to CachyPlay in Steam's Compatibility menu: CachyPlay picks its Proton, and
+/// switching needs no change to Steam's files (so Steam can stay open).
+pub fn via_cachyplay(ctx: &Ctx, app_id: &str) -> bool {
+    ctx.steam.compat_tool(app_id).as_deref() == Some(crate::compattool::NAME)
+}
+
 /// Force `app_id` to use `tool`. Remembers what it was before, for undo.
 pub fn switch(ctx: &Ctx, app_id: &str, tool: &Tool) -> Result<()> {
+    if via_cachyplay(ctx, app_id) {
+        crate::compattool::choose(&ctx.paths, app_id, &tool.name)?;
+        let _ = crate::tries::record_on(
+            &ctx.paths,
+            app_id,
+            &format!("proton:{}", tool.name),
+            &format!("Switch to {}", friendly(&tool.name)),
+        );
+        return Ok(());
+    }
     ctx.require_editable()?;
     let previous = ctx.steam.compat_tool(app_id);
     write_mapping(ctx, app_id, &tool.name)?;
@@ -162,17 +209,30 @@ pub fn switch(ctx: &Ctx, app_id: &str, tool: &Tool) -> Result<()> {
 
 /// The tool CachyPlay switched this game to, if it did.
 pub fn switched_to(ctx: &Ctx, app_id: &str) -> Option<String> {
+    if via_cachyplay(ctx, app_id) {
+        return crate::compattool::chosen(&ctx.paths, app_id).map(|(t, _)| t);
+    }
     read_json::<UndoRecord>(&undo_path(ctx, app_id)).map(|r| r.set)
 }
 
 /// When CachyPlay switched the tool (wall-clock time), if it recorded it.
 pub fn switched_at(ctx: &Ctx, app_id: &str) -> Option<crate::clock::DateTime> {
+    if via_cachyplay(ctx, app_id) {
+        return crate::clock::wall(&crate::compattool::chosen(&ctx.paths, app_id)?.1);
+    }
     let r: UndoRecord = read_json(&undo_path(ctx, app_id))?;
     crate::clock::wall(r.at.as_deref()?)
 }
 
 /// Put the game back on the tool it used before CachyPlay changed it.
 pub fn undo(ctx: &Ctx, app_id: &str) -> Result<()> {
+    if via_cachyplay(ctx, app_id) {
+        let had = crate::compattool::chosen(&ctx.paths, app_id)
+            .context("CachyPlay hasn't chosen a Proton for this game")?;
+        crate::compattool::clear(&ctx.paths, app_id)?;
+        let _ = crate::tries::record_off(&ctx.paths, app_id, &format!("proton:{}", had.0), None);
+        return Ok(());
+    }
     ctx.require_editable()?;
     let p = undo_path(ctx, app_id);
     let rec: UndoRecord =
@@ -260,6 +320,48 @@ mod tests {
         .unwrap();
     }
 
+    /// A game set to CachyPlay in Steam: switching Proton is CachyPlay's own choice, made at once
+    /// even with Steam open, and Steam's settings aren't touched.
+    #[test]
+    fn switching_a_game_set_to_cachyplay_needs_no_steam_restart() {
+        let f = FakeSteam::new();
+        let root = f.steam_root();
+        tool_dir(
+            &root,
+            "GE-Proton11-12-x86_64",
+            "GE-Proton11-12",
+            "GE-Proton11-12",
+        );
+        crate::compattool::install(&root, Path::new("/usr/bin/true")).unwrap();
+        fs::create_dir_all(root.join("config")).unwrap();
+        let config = "\"InstallConfigStore\"\n{\n \"Software\"\n {\n  \"Valve\"\n  {\n   \"Steam\"\n   {\n    \"CompatToolMapping\"\n    {\n     \"1240440\"\n     {\n      \"name\" \"cachyplay\"\n     }\n    }\n   }\n  }\n }\n}\n";
+        fs::write(root.join("config/config.vdf"), config).unwrap();
+        f.start_steam();
+        let ctx = f.ctx();
+        assert!(via_cachyplay(&ctx, "1240440"));
+        let tools = installed(&root, std::slice::from_ref(&root));
+        // CachyPlay's own entry isn't a Proton to offer.
+        assert!(tools.iter().all(|t| t.name != crate::compattool::NAME));
+        let ge = tools.iter().find(|t| t.name == "GE-Proton11-12").unwrap();
+        switch(&ctx, "1240440", ge).unwrap();
+        assert_eq!(
+            switched_to(&ctx, "1240440").as_deref(),
+            Some("GE-Proton11-12")
+        );
+        assert!(switched_at(&ctx, "1240440").is_some());
+        assert_eq!(
+            fs::read_to_string(root.join("config/config.vdf")).unwrap(),
+            config
+        );
+        assert!(
+            ctx.status(&ctx.steam.find_game("1240440").unwrap())
+                .unwrap()
+                .applied
+        );
+        undo(&ctx, "1240440").unwrap();
+        assert_eq!(switched_to(&ctx, "1240440"), None);
+    }
+
     #[test]
     fn finds_tools_and_switches_with_undo() {
         let f = FakeSteam::new();
@@ -339,5 +441,104 @@ mod tests {
     fn friendly_names() {
         assert_eq!(friendly("GE-Proton11-12-x86_64"), "GE-Proton11-12");
         assert_eq!(friendly("Proton - Experimental"), "Proton - Experimental");
+    }
+}
+
+/// A game set to a Proton that isn't installed any more (ProtonUp-Qt removed it, or its package
+/// was uninstalled), with the closest one that is.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MissingTool {
+    pub app_id: String,
+    pub game: String,
+    /// "GE-Proton11-11"
+    pub tool: String,
+    /// The newest installed one of the same family, or of any family.
+    pub replacement: Option<Tool>,
+}
+
+/// Steam's own Protons ("proton_9", "proton_experimental") and runtimes are installed by Steam
+/// when a game needs them, so only tools from compatibilitytools.d can go missing.
+fn steam_managed(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("proton_") || n.starts_with("steamlinuxruntime") || n == "cachyplay"
+}
+
+/// The installed tool to use instead of `missing`: newest of its family, else the newest
+/// proton-cachyos, GE-Proton or Experimental.
+pub fn replacement_for(missing: &str, tools: &[Tool]) -> Option<Tool> {
+    let newest = |want: &dyn Fn(&Tool) -> bool| {
+        tools
+            .iter()
+            .filter(|t| want(t))
+            .max_by(|a, b| version_key(&a.name).cmp(&version_key(&b.name)))
+            .cloned()
+    };
+    let fam = family(missing);
+    newest(&|t| family(&t.name) == fam)
+        .or_else(|| newest(&|t| family(&t.name) == "cachyos"))
+        .or_else(|| newest(&|t| family(&t.name) == "ge-proton"))
+        .or_else(|| newest(&|t| family(&t.name) == "experimental"))
+}
+
+/// Every installed game set to a Proton that's gone, from one read of Steam's settings.
+pub fn missing_tools(ctx: &Ctx) -> Vec<MissingTool> {
+    let tools = installed(&ctx.steam.root, &ctx.steam.library_folders());
+    let Ok(text) = fs::read_to_string(config_path(ctx)) else {
+        return vec![];
+    };
+    let Ok(doc) = Doc::parse(&text) else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for g in ctx.steam.games() {
+        let mut path: Vec<&str> = MAPPING.to_vec();
+        path.push(&g.app_id);
+        path.push("name");
+        let Some(name) = doc.get_str(&path).filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        if steam_managed(name) || tools.iter().any(|t| t.name == name || t.folder == name) {
+            continue;
+        }
+        out.push(MissingTool {
+            app_id: g.app_id.clone(),
+            game: g.name.clone(),
+            tool: friendly(name),
+            replacement: replacement_for(name, &tools),
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn versions_sort_by_number_not_by_letter() {
+        assert!(version_key("GE-Proton11-12") > version_key("GE-Proton10-25"));
+        assert!(version_key("GE-Proton10-25") > version_key("GE-Proton9-27"));
+        assert_eq!(family("GE-Proton11-12"), "ge-proton");
+        assert_eq!(family("proton-cachyos-slr"), "cachyos");
+        let t = |n: &str| Tool {
+            name: n.into(),
+            folder: n.into(),
+            display: n.into(),
+            ..Default::default()
+        };
+        let tools = vec![
+            t("GE-Proton10-25"),
+            t("GE-Proton11-12"),
+            t("proton-cachyos-slr"),
+        ];
+        assert_eq!(
+            replacement_for("GE-Proton11-11", &tools).unwrap().name,
+            "GE-Proton11-12"
+        );
+        assert_eq!(
+            replacement_for("Proton-Tkg", &tools).unwrap().name,
+            "proton-cachyos-slr"
+        );
+        assert!(steam_managed("proton_9") && !steam_managed("GE-Proton11-11"));
     }
 }

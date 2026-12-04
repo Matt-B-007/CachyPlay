@@ -51,6 +51,9 @@ pub struct GameSummary {
     pub app_id: String,
     pub name: String,
     pub enabled: bool,
+    /// On because it's set to CachyPlay in Steam's Compatibility menu (so CachyPlay picks its
+    /// Proton, and switching needs no Steam restart).
+    pub via_compat_tool: bool,
     pub has_fix: bool,
     pub fix_tested: bool,
     pub user_tweaks: bool,
@@ -82,6 +85,10 @@ pub struct Overview {
     pub system_crashes: Option<SystemCrashes>,
     /// Graphics, driver and kernel, for the top bar and the home page.
     pub system: SystemInfo,
+    /// Games set to a Proton that isn't installed any more.
+    pub missing_protons: Vec<crate::compat::MissingTool>,
+    /// A newer GE-Proton than any installed (from the last daily check).
+    pub ge_news: Option<crate::protonnews::GeNews>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -361,6 +368,7 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
         Badge::Off
     };
     GameSummary {
+        via_compat_tool: status.as_ref().is_some_and(|s| s.via_compat_tool),
         app_id: game.app_id.clone(),
         name: game.name.clone(),
         enabled,
@@ -468,6 +476,11 @@ pub fn overview(paths: &Paths, ctx: Result<&Ctx, String>) -> Overview {
                 },
                 system_crashes: system_crashes(ctx, &events),
                 system: system_info(&crate::pccheck::Root::system()),
+                missing_protons: crate::compat::missing_tools(ctx),
+                ge_news: crate::protonnews::notice(
+                    paths,
+                    &crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
+                ),
             }
         }
         Err(e) => Overview {
@@ -478,6 +491,8 @@ pub fn overview(paths: &Paths, ctx: Result<&Ctx, String>) -> Overview {
             games: vec![],
             system_crashes: None,
             system: system_info(&crate::pccheck::Root::system()),
+            missing_protons: vec![],
+            ge_news: None,
         },
     }
 }

@@ -2,6 +2,38 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.33]
+
+Proton versions: the newest first, a notice when one is gone or a new GE-Proton is out, and
+CachyPlay as a Steam compatibility tool (experimental).
+
+### Added
+- **CachyPlay as a Steam compatibility tool (experimental)**: Settings › Compatibility tool adds
+  CachyPlay to Steam's Properties › Compatibility menu (Steam needs one restart to list it).
+  Picking **CachyPlay** there for a Windows game turns CachyPlay on without closing Steam.
+  CachyPlay then chooses the game's Proton (the newest proton-cachyos, GE-Proton or Proton
+  Experimental, until a fix switches it) and starts it inside the Steam Linux Runtime that Proton's
+  own manifest asks for, through the launch helper as usual. Switching Proton for such a game is
+  instant, with Steam open. The game's CachyPlay switch says "On: set in Steam's Compatibility
+  menu". Launch options keep working and stay the default. The setting can't be turned off while
+  games are still set to CachyPlay.
+- **A notice when a new GE-Proton is out**: GE-Proton doesn't update itself, so when it's
+  installed and the daily update check is on, CachyPlay looks at GE-Proton's GitHub releases at
+  most once a day. Notices says "GE-Proton11-13 is out (you have GE-Proton11-12)", with **What's
+  new** and **Hide until the next one**; a crashing game's Proton suggestion mentions it too. It
+  never installs anything or moves a game. (Privacy note updated.)
+- **A notice when a game's Proton is gone**: a game set in Steam to a Proton that isn't installed
+  any more (ProtonUp-Qt removed it) gets a notice and a suggestion, with a button to switch to the
+  closest one installed. Steam's own Protons, which Steam installs when needed, never count.
+- **A newer Proton is named when a game that worked breaks**: "GE-Proton11-12 is newer than
+  GE-Proton11-11, which it last worked on", in the Proton suggestion and in the driver-update
+  suggestion's first step.
+
+### Fixed
+- **Proton suggestions picked by folder name**: with several GE-Proton builds installed,
+  "GE-Proton10-25" could be suggested before "GE-Proton11-12". The newest build of each kind now
+  comes first.
+
 ## [0.1.0-beta.32]
 
 From a real evening of crashes: a driver update that broke a working game, and what CachyPlay

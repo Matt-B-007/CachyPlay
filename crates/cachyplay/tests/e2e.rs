@@ -819,3 +819,89 @@ fn one_start_fixes_come_off_when_the_start_begins() {
         "and taken off: {left}"
     );
 }
+
+/// CachyPlay as Steam's compatibility tool: Steam runs `compat-run waitforexitandrun <game>`;
+/// CachyPlay starts the chosen Proton through the runtime its manifest asks for, through the
+/// launch helper, and records which Proton it was (Steam's log only shows CachyPlay's script).
+#[test]
+fn compat_run_starts_the_chosen_proton_through_its_runtime() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    let root = f.steam_root();
+    let out = f.home().join("ran.txt");
+    // A fake runtime that runs what comes after "--", and a fake Proton that writes its arguments.
+    let rt = root.join("steamapps/common/SteamLinuxRuntime_sniper");
+    fs::create_dir_all(&rt).unwrap();
+    fs::write(
+        root.join("steamapps/appmanifest_1628350.acf"),
+        "\"AppState\"\n{\n \"appid\" \"1628350\"\n \"name\" \"Steam Linux Runtime 3.0 (sniper)\"\n \"installdir\" \"SteamLinuxRuntime_sniper\"\n}\n",
+    )
+    .unwrap();
+    let script = |p: &Path, body: &str| {
+        fs::write(p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    script(
+        &rt.join("_v2-entry-point"),
+        &format!(
+            "echo \"runtime $1\" >> '{}'; shift; shift; exec \"$@\"",
+            out.display()
+        ),
+    );
+    let ge = root.join("compatibilitytools.d/GE-Proton11-12");
+    fs::create_dir_all(&ge).unwrap();
+    fs::write(
+        ge.join("compatibilitytool.vdf"),
+        "\"compatibilitytools\"\n{\n \"compat_tools\"\n {\n  \"GE-Proton11-12\"\n  {\n   \"display_name\" \"GE-Proton11-12\"\n  }\n }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        ge.join("toolmanifest.vdf"),
+        "\"manifest\"\n{\n \"version\" \"2\"\n \"commandline\" \"/proton %verb%\"\n \"require_tool_appid\" \"1628350\"\n}\n",
+    )
+    .unwrap();
+    script(
+        &ge.join("proton"),
+        &format!(
+            "echo \"proton $* tool=$STEAM_COMPAT_TOOL_PATHS\" >> '{}'",
+            out.display()
+        ),
+    );
+    // Choose GE-Proton11-12 for the game. Without a choice CachyPlay prefers proton-cachyos, and
+    // a PC with the proton-cachyos package has one in /usr/share/steam/compatibilitytools.d that
+    // this fake Steam knows nothing about.
+    let choice = f.home().join(".local/share/cachyplay/compat-tool-choice");
+    fs::create_dir_all(&choice).unwrap();
+    fs::write(
+        choice.join("1240440.json"),
+        r#"{"tool":"GE-Proton11-12","at":"2026-12-03T05:00:00-08:00"}"#,
+    )
+    .unwrap();
+    let o = cmd(
+        &f,
+        &["compat-run", "waitforexitandrun", "Game.exe", "-dx11"],
+    )
+    .env("SteamAppId", "1240440")
+    .output()
+    .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let ran = fs::read_to_string(&out).unwrap();
+    assert!(ran.contains("runtime --verb=waitforexitandrun"), "{ran}");
+    assert!(
+        ran.contains("proton waitforexitandrun Game.exe -dx11"),
+        "{ran}"
+    );
+    assert!(
+        ran.contains("GE-Proton11-12") && ran.contains("SteamLinuxRuntime_sniper"),
+        "{ran}"
+    );
+    // The launch helper ran and wrote down the Proton.
+    let launches = f.home().join(".local/state/cachyplay/launches");
+    let rec = fs::read_dir(&launches)
+        .unwrap()
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().starts_with("1240440-"))
+        .map(|e| fs::read_to_string(e.path()).unwrap())
+        .expect("launch record");
+    assert!(rec.contains("\"tool\": \"GE-Proton11-12\""), "{rec}");
+}

@@ -44,6 +44,20 @@ pub struct LaunchRecord {
     /// True if that was the weaker chip built into the processor or motherboard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_integrated: Option<bool>,
+    /// The Proton it ran on, when CachyPlay chose it as Steam's compatibility tool (Steam's log
+    /// only shows CachyPlay's script then).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+}
+
+/// Set for the game's process: CachyPlay's launch helper is already in front of it.
+pub const WRAPPED_ENV: &str = "CACHYPLAY_WRAPPED";
+
+/// The Proton `compat-run` picked for this start, if it did.
+fn compat_tool_env() -> Option<String> {
+    std::env::var(crate::compattool::TOOL_ENV)
+        .ok()
+        .filter(|t| !t.is_empty())
 }
 
 /// A launch still marked running after this long didn't close normally.
@@ -223,6 +237,7 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                 skipped: plan.skipped.clone(),
                 prep_error: prep_error.clone(),
                 running: true,
+                tool: compat_tool_env(),
                 ..Default::default()
             };
             let _ = write_json(path, &rec);
@@ -341,6 +356,7 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                     .lock()
                     .ok()
                     .and_then(|g| g.as_ref().map(|g| g.integrated)),
+                tool: compat_tool_env(),
             };
             if let Some(path) = &record_path {
                 let _ = write_json(path, &rec);
@@ -476,6 +492,7 @@ fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
     for (k, v, _) in &plan.env {
         c.env(k, v);
     }
+    c.env(WRAPPED_ENV, "1");
     c
 }
 

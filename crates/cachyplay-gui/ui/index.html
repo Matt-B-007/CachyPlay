@@ -102,6 +102,7 @@
       <a href="#set-pc">PC check</a>
       <a href="#set-obs">OBS game capture</a>
       <a href="#set-kept">Your game settings</a>
+      <a href="#set-compat">Compatibility tool</a>
       <a href="#set-advanced">Advanced</a>
       <a href="#set-about">About &amp; uninstall</a>
     </nav>
@@ -175,6 +176,13 @@
         <p>What CachyPlay applies to each game, written as Steam launch options. Paste a line into the game's Properties → Launch options in Steam to keep it without CachyPlay.</p>
         <ul class="kept-list" id="kept-list"></ul>
         <button type="button" class="secondary" id="export-settings">Save a copy to Desktop</button>
+      </section>
+
+      <section class="setting-block" id="set-compat">
+        <h2>Steam compatibility tool <span class="exp-tag">Experimental</span></h2>
+        <label class="check"><input type="checkbox" id="compat-tool" /> Add CachyPlay to Steam's compatibility tools</label>
+        <p class="muted">CachyPlay then appears in a game's Properties &gt; Compatibility menu next to Proton. Picking it there turns CachyPlay on for that game without closing Steam, and CachyPlay chooses which Proton runs it, so switching Proton is instant too. Steam needs one restart to list it. Windows games only; launch options keep working for everything else.</p>
+        <p class="muted" id="compat-tool-status"></p>
       </section>
 
       <section class="setting-block" id="set-advanced">

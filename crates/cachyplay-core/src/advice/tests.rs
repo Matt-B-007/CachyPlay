@@ -380,6 +380,7 @@ fn matt_nov24() -> Evidence {
         name: name.into(),
         folder: folder.into(),
         display: display.into(),
+        ..Default::default()
     };
     Evidence {
         app_id: "5335510".into(),
@@ -454,6 +455,7 @@ fn halo_nov27(switched: bool) -> Evidence {
         name: name.into(),
         folder: folder.into(),
         display: display.into(),
+        ..Default::default()
     };
     Evidence {
         app_id: "1240440".into(),

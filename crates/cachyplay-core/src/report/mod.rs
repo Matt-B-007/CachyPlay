@@ -266,10 +266,7 @@ pub fn create_with(
 
     // ---------- 00-summary.md ----------
     let mut s = String::new();
-    s.push_str(&format!(
-        "# CachyPlay bug report\n\nCreated: {}\n\n",
-        clicked.strftime("%Y-%m-%d %H:%M:%S")
-    ));
+    s.push_str("# CachyPlay bug report\n\n");
     match game {
         Some(g) => {
             s.push_str(&format!("**Game: {} (AppID {})**", g.name, g.app_id));
@@ -321,7 +318,10 @@ pub fn create_with(
                             None => "CachyPlay (Steam compatibility tool), but no Proton is installed for it to run".into(),
                         }
                     }
-                    (Some(tool), _) => format!("Proton, forced in Steam: {tool}"),
+                    (Some(tool), _) => format!(
+                        "Proton, forced in Steam: {}",
+                        crate::compat::friendly(&tool)
+                    ),
                     (None, Some(_)) => "Proton (Steam's default)".to_string(),
                     (None, None) => "no Proton prefix found (runs natively, or hasn't been started with Proton yet)".to_string(),
                 };
@@ -331,10 +331,21 @@ pub fn create_with(
                     crate::compat::switched_at(c, &g.app_id),
                 ) {
                     s.push_str(&format!(
-                        "- Proton switched by CachyPlay to {tool} on {} (Undo puts the previous one back)\n",
+                        "- Proton switched by CachyPlay to {} on {} (Undo puts the previous one back)\n",
+                        crate::compat::friendly(&tool),
                         at.strftime("%Y-%m-%d %H:%M")
                     ));
                 }
+            }
+            // Changes that haven't happened yet because Steam is open.
+            for a in crate::live::queue(paths)
+                .iter()
+                .filter(|a| a.app_id() == g.app_id)
+            {
+                s.push_str(&format!(
+                    "- Waiting for Steam to close: {}\n",
+                    a.describe(&g.name)
+                ));
             }
             match launches.first() {
                 Some(l) if l.running => {
@@ -581,7 +592,7 @@ pub fn create_with(
             ));
         }
     }
-    if crashmatch::several_programs(&events) {
+    if crashmatch::several_programs_near(&events, &sessions_all) {
         s.push_str("\n**Several different games hit GPU driver errors.** That points to the graphics driver, a Vulkan add-on (layer) that every game loads, or GPU clocks/power, rather than one broken game. Check whether the NVIDIA driver updated around when the problems started (`grep -i 'upgraded nvidia' /var/log/pacman.log`).\n");
         if let Some(g) = game.filter(|g| {
             !events
@@ -741,10 +752,12 @@ pub fn create_with(
                         })
                         .chain(f.args.iter().map(|a| format!("`{a}`")))
                         .collect();
-                    let how = if sg.status == crate::advice::Status::New {
-                        "One-click fix in CachyPlay"
-                    } else {
-                        "Applied by CachyPlay"
+                    // Tried and failed may have been the player's own try in Steam: say what the
+                    // fix sets, not that CachyPlay applied it.
+                    let how = match sg.status {
+                        crate::advice::Status::New => "One-click fix in CachyPlay",
+                        crate::advice::Status::DidntHelp => "What CachyPlay's one-click fix sets",
+                        _ => "Applied by CachyPlay",
                     };
                     s.push_str(&format!(
                         "   - {how} (sets {} for this game only)\n",
@@ -823,7 +836,11 @@ pub fn create_with(
         s.push_str(&general_sections(paths, ctx));
     }
     // The standard header, and what the person wrote, go first.
-    let mut top = String::from("## About this report\n\n");
+    // When it was made comes first, right under the title.
+    let mut top = format!(
+        "Created: {}\n\n## About this report\n\n",
+        clicked.strftime("%Y-%m-%d %H:%M:%S")
+    );
     for (k, v) in header(paths) {
         top.push_str(&format!("- {k}: {v}\n"));
     }
@@ -840,7 +857,9 @@ pub fn create_with(
         }
     }
     let s = match s.split_once('\n') {
-        Some((title, rest)) if title.starts_with("# ") => format!("{title}\n\n{top}\n{rest}"),
+        Some((title, rest)) if title.starts_with("# ") => {
+            format!("{title}\n\n{top}\n{}", rest.trim_start_matches('\n'))
+        }
         _ => format!("{top}\n{s}"),
     };
     files.push(("00-summary.md".into(), crate::possessives(&s)));

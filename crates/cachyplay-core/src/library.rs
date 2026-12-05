@@ -113,6 +113,23 @@ pub struct SystemInfo {
     pub distro: Option<String>,
 }
 
+/// Whether the library the tray icon needs (libayatana-appindicator, or the older
+/// libappindicator) is installed. Without it the tray can't be shown.
+pub fn tray_library_installed() -> bool {
+    [
+        "/usr/lib/libayatana-appindicator3.so.1",
+        "/usr/lib64/libayatana-appindicator3.so.1",
+        "/usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1",
+        "/usr/lib/libappindicator3.so.1",
+        "/usr/lib/x86_64-linux-gnu/libappindicator3.so.1",
+    ]
+    .iter()
+    .any(|p| Path::new(p).exists())
+}
+
+/// The command that installs it.
+pub const TRAY_INSTALL: &str = "sudo pacman -S libayatana-appindicator";
+
 /// What this PC runs, read from system files (no programs are started).
 pub fn system_info(root: &crate::pccheck::Root) -> SystemInfo {
     let gpus = crate::gpus::list(root);
@@ -191,6 +208,9 @@ pub struct GameDetail {
     pub edited_since: bool,
     pub tweaks: Vec<String>,
     pub fix: Option<FixInfo>,
+    /// The Proton the game starts on and whether it runs inside the Steam Linux Runtime (needed by
+    /// Easy Anti-Cheat and BattlEye), when CachyPlay can tell.
+    pub proton_runtime: Option<(String, bool)>,
     pub changes: Vec<ChangeRow>,
     pub pipeline: Vec<PipelineNode>,
     pub launches: Vec<LaunchRecord>,
@@ -417,11 +437,16 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
 fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
     use crate::advice::Light;
     use crate::progress::Stage;
-    let sessions = ctx.steam.sessions();
+    let mut sessions = ctx.steam.sessions();
     let now = crate::clock::now_local();
     // CachyPlay's launch records and the installed Proton builds: the game page's status uses
     // them to tell what made the difference, so the list has to as well.
     let launches = crate::evidence::all_launches(&ctx.paths);
+    crate::compattool::fill_tools(
+        &mut sessions,
+        &launches,
+        &crate::compattool::runs(&ctx.paths),
+    );
     let tools = crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders());
     let plays = ctx.steam.play_records(&ctx.account.account_id);
     for g in games.iter_mut() {
@@ -751,6 +776,8 @@ pub fn detail(ctx: &Ctx, game: &Game, facts: &Facts) -> GameDetail {
         fix_home,
         edited_since: status.as_ref().is_some_and(|s| s.edited_since),
         tweaks: status.map(|s| s.tweaks).unwrap_or_default(),
+        proton_runtime: crate::compat::game_proton(ctx, &game.app_id)
+            .map(|t| (t.display.clone(), crate::compat::in_runtime(&t))),
         fix: recipe.as_ref().map(|r| FixInfo {
             name: r.name.clone(),
             tested: r.tested,

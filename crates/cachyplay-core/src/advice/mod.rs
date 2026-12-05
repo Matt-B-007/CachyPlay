@@ -17,6 +17,7 @@ mod tests;
 
 pub use driver::*;
 pub use insights::*;
+pub use proton::same_tool;
 use proton::*;
 pub use rules::*;
 pub use summary::*;
@@ -58,6 +59,14 @@ pub struct Evidence {
     pub launches: Vec<LaunchRecord>,
     pub fixes: GameFixes,
     pub cachyplay_on: bool,
+    /// Set to CachyPlay in Steam's Compatibility menu: CachyPlay picks the Proton, and switching
+    /// takes effect from the next start with Steam open.
+    pub on_compat_tool: bool,
+    /// Kernels installed besides the running one that can be booted to test (with an NVIDIA
+    /// module, on an NVIDIA PC).
+    pub other_kernels: Vec<crate::kernels::OtherKernel>,
+    /// CachyPlay's compatibility tool is installed in Steam (so a game can be set to it).
+    pub compat_tool_installed: bool,
     /// Steam's own record of this game's play (last start, minutes in all): it reaches back
     /// further than the session log below. None when it wasn't read.
     pub steam_play: Option<crate::steam::PlayRecord>,
@@ -191,7 +200,9 @@ impl Evidence {
         let mut out = Vec::new();
         for e in &self.events {
             // Display errors aren't crashes; they're listed apart in reports.
-            if crashmatch::display_only(e) || !seen.insert(e.program_key()) {
+            if crashmatch::display_only(e)
+                || !seen.insert(crashmatch::program_key_near(e, &self.sessions))
+            {
                 continue;
             }
             out.push(match &e.app_id {

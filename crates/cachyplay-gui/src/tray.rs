@@ -140,15 +140,7 @@ const HOLD: Duration = Duration::from_millis(400);
 /// Whether the tray library this desktop needs is installed (it's loaded when the tray is made;
 /// without it, creating a tray would fail).
 pub fn supported() -> bool {
-    [
-        "/usr/lib/libayatana-appindicator3.so.1",
-        "/usr/lib64/libayatana-appindicator3.so.1",
-        "/usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1",
-        "/usr/lib/libappindicator3.so.1",
-        "/usr/lib/x86_64-linux-gnu/libappindicator3.so.1",
-    ]
-    .iter()
-    .any(|p| std::path::Path::new(p).exists())
+    cachyplay_core::library::tray_library_installed()
 }
 
 /// Show or remove the tray icon to match the setting. Runs on the main thread.
@@ -167,7 +159,7 @@ pub fn apply(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
         return Ok(());
     }
     if !supported() {
-        return Err("The tray icon needs libayatana-appindicator. Install it with: sudo pacman -S libayatana-appindicator. Until then, CachyPlay uses desktop notifications.".into());
+        return Err(format!("The tray icon needs libayatana-appindicator. Install it with: {}. Until then, CachyPlay uses desktop notifications.", cachyplay_core::library::TRAY_INSTALL));
     }
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};

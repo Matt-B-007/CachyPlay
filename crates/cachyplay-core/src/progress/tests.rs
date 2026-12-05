@@ -935,3 +935,28 @@ fn a_start_before_cachyplay_was_on_asks_for_one_more() {
     ev.cachyplay_on = false;
     assert_eq!(started_before_on(&ev), None);
 }
+
+/// Halo, Dec 5: a fresh shader cache went on, and the next start was on another Proton too. Both
+/// are named, without quotes around the pair.
+#[test]
+fn a_fix_and_a_proton_change_before_one_start_are_both_named() {
+    let mut ev = with_fix(halo(), "2026-11-26 09:00:00");
+    ev.fixes.fixes[0].label = "Fresh shader cache".into();
+    ev.fixes.fixes[0].id = "shader_cache".into();
+    let mut before = session("2026-11-26 08:50:00", 3);
+    before.tool = Some("GE-Proton11-16-x86_64".into());
+    let mut after = session("2026-11-26 09:01:00", 7);
+    after.tool = Some("proton-cachyos-slr".into());
+    ev.sessions.push(before);
+    ev.sessions.push(after);
+    ev.events.push(crash("2026-11-26 09:08:00"));
+    let p = progress(&ev, t(NOW));
+    assert!(
+        p.headline
+            .starts_with("Crashed again after 2 changes at once (")
+            && p.headline.contains("Fresh shader cache")
+            && p.headline.contains("Switch to proton-cachyos-slr"),
+        "{}",
+        p.headline
+    );
+}

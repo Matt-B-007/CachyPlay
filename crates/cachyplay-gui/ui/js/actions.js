@@ -35,6 +35,14 @@ function viaTool(appId) {
 
 async function compatAction(cmd, args) {
   if (cmd === "switch_compat_tool" && !(await okToStack(args.appId))) return;
+  // Back to a Proton the game already crashed on: say so before switching.
+  const crashed = cmd === "switch_compat_tool" && ((insightsFor(args.appId) || {}).crashed_protons || []).find(([n]) => n === args.name);
+  if (crashed) {
+    const game = (state.overview.games.find((g) => g.app_id === args.appId) || {}).name || "This game";
+    const times = crashed[1] === 1 ? "once" : `${crashed[1]} times`;
+    if (!(await confirmDialog("Switch to a Proton it crashed on?",
+      `${game} already crashed on ${args.name} ${times}, so it's unlikely to help. Switch anyway?`, "Switch anyway"))) return;
+  }
   try {
     if (canQueueNow() && !viaTool(args.appId)) {
       const action = cmd === "undo_compat_tool" ? { action: "undo_tool", app_id: args.appId } : { action: "switch_tool", app_id: args.appId, tool: args.name };

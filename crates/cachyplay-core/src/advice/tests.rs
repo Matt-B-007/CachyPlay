@@ -1105,3 +1105,140 @@ fn display_errors_and_nameless_programs_in_the_crash_list() {
         ]
     );
 }
+
+/// Halo, Dec 5: crashed on proton-cachyos, GE-Proton11-11 and GE-Proton11-16, with the LTS kernel
+/// installed and the game set to CachyPlay in Steam.
+fn halo_dec5() -> Evidence {
+    let mut ev = halo_nov27(false);
+    let tool = |name: &str| crate::compat::Tool {
+        name: name.into(),
+        folder: format!("{name}-x86_64"),
+        display: name.into(),
+        ..Default::default()
+    };
+    for n in ["GE-Proton11-14", "GE-Proton11-15", "GE-Proton11-16"] {
+        ev.tools.push(tool(n));
+    }
+    let start = at(2026, 11, 26, 20, 0, 0);
+    ev.sessions.push(crashmatch::Session {
+        app_id: "1240440".into(),
+        start,
+        end: Some(start + crate::clock::mins(3)),
+        source: "Steam",
+        tool: Some("GE-Proton11-16-x86_64".into()),
+        settings: vec![],
+        args: vec![],
+    });
+    ev.events.push(CrashEvent {
+        at: start + crate::clock::mins(3) - crate::clock::secs(5),
+        app_id: Some("1240440".into()),
+        faults: vec![crashmatch::GpuFault {
+            at: start + crate::clock::mins(3) - crate::clock::secs(5),
+            xid: Some(109),
+            ..Default::default()
+        }],
+    });
+    ev.forced_tool = None;
+    ev
+}
+
+#[test]
+fn after_several_protons_crash_it_points_below_proton() {
+    let mut ev = halo_dec5();
+    let s = suggest(&ev);
+    let compat = s.iter().find(|x| x.id == "compat_tool").unwrap();
+    // A build between two that crashed (11-14, 11-15) comes after one that's different.
+    assert_eq!(
+        compat.switch_tool.as_ref().map(|t| t.name.as_str()),
+        Some("proton_experimental"),
+        "{}",
+        compat.title
+    );
+    assert!(
+        compat
+            .why
+            .join(" ")
+            .contains("3 different versions crashed"),
+        "{:?}",
+        compat.why
+    );
+    // No LTS kernel installed: no kernel suggestion.
+    assert!(!s.iter().any(|x| x.id == "other_kernel"));
+    ev.other_kernels = vec![crate::kernels::OtherKernel {
+        package: "linux-cachyos-lts".into(),
+        release: "6.18.66-2-cachyos-lts".into(),
+    }];
+    let s = suggest(&ev);
+    let ids: Vec<&str> = s.iter().map(|x| x.id.as_str()).collect();
+    let k = ids
+        .iter()
+        .position(|i| *i == "other_kernel")
+        .expect("kernel test offered");
+    let p = ids.iter().position(|i| *i == "compat_tool").unwrap();
+    assert!(
+        k < p,
+        "the kernel test comes before another Proton: {ids:?}"
+    );
+    assert!(s[k].title.contains("linux-cachyos-lts"));
+}
+
+#[test]
+fn games_on_the_cachyplay_tool_switch_with_steam_open() {
+    let mut ev = halo_dec5();
+    ev.on_compat_tool = true;
+    let c = suggest(&ev)
+        .into_iter()
+        .find(|x| x.id == "compat_tool")
+        .unwrap();
+    assert!(
+        c.steps[0].starts_with("Press Switch below"),
+        "{:?}",
+        c.steps
+    );
+    assert!(!c.steps.join(" ").contains("Properties"), "{:?}", c.steps);
+    // Not on it: Steam's own way, Apply now, and how to stop needing restarts.
+    ev.on_compat_tool = false;
+    let c = suggest(&ev)
+        .into_iter()
+        .find(|x| x.id == "compat_tool")
+        .unwrap();
+    let all = c.steps.join(" ");
+    assert!(
+        all.contains("Properties") && all.contains("Apply now"),
+        "{all}"
+    );
+    assert!(all.contains("Settings › Compatibility tool"), "{all}");
+    assert!(!all.contains("close Steam first"), "{all}");
+}
+
+#[test]
+fn easy_anti_cheat_isnt_offered_for_gpu_hangs() {
+    let mut ev = halo_dec5();
+    ev.anti_cheat = Some(crate::insights::AntiCheat {
+        kind: "Easy Anti-Cheat".into(),
+        blocks_linux: false,
+    });
+    assert!(!suggest(&ev).iter().any(|x| x.id == "anti_cheat"));
+}
+
+#[test]
+fn a_crash_after_the_switch_isnt_called_one_from_before_it() {
+    // GE-Proton11-15, Dec 5: never run before the switch; the one crash came after it.
+    let mut ev = halo_dec5();
+    ev.switched_tool = Some("GE-Proton11-16".into());
+    ev.switched_at = Some(at(2026, 11, 26, 19, 59, 0));
+    let c = suggest(&ev)
+        .into_iter()
+        .find(|x| x.id == "compat_tool")
+        .unwrap();
+    assert!(
+        !c.why.join(" ").contains("before the switch"),
+        "{:?}",
+        c.why
+    );
+    assert_eq!(
+        c.status,
+        Status::DidntHelp,
+        "it crashed after the switch: didn't help"
+    );
+}

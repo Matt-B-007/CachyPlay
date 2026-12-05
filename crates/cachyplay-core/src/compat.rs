@@ -174,6 +174,25 @@ pub fn via_cachyplay(ctx: &Ctx, app_id: &str) -> bool {
     ctx.steam.compat_tool(app_id).as_deref() == Some(crate::compattool::NAME)
 }
 
+/// The Proton a game starts on, when CachyPlay can tell: the one CachyPlay picks for a game set to
+/// it in Steam, or the one forced in Steam. None for Steam's default.
+pub fn game_proton(ctx: &Ctx, app_id: &str) -> Option<Tool> {
+    let tools = installed(&ctx.steam.root, &ctx.steam.library_folders());
+    if via_cachyplay(ctx, app_id) {
+        return crate::compattool::resolve(&ctx.paths, app_id, &tools);
+    }
+    let name = ctx.steam.compat_tool(app_id)?;
+    tools
+        .into_iter()
+        .find(|t| t.name == name || t.folder == name)
+}
+
+/// Whether a Proton runs games inside the Steam Linux Runtime (its manifest asks for one), as
+/// Easy Anti-Cheat and BattlEye need.
+pub fn in_runtime(tool: &Tool) -> bool {
+    crate::compattool::manifest(&tool.path).is_some_and(|m| m.runtime.is_some())
+}
+
 /// Force `app_id` to use `tool`. Remembers what it was before, for undo.
 pub fn switch(ctx: &Ctx, app_id: &str, tool: &Tool) -> Result<()> {
     if via_cachyplay(ctx, app_id) {

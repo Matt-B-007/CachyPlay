@@ -70,6 +70,8 @@ pub fn plain_label(id: &str) -> Option<&'static str> {
     match id {
         "nvidia_raw_access_chains" => Some("New NVIDIA graphics feature off"),
         "disable_vulkan_layers" => Some("Graphics add-ons off"),
+        // It's taken off as the start it's for begins: "temporary" didn't say for how long.
+        "capture_proton_log" => Some("Detailed Proton log (next start only)"),
         _ => None,
     }
 }

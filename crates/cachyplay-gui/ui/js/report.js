@@ -75,7 +75,8 @@ async function reportSave() {
 async function reportCopy() {
   const saved = await ensureSaved();
   if (!saved) return;
-  await copyText(saved.text, `Copied. The full report (with logs) is ${saved.name}.`);
+  await copyText(saved.text, "Report copied. The logs are in the saved file.",
+    { label: "Show in folder", run: () => invoke("open_folder", { path: saved.folder }) });
   renderReports();
 }
 
@@ -99,7 +100,8 @@ async function sendTo(where) {
     const repo = (state.appInfo && state.appInfo.repo) || "Matt-B-007/CachyPlay";
     await openUrl(`https://github.com/${repo}/issues/new?title=${encodeURIComponent(summary)}&body=${encodeURIComponent(body)}`);
   } else {
-    await copyText(`${summary}\n\n${said}`, `Copied. Paste it into your post and attach ${saved.name}.`);
+    await copyText(`${summary}\n\n${said}`, "Copied. Paste it into your post and attach the saved file.",
+      { label: "Show in folder", run: () => invoke("open_folder", { path: saved.folder }) });
     await openUrl(where === "nvidia" ? "https://forums.developer.nvidia.com/c/gpu-graphics/linux/148" : r.discussions);
   }
   toast(`Attach ${saved.name} to your post.`, "info", { label: "Show in folder", run: () => invoke("open_folder", { path: saved.folder }) });

@@ -32,7 +32,7 @@ pub(crate) fn install_proton_steps(tools: &[crate::compat::Tool]) -> Vec<String>
 
 /// Whether two Proton names mean the same build: Steam's internal name, the folder name in launch
 /// commands, or its friendly form ("GE-Proton11-12-x86_64" = "GE-Proton11-12").
-pub(crate) fn same_tool(a: &str, b: &str) -> bool {
+pub fn same_tool(a: &str, b: &str) -> bool {
     let norm = |x: &str| crate::compat::friendly(x).to_ascii_lowercase();
     norm(a) == norm(b)
 }
@@ -40,10 +40,18 @@ pub(crate) fn same_tool(a: &str, b: &str) -> bool {
 /// The Proton builds this game's GPU driver crashes happened on (folder names, with how many
 /// crashes), from every start Steam logged, not just the latest run of failures.
 pub(crate) fn crashed_on(ev: &Evidence) -> Vec<(String, usize)> {
+    crashed_on_before(ev, None)
+}
+
+/// The same, counting only starts that began before `cut` (when given).
+pub(crate) fn crashed_on_before(
+    ev: &Evidence,
+    cut: Option<crate::clock::DateTime>,
+) -> Vec<(String, usize)> {
     let all: Vec<&CrashEvent> = ev.events.iter().collect();
     let mut out: Vec<(String, usize)> = Vec::new();
     for r in ev.runs(&all) {
-        if r.outcome != history::Outcome::Crashed {
+        if r.outcome != history::Outcome::Crashed || cut.is_some_and(|c| r.session.start >= c) {
             continue;
         }
         let Some(t) = &r.session.tool else { continue };
@@ -95,6 +103,26 @@ pub(crate) fn compat_suggestion(
             ev.game_name
         )
     };
+    // How to switch. A game set to CachyPlay in Steam switches from its next start, with Steam
+    // open; picking another Proton in Steam would take it off CachyPlay, so that isn't offered.
+    let switch_steps = |display: &str| -> Vec<String> {
+        if ev.on_compat_tool {
+            return vec![format!(
+                "Press Switch below. {} is set to CachyPlay in Steam, so it starts on {display} next time, with Steam open. Undo puts it back.",
+                ev.game_name
+            )];
+        }
+        let mut steps = vec![
+            manual(display),
+            "Or press Switch below. If Steam is open, Apply now restarts it to make the change. Undo puts it back.".into(),
+        ];
+        steps.push(if ev.compat_tool_installed {
+            format!("To switch without restarting Steam from now on: in Steam, pick CachyPlay in {}'s Compatibility menu once.", ev.game_name)
+        } else {
+            "To switch without restarting Steam from now on: Settings › Compatibility tool adds CachyPlay to Steam (experimental); set the game to it once.".into()
+        });
+        steps
+    };
 
     // Already switched by CachyPlay: report how it went, offer Undo.
     if let Some(name) = &ev.switched_tool {
@@ -134,8 +162,13 @@ pub(crate) fn compat_suggestion(
             .collect();
         // Switched to the Proton it was already crashing on: nothing to test, it's ruled out.
         let before = tool.as_ref().and_then(|t| {
-            let n = crashed_with(t)?;
             let since = ev.switched_at?;
+            // Only crashes from before the switch: one after it is the test failing, not a reason
+            // the switch couldn't have helped.
+            let n = crashed_on_before(ev, Some(since))
+                .iter()
+                .find(|(f, _)| same_tool(f, &t.folder) || same_tool(f, &t.name))
+                .map(|(_, n)| *n)?;
             let after = ev
                 .events
                 .iter()
@@ -223,11 +256,26 @@ pub(crate) fn compat_suggestion(
                 || (tried.is_empty() && crashed.is_empty())
         })
         .collect();
+    // A build between two of the same kind that both crashed (GE-Proton11-15 between 11-11 and
+    // 11-16) is the least likely to differ: it goes last.
+    let sandwiched = |t: &crate::compat::Tool| {
+        let fam = crate::compat::family(&t.name);
+        let v = crate::compat::version_key(&t.name);
+        let same: Vec<_> = crashed
+            .iter()
+            .filter(|(f, _)| crate::compat::family(f) == fam)
+            .map(|(f, _)| crate::compat::version_key(f))
+            .collect();
+        same.iter().any(|x| *x < v) && same.iter().any(|x| *x > v)
+    };
     // Newest first within each family: GE-Proton11-12 before GE-Proton10-25.
     candidates.sort_by(|a, b| {
-        rank(a).cmp(&rank(b)).then_with(|| {
-            crate::compat::version_key(&b.name).cmp(&crate::compat::version_key(&a.name))
-        })
+        sandwiched(a)
+            .cmp(&sandwiched(b))
+            .then_with(|| rank(a).cmp(&rank(b)))
+            .then_with(|| {
+                crate::compat::version_key(&b.name).cmp(&crate::compat::version_key(&a.name))
+            })
     });
 
     if let Some(next) = candidates.first() {
@@ -246,11 +294,12 @@ pub(crate) fn compat_suggestion(
                 ));
             }
         }
-        let long_shot = failed.len() >= 2;
+        // Crashes on Protons picked in Steam count too, not only CachyPlay's switches.
+        let different = failed.len().max(crashed.len());
+        let long_shot = failed.len() >= 2 || crashed.len() >= 3;
         if long_shot {
             why.push(format!(
-                "{} different versions failed the same way, so Proton probably isn't the cause. Still, it's quick to rule out.",
-                failed.len()
+                "{different} different versions crashed the same way, so Proton probably isn't the cause. Still, it's quick to rule out."
             ));
         } else if why.is_empty() {
             why.push("Some games only work with certain Proton versions.".into());
@@ -265,10 +314,7 @@ pub(crate) fn compat_suggestion(
             id: "compat_tool".into(),
             title: format!("Try {} for this game", next.display),
             why,
-            steps: vec![
-                manual(&next.display),
-                "Or use the Switch button below (close Steam first). Undo puts it back.".into(),
-            ],
+            steps: switch_steps(&next.display),
             priority: if long_shot { 55 } else { 22 },
             switch_tool: Some((*next).clone()),
             ..Default::default()

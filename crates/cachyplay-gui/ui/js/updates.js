@@ -251,7 +251,8 @@ function chooseDialog(title, text, choices, cancelLabel = "Cancel") {
   });
 }
 
-const UNDO_REASONS = [["worse", "It made things worse", "danger-btn"], ["didnt_help", "It didn't help"], ["testing", "Just testing"]];
+// "Didn't help" first: a game that crashes as it did before wasn't made worse by the change.
+const UNDO_REASONS = [["didnt_help", "It didn't help"], ["worse", "It made things worse", "danger-btn"], ["testing", "Just testing"]];
 
 async function undoChange(appId, item) {
   let reason = "testing";
@@ -265,7 +266,7 @@ async function undoChange(appId, item) {
     if (!go) return;
   }
   if (!item.temporary) {
-    reason = await chooseDialog(`Undo "${item.label}"?`, "Why? \"Made things worse\" and \"Didn't help\" cross it off for this game so it isn't suggested again. \"Just testing\" doesn't.", UNDO_REASONS);
+    reason = await chooseDialog(`Undo "${item.label}"?`, "Why? \"Didn't help\" and \"Made things worse\" cross it off for this game so it isn't suggested again. Choose \"Made things worse\" only if the game got worse than before, such as crashing sooner. If it crashed with this on, it stays crossed off either way.", UNDO_REASONS);
     if (!reason) return;
   }
   try {

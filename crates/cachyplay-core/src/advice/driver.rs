@@ -43,6 +43,30 @@ pub struct DriverContext<'a> {
     pub after: Vec<&'a DriverUpdate>,
 }
 
+/// A newer driver version installed after the crashes began, with the game crashing on it too:
+/// "The driver updated again on Dec 2 (… → 620.85.02), and it still crashes, so the newer driver
+/// didn't fix it."
+pub fn still_crashing_note(ev: &Evidence, c: &DriverContext) -> Option<String> {
+    let newer = c
+        .after
+        .iter()
+        .filter(|u| !u.package.starts_with("linux") && base(&u.from) != base(&u.to))
+        .max_by_key(|u| u.at)?;
+    let crashed_since = ev
+        .events
+        .iter()
+        .any(|e| e.app_id.as_deref() == Some(ev.app_id.as_str()) && e.at > newer.at);
+    crashed_since.then(|| {
+        format!(
+            "The driver updated again on {} ({} {} → {}), and it still crashes, so the newer driver didn't fix it.",
+            newer.at.strftime("%b %-d"),
+            newer.package,
+            base(&newer.from),
+            base(&newer.to)
+        )
+    })
+}
+
 /// "620.85.02" from "620.85.02-1": a rebuild of the same version isn't a driver change.
 fn base(v: &str) -> String {
     v.rsplit_once('-')

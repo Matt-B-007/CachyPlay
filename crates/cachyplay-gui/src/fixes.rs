@@ -29,10 +29,30 @@ pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResu
     let p = paths()?;
     let c = ctx(&p)?;
     let reason = Some(reason.as_str()).filter(|r| ["worse", "didnt_help", "testing"].contains(r));
-    let _ = cachyplay_core::tries::record_off(&p, &app_id, &id, reason);
+    // A change that was on when the game crashed stays crossed off, whatever the reason given.
+    let crashes: Vec<_> = game_of(&c, &app_id)
+        .map(|g| {
+            cachyplay_core::advice::gather(&c, &g, &cachyplay_core::evidence::kernel_logs())
+                .events
+                .iter()
+                .filter(|e| e.app_id.as_deref() == Some(app_id.as_str()))
+                .map(|e| e.at)
+                .collect()
+        })
+        .unwrap_or_default();
+    let ruled_before = cachyplay_core::tries::load(&p, &app_id)
+        .ruled_out(&id)
+        .is_some();
+    let _ = cachyplay_core::tries::record_off_after(&p, &app_id, &id, reason, &crashes);
+    let crossed_off = !ruled_before
+        && cachyplay_core::tries::load(&p, &app_id)
+            .ruled_out(&id)
+            .is_some();
     let msg = if id.starts_with("proton:") {
-        if cachyplay_core::live::steam_state(&c.proc_root)
-            != cachyplay_core::live::SteamState::Closed
+        // A game set to CachyPlay in Steam goes back at once; otherwise Steam has to be closed.
+        if !cachyplay_core::compat::via_cachyplay(&c, &app_id)
+            && cachyplay_core::live::steam_state(&c.proc_root)
+                != cachyplay_core::live::SteamState::Closed
         {
             let g = game_of(&c, &app_id)?;
             let what = cachyplay_core::live::Action::UndoTool {
@@ -57,9 +77,10 @@ pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResu
         cachyplay_core::fixes::remove(&p, &app_id, &id).map_err(|e| format!("{e:#}"))?;
         "Undone. The game starts without it next time.".to_string()
     };
-    Ok(match reason {
-        Some("worse") | Some("didnt_help") => format!("{msg} It's crossed off for this game."),
-        _ => msg,
+    Ok(if crossed_off {
+        format!("{msg} It's crossed off for this game.")
+    } else {
+        msg
     })
 }
 

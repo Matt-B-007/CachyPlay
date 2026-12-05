@@ -14,7 +14,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         .filter(|e| !crashmatch::display_only(e))
         .cloned()
         .collect();
-    let several = crashmatch::several_programs(&gpu_events);
+    let several = crashmatch::several_programs_near(&gpu_events, &ev.sessions);
     let gpu_trouble = !game_events.is_empty()
         || several
         || ev
@@ -209,6 +209,43 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         });
     }
 
+    // 0b. Another kernel is installed (the LTS one, usually) with its NVIDIA module: booting it is
+    //     the cheapest test of whether a kernel or NVIDIA module update caused GPU hangs. Offered
+    //     when the hangs started after a kernel update, or have survived several Protons.
+    if let Some(k) = ev.other_kernels.first() {
+        let crashes = ev.game_events().len();
+        let after_kernel = super::driver_context(ev)
+            .and_then(|c| c.closest)
+            .is_some_and(|u| u.package.starts_with("linux"));
+        let protons = super::proton::crashed_on(ev).len();
+        if crashes >= 3 && (after_kernel || protons >= 3) {
+            let mut why = Vec::new();
+            if after_kernel {
+                why.push("The crashes started after a kernel update, which rebuilds the NVIDIA module with it.".to_string());
+            }
+            if protons >= 3 {
+                why.push(format!("It crashed the same way on {protons} different Proton versions, so the cause is likely below Proton: the kernel, the driver or the card."));
+            }
+            why.push(format!(
+                "{} ({}) is installed with its own NVIDIA module, so booting it tests a different kernel without downgrading anything.",
+                k.package, k.release
+            ));
+            out.push(Suggestion {
+                id: "other_kernel".into(),
+                title: format!("Test once on your other kernel ({})", k.package),
+                why,
+                steps: vec![
+                    format!("Restart, and pick {} in the boot menu.", k.package),
+                    "Start the game from Steam and play past a clean run's length.".into(),
+                    format!("If it holds, the newer kernel or its NVIDIA module is the cause: keep using {} for now and report it to CachyOS (and NVIDIA) with a CachyPlay bug report. If it crashes the same way, the kernel isn't the cause.", k.package),
+                ],
+                priority: 15,
+                confidence: Confidence::Possible,
+                ..Default::default()
+            });
+        }
+    }
+
     // 0. It worked, the game updated, and it has failed every start since: the update is the
     //    most likely cause, more than a driver that other games still run fine on.
     let mut update_rule = false;
@@ -374,12 +411,15 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             ));
             if let Some(v) = c.version_change.filter(|v| !std::ptr::eq(*v, u)) {
                 why.push(format!(
-                    "The driver itself last changed on {} ({} {} → {}).",
+                    "Before that crash, the driver itself last changed on {} ({} {} → {}).",
                     v.at.strftime("%b %-d"),
                     v.package,
                     v.from,
                     v.to
                 ));
+            }
+            if let Some(note) = super::driver::still_crashing_note(ev, c) {
+                why.push(note);
             }
             if let Some(note) = ran_after_note(c) {
                 why.push(note);
@@ -520,7 +560,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             id: "capture_proton_log".into(),
             title: "Record a detailed log next time you play".into(),
             why: vec!["There's no Proton log yet, so the game's own view of the crash is missing.".into()],
-            fix: Some(fix("capture_proton_log", "Detailed Proton log (temporary)", &[("PROTON_LOG", "1")], &[], true)),
+            fix: Some(fix("capture_proton_log", "Detailed Proton log (next start only)", &[("PROTON_LOG", "1")], &[], true)),
             steps: vec!["After the next crash, save a bug report for this game, then undo this (the log gets big).".into()],
             status: ev.status_of("capture_proton_log"),
             priority: 40,
@@ -653,7 +693,10 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
 
     // 9. Anti-cheat that blocks Linux: say so before anyone wastes time on fixes.
     if let Some(a) = &ev.anti_cheat {
-        if a.blocks_linux || trouble_here || failed_launches > 0 {
+        // A game that plays for minutes and then hangs the graphics card got past its anti-cheat:
+        // that's not what's wrong, so it isn't offered for GPU crashes.
+        let gpu_crashes_only = !ev.game_events().is_empty();
+        if a.blocks_linux || failed_launches > 0 || (trouble_here && !gpu_crashes_only) {
             out.push(Suggestion {
                 id: "anti_cheat".into(),
                 title: if a.blocks_linux {

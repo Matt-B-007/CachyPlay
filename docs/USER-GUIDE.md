@@ -41,6 +41,16 @@ fix you can undo, and checks that the fix really works.
 CachyPlay reads the crash from the kernel log and the game's logs, and suggests the fix most likely
 to help. **Fix it** applies it; you can undo it any time.
 
+- **Undoing a fix** asks why: *It didn't help*, *It made things worse* (only if the game got worse
+  than before, such as crashing sooner) or *Just testing*. A fix that was on when the game crashed
+  stays crossed off for that game whatever you choose, so it isn't suggested again as new.
+- **Changing more than one thing before a start** (a fix and another Proton, say): the status names
+  both, and a crash rules out both.
+- **Switching back to a Proton the game already crashed on** asks first.
+- **When several Protons crash the same way**, the cause is likely below Proton. If you have
+  another kernel installed with its NVIDIA module (the LTS kernel, usually), CachyPlay suggests
+  booting it once for a test before anything bigger, such as going back to a snapshot.
+
 Then play normally. A **clean run** is a start that runs long enough without a crash: longer than
 the game used to last. After three clean runs, the fix is confirmed and the game shows *Works with
 a fix* (two clean runs adding up to an hour confirm it too). When that happens, CachyPlay tells
@@ -86,6 +96,13 @@ or the game's server.
 **Report a problem** saves a zip file to your Desktop with what's needed to look into it, with
 personal details taken out. Attach it wherever you ask for help: the game's Steam discussions, the
 developer's Discord, or NVIDIA's Linux forum.
+
+## Tray icon
+
+Settings › General › tray shows CachyPlay's status in the system tray. It needs
+libayatana-appindicator; if that isn't installed, Settings says so under the checkbox with a **Copy
+command** button (`sudo pacman -S libayatana-appindicator`), and the icon appears by itself once
+it's installed. Until then CachyPlay uses desktop notifications.
 
 ## Notices
 
@@ -149,7 +166,12 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
    specific Steam Play compatibility tool" › pick **CachyPlay**. CachyPlay is now on for that
    game, without closing Steam.
 4. From then on, CachyPlay picks the Proton: the newest proton-cachyos, GE-Proton or Proton
-   Experimental, until a fix switches it. Switching Proton happens at once, with Steam open.
+   Experimental that the game hasn't crashed on, until a fix switches it. Switching Proton happens
+   at once, with Steam open: use **Switch** in CachyPlay, not Steam's Compatibility menu (picking
+   another Proton there takes the game off CachyPlay).
+
+For a game that isn't set to CachyPlay, a Proton suggestion also says how to set it up, so later
+switches don't need a Steam restart.
 
 To stop, pick a Proton for the game in Steam again, then turn the setting off. The setting can't
 be turned off while games are still set to CachyPlay.

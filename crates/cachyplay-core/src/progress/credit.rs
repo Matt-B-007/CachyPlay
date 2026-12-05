@@ -120,7 +120,8 @@ pub(super) fn factors(ev: &Evidence, s: &Session) -> Vec<(String, Option<String>
     if let Some(l) = launch_for(ev, s) {
         for a in &l.applied {
             if let Some(label) = a.strip_prefix("Fix: ") {
-                if !label.contains("(temporary)") {
+                // One-start diagnostics change nothing about the game ("(temporary)" before beta.35).
+                if !label.contains("(temporary)") && !label.contains("(next start only)") {
                     add_factor(&mut out, label.to_string(), None);
                 }
             }

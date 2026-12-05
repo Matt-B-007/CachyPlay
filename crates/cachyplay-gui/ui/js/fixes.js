@@ -149,6 +149,13 @@ function yourSettingsCard(d) {
     !s.enabled ? h("p", { class: "s-note warn" }, "CachyPlay is off for this game, so these aren't used until it's on.") : null);
 }
 
+/* After a note that says the game needs a Steam Linux Runtime Proton: whether its Proton is one. */
+function runtimeNote(d) {
+  if (!/Steam Linux Runtime/.test(d.fix.notes) || !d.proton_runtime) return null;
+  const [name, ok] = d.proton_runtime;
+  return ok ? ` ✓ ${name} is one, so you're set.` : ` ${name} isn't one: pick a Proton that runs in the Steam Linux Runtime (proton-cachyos-slr, a recent GE-Proton or Proton Experimental) for multiplayer.`;
+}
+
 function settingsTab(d) {
   const s = d.summary;
   const rows = d.changes.flatMap((c) => [
@@ -168,7 +175,7 @@ function settingsTab(d) {
     !d.fix ? h("p", { class: "note" }, d.changes.length > 1
       ? "CachyPlay has no ready-made fix file for this game; what's listed above is what you applied yourself."
       : "CachyPlay has no ready-made fix file for this game yet. It still records each start and helps with bug reports.") : null,
-    d.fix && d.fix.notes ? h("p", { class: "note" }, d.fix.notes) : null)];
+    d.fix && d.fix.notes ? h("p", { class: "note" }, d.fix.notes, runtimeNote(d)) : null)];
 
   if (d.graphics_card) out.push(cardCard(d));
   out.push(obsCard(d));

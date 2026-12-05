@@ -287,6 +287,13 @@ fn reports_say_how_cachyplay_runs_the_game_and_what_the_pc_has() {
     .unwrap();
     let ctx = f.ctx();
     crate::compattool::choose(&f.paths(), "1240440", "GE-Proton11-16").unwrap();
+    crate::live::enqueue(
+        &f.paths(),
+        crate::live::Action::Disable {
+            app_id: "1240440".into(),
+        },
+    )
+    .unwrap();
     let game = ctx.steam.find_game("1240440").unwrap();
     let r = create(&f.paths(), Some(&ctx), Some(&game)).unwrap();
     let text = &r.text;
@@ -313,6 +320,18 @@ fn reports_say_how_cachyplay_runs_the_game_and_what_the_pc_has() {
         text.contains("Steam compatibility tool (experimental) off"),
         "{text}"
     );
-    // On, never started through CachyPlay: not "still running, or hung".
-    assert!(!text.contains("hung"), "{text}");
+    // When it was made comes right under the title.
+    assert!(
+        text.starts_with("# CachyPlay bug report\n\nCreated: "),
+        "{text}"
+    );
+    assert!(
+        text.contains("- Waiting for Steam to close: Turn CachyPlay off for Halo Infinite"),
+        "{text}"
+    );
+    // On, never started through CachyPlay: not "still running, or hung". (The word "hung" itself
+    // can appear: the report includes the PC's real kernel log, and an Xid 109 is explained as
+    // "the game's graphics work hung".)
+    assert!(!text.contains("still running, or hung"), "{text}");
+    assert!(!text.contains("may still be running"), "{text}");
 }

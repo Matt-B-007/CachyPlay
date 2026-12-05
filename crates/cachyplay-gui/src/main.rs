@@ -310,6 +310,7 @@ fn main() {
             app_settings,
             set_app_setting,
             desktop_theme,
+            tray_library,
             open_url,
             apply_fix,
             game_settings_all,

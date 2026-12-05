@@ -111,7 +111,7 @@ pub fn driver_timeline(ev: &crate::advice::Evidence) -> Option<String> {
     );
     if let Some(v) = c.version_change.filter(|v| !std::ptr::eq(*v, u)) {
         line.push_str(&format!(
-            " The driver version last changed on {} ({} {} → {}).",
+            " Before that crash, the driver version last changed on {} ({} {} → {}).",
             v.at.strftime("%b %-d"),
             v.package,
             v.from,
@@ -119,6 +119,10 @@ pub fn driver_timeline(ev: &crate::advice::Evidence) -> Option<String> {
         ));
     }
     if let Some(note) = crate::advice::ran_after_note(&c) {
+        line.push(' ');
+        line.push_str(&note);
+    }
+    if let Some(note) = crate::advice::still_crashing_note(ev, &c) {
         line.push(' ');
         line.push_str(&note);
     }
@@ -136,7 +140,7 @@ pub(super) fn general_sections(paths: &Paths, ctx: Option<&Ctx>) -> String {
             crate::advice::Light::Red => "Not working",
             crate::advice::Light::Yellow => "Trying a fix",
             crate::advice::Light::Green => "Runs fine",
-            crate::advice::Light::Grey => "Not played lately",
+            crate::advice::Light::Grey => "Not sure yet",
         };
         let mut games: Vec<_> = o
             .games

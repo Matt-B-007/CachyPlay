@@ -19,6 +19,7 @@ pub mod housekeeping;
 pub mod insights;
 pub mod install;
 pub mod keep;
+pub mod kernels;
 pub mod launch_options;
 pub mod library;
 pub mod live;

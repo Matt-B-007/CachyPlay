@@ -69,7 +69,11 @@ pub fn gather(
         .collect();
     let mut sessions = ctx.steam.sessions();
     // Starts through CachyPlay as Steam's compatibility tool: the Proton is in CachyPlay's record.
-    crate::compattool::fill_tools(&mut sessions, &crate::evidence::all_launches(paths));
+    crate::compattool::fill_tools(
+        &mut sessions,
+        &crate::evidence::all_launches(paths),
+        &crate::compattool::runs(paths),
+    );
     let performance = {
         let mine: Vec<&crate::crashmatch::Session> = sessions
             .iter()
@@ -100,7 +104,7 @@ pub fn gather(
         .collect();
     let status = ctx.status(game).ok();
     let worked_elsewhere = worked_elsewhere(ctx, game, &sessions);
-    Evidence {
+    let ev = Evidence {
         app_id: game.app_id.clone(),
         game_name: game.name.clone(),
         game_updated: game
@@ -111,7 +115,17 @@ pub fn gather(
         events,
         names,
         layers: vklayers::detect(&paths.home),
-        driver_updates: crate::evidence::read_driver_updates(),
+        // Only this PC's graphics driver and the kernel it runs: Mesa updates on an NVIDIA PC, or
+        // the LTS kernel when it isn't booted, can't have caused anything.
+        driver_updates: {
+            let root = crate::pccheck::Root::system();
+            let nvidia = crate::kernels::nvidia_loaded(&root);
+            let running = crate::kernels::running_package(&root);
+            crate::evidence::read_driver_updates()
+                .into_iter()
+                .filter(|u| crate::kernels::relevant(&u.package, nvidia, running.as_deref()))
+                .collect()
+        },
         log_findings,
         proton_layer,
         has_proton_log: proton_log.is_some(),
@@ -130,6 +144,12 @@ pub fn gather(
         launches,
         fixes: crate::fixes::load(paths, &game.app_id),
         cachyplay_on: status.as_ref().map(|s| s.applied).unwrap_or(false),
+        on_compat_tool: status.as_ref().is_some_and(|s| s.via_compat_tool),
+        other_kernels: {
+            let root = crate::pccheck::Root::system();
+            crate::kernels::others(&root, crate::kernels::nvidia_loaded(&root) == Some(true))
+        },
+        compat_tool_installed: crate::compattool::is_installed(&ctx.steam.root),
         steam_play: Some(
             ctx.steam
                 .play_records(&ctx.account.account_id)
@@ -161,7 +181,16 @@ pub fn gather(
         unity,
         anti_cheat: crate::insights::anti_cheat(&game.app_id, &game.install_dir),
         working,
+    };
+    // A game set to CachyPlay in Steam, with no Proton of its own: keep it off the ones it crashed on.
+    if ev.on_compat_tool {
+        let crashed: Vec<String> = super::proton::crashed_on(&ev)
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect();
+        let _ = crate::compattool::set_avoid(paths, &game.app_id, &crashed);
     }
+    ev
 }
 
 /// Green: runs fine. Yellow: works with a fix, or not sure yet. Red: broken right now. Grey:

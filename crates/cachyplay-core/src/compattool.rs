@@ -151,15 +151,53 @@ pub fn chosen(paths: &Paths, app_id: &str) -> Option<(String, String)> {
     Some((c.tool, c.at))
 }
 
+fn avoid_file(paths: &Paths, app_id: &str) -> PathBuf {
+    paths
+        .data
+        .join("compat-tool-avoid")
+        .join(format!("{app_id}.json"))
+}
+
+/// Remember the Protons this game crashed on (folder names), so that without a choice of its own
+/// it doesn't start on one of them. Written when CachyPlay looks at the game; only when it changes.
+pub fn set_avoid(paths: &Paths, app_id: &str, tools: &[String]) -> Result<()> {
+    let mut list = tools.to_vec();
+    list.sort();
+    list.dedup();
+    if avoid(paths, app_id) == list {
+        return Ok(());
+    }
+    let f = avoid_file(paths, app_id);
+    if let Some(d) = f.parent() {
+        fs::create_dir_all(d)?;
+    }
+    write_json(&f, &list)
+}
+
+pub fn avoid(paths: &Paths, app_id: &str) -> Vec<String> {
+    read_json(&avoid_file(paths, app_id)).unwrap_or_default()
+}
+
 /// The Proton a game set to CachyPlay runs on: its own choice, else the newest proton-cachyos,
-/// GE-Proton or Proton Experimental installed. Never CachyPlay itself.
+/// GE-Proton or Proton Experimental installed that it hasn't crashed on (any, if it crashed on all
+/// of them). Never CachyPlay itself.
 pub fn resolve(paths: &Paths, app_id: &str, tools: &[Tool]) -> Option<Tool> {
-    let usable: Vec<&Tool> = tools.iter().filter(|t| t.name != NAME).collect();
+    let all: Vec<&Tool> = tools.iter().filter(|t| t.name != NAME).collect();
     if let Some((name, _)) = chosen(paths, app_id) {
-        if let Some(t) = usable.iter().find(|t| t.name == name) {
+        if let Some(t) = all.iter().find(|t| t.name == name) {
             return Some((*t).clone());
         }
     }
+    let bad = avoid(paths, app_id);
+    let same = |a: &str, b: &str| {
+        crate::compat::friendly(a).eq_ignore_ascii_case(&crate::compat::friendly(b))
+    };
+    let fresh: Vec<&Tool> = all
+        .iter()
+        .copied()
+        .filter(|t| !bad.iter().any(|b| same(b, &t.folder) || same(b, &t.name)))
+        .collect();
+    let usable = if fresh.is_empty() { all } else { fresh };
     for fam in ["cachyos", "ge-proton", "experimental"] {
         if let Some(t) = usable
             .iter()
@@ -182,21 +220,63 @@ pub fn running(ctx: &crate::manage::Ctx, app_id: &str) -> Option<String> {
     resolve(&ctx.paths, app_id, &tools).map(|t| t.display)
 }
 
+/// One start through CachyPlay as Steam's compatibility tool: when, for which game, on which
+/// Proton (folder name). Kept because a launch record made by CachyPlay in the launch options as
+/// well runs before the tool picks the Proton, so it can't say which one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolRun {
+    pub app_id: String,
+    /// RFC 3339.
+    pub at: String,
+    pub tool: String,
+}
+
+const RUNS_KEPT: usize = 200;
+
+fn runs_file(paths: &Paths) -> PathBuf {
+    paths.state.join("compat-tool-runs.json")
+}
+
+pub fn record_run(paths: &Paths, app_id: &str, tool: &str) -> Result<()> {
+    let mut all = runs(paths);
+    all.push(ToolRun {
+        app_id: app_id.into(),
+        at: crate::clock::now_rfc3339(),
+        tool: tool.into(),
+    });
+    let cut = all.len().saturating_sub(RUNS_KEPT);
+    fs::create_dir_all(&paths.state)?;
+    write_json(&runs_file(paths), &all[cut..].to_vec())
+}
+
+pub fn runs(paths: &Paths) -> Vec<ToolRun> {
+    read_json(&runs_file(paths)).unwrap_or_default()
+}
+
 /// Starts Steam's log can't name a Proton for (CachyPlay's script was in front): take it from
-/// CachyPlay's own record of the start, matched by game and start time.
+/// CachyPlay's own records of the start, matched by game and start time.
 pub fn fill_tools(
     sessions: &mut [crate::crashmatch::Session],
     launches: &[crate::wrapper::LaunchRecord],
+    tool_runs: &[ToolRun],
 ) {
+    let near = |s: &crate::crashmatch::Session, at: &str| {
+        crate::clock::wall(at)
+            .is_some_and(|t| crate::clock::between(s.start, t).as_secs().abs() <= 120)
+    };
     for s in sessions.iter_mut().filter(|s| s.tool.is_none()) {
-        let found = launches.iter().find(|l| {
-            l.app_id == s.app_id
-                && l.tool.is_some()
-                && crate::clock::wall(&l.started_at)
-                    .is_some_and(|t| crate::clock::between(s.start, t).as_secs().abs() <= 120)
-        });
-        if let Some(l) = found {
-            s.tool = l.tool.clone();
+        let from_runs = tool_runs
+            .iter()
+            .find(|r| r.app_id == s.app_id && near(s, &r.at))
+            .map(|r| r.tool.clone());
+        let from_launches = || {
+            launches
+                .iter()
+                .find(|l| l.app_id == s.app_id && l.tool.is_some() && near(s, &l.started_at))
+                .and_then(|l| l.tool.clone())
+        };
+        if let Some(t) = from_runs.or_else(from_launches) {
+            s.tool = Some(t);
         }
     }
 }
@@ -319,6 +399,9 @@ pub fn run(paths: &Paths, args: Vec<OsString>) -> i32 {
     }
     std::env::set_var("STEAM_COMPAT_TOOL_PATHS", tool_paths.join(":"));
     std::env::set_var(TOOL_ENV, &tool.folder);
+    if verb == "waitforexitandrun" && !app_id.is_empty() {
+        let _ = record_run(paths, &app_id, &tool.folder);
+    }
     // The game itself goes through the launch helper (fixes, records, crash checks), unless the
     // launch options already put CachyPlay in front of Steam's command.
     if verb == "waitforexitandrun" && std::env::var_os(crate::wrapper::WRAPPED_ENV).is_none() {
@@ -333,6 +416,45 @@ pub fn run(paths: &Paths, args: Vec<OsString>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_a_choice_it_skips_protons_the_game_crashed_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(dir.path());
+        let t = |n: &str| Tool {
+            name: n.into(),
+            folder: n.into(),
+            display: n.into(),
+            path: dir.path().join(n),
+        };
+        let tools = vec![
+            t("proton-cachyos-slr"),
+            t("GE-Proton11-16-x86_64"),
+            t("GE-Proton11-14"),
+        ];
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "proton-cachyos-slr");
+        set_avoid(
+            &p,
+            "1",
+            &["proton-cachyos-slr".into(), "GE-Proton11-16".into()],
+        )
+        .unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "GE-Proton11-14");
+        // Crashed on all of them: still starts, on the usual one.
+        set_avoid(
+            &p,
+            "1",
+            &tools.iter().map(|x| x.name.clone()).collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "proton-cachyos-slr");
+        // A choice of its own always wins.
+        choose(&p, "1", "GE-Proton11-16-x86_64").unwrap();
+        assert_eq!(
+            resolve(&p, "1", &tools).unwrap().name,
+            "GE-Proton11-16-x86_64"
+        );
+    }
 
     fn tool(dir: &Path, name: &str, manifest: &str) -> Tool {
         let d = dir.join(name);

@@ -397,6 +397,20 @@ fn changes_together(ev: &Evidence, newest: DateTime) -> Vec<String> {
             v.push((at, format!("Switch to {}", crate::compat::friendly(tool))));
         }
     }
+    // A Proton changed in Steam (or by CachyPlay's tool) between the start before the change and
+    // the one after it is a change too, even with no record of CachyPlay making it.
+    let mine = || ev.sessions.iter().filter(|s| s.app_id == ev.app_id);
+    let before = mine().filter(|s| s.start < newest).max_by_key(|s| s.start);
+    let next = mine().filter(|s| s.start > newest).min_by_key(|s| s.start);
+    if let (Some(a), Some(b)) = (
+        before.and_then(|s| s.tool.as_deref()),
+        next.and_then(|s| s.tool.as_deref()),
+    ) {
+        let name = format!("Switch to {}", crate::compat::friendly(b));
+        if !crate::advice::same_tool(a, b) && !v.iter().any(|x| x.1 == name) {
+            v.push((newest, name));
+        }
+    }
     v.sort();
     v.into_iter().map(|x| x.1).collect()
 }
@@ -531,7 +545,8 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
 
     if let Some((label, at)) = &changed {
         let together = changes_together(ev, *at);
-        let shown = if together.len() > 1 {
+        let several = together.len() > 1;
+        let shown = if several {
             format!(
                 "{} changes at once ({})",
                 together.len(),
@@ -539,6 +554,13 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             )
         } else {
             label.clone()
+        };
+        // "Crashed again after "Fresh shader cache"", but "Crashed again after 2 changes at once
+        // (…)" without quotes.
+        let quoted = if several {
+            shown.clone()
+        } else {
+            format!("\"{shown}\"")
         };
         let label = &shown;
         let verdict = ev
@@ -561,7 +583,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 &mut p,
                 Stage::NotWorking,
                 Light::Red,
-                format!("Crashed again after \"{label}\""),
+                format!("Crashed again after {quoted}"),
                 Some(format!(
                     "{} since {}. It may not be the cause; try the next suggestion.",
                     history_count(bad_after, "bad start"),

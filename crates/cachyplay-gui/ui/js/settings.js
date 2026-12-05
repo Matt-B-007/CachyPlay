@@ -58,6 +58,7 @@ function renderAppSettings() {
   $("protondb").checked = !!st.protondb;
   $("daily-check").checked = st.daily_check !== false;
   $("tray").checked = !!st.tray;
+  showTrayNote();
   $("show-dismissed").disabled = !Object.keys((state.overview && state.overview.dismissed) || {}).length;
   $("auto-on-new").checked = !!st.auto_on_new;
   showCompatTool();
@@ -224,10 +225,18 @@ async function setObs(appId, on) {
   }
 }
 
-async function copyText(text, done = "Copied. Paste it into the game's Launch options in Steam.") {
+/* Tray on but its library missing: say so under the checkbox, with the command to copy. */
+async function showTrayNote() {
+  let ok = true, command = "";
+  try { [ok, command] = await invoke("tray_library"); } catch (_) { /* leave the note hidden */ }
+  $("tray-command").textContent = command;
+  $("tray-missing").hidden = ok || !state.settings.tray;
+}
+
+async function copyText(text, done = "Copied. Paste it into the game's Launch options in Steam.", action) {
   try {
     await navigator.clipboard.writeText(text);
-    toast(done, "success");
+    toast(done, "success", action);
   } catch {
     toast("Couldn't copy automatically. Select the line and press Ctrl+C.");
   }

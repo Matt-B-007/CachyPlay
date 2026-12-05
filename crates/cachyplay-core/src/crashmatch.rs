@@ -326,9 +326,33 @@ pub fn crash_events(faults: &[GpuFault], sessions: &[Session], now: DateTime) ->
 
 /// True when GPU faults came from two or more different programs: a driver or system problem.
 pub fn several_programs(events: &[CrashEvent]) -> bool {
+    several_programs_near(events, &[])
+}
+
+/// Which program an error belongs to, for counting different programs. Steam's shader
+/// pre-compiler running in the minutes before a game started was compiling that game's shaders,
+/// so it counts as that game, not as a program of its own.
+pub fn program_key_near(e: &CrashEvent, sessions: &[Session]) -> String {
+    if e.app_id.is_none()
+        && e.faults[0]
+            .process
+            .as_deref()
+            .is_some_and(is_shader_precompiler)
+    {
+        if let Some(s) = sessions.iter().find(|s| {
+            let gap = crate::clock::between(e.at, s.start).as_secs();
+            (0..=180).contains(&gap)
+        }) {
+            return format!("app:{}", s.app_id);
+        }
+    }
+    e.program_key()
+}
+
+pub fn several_programs_near(events: &[CrashEvent], sessions: &[Session]) -> bool {
     events
         .iter()
-        .map(CrashEvent::program_key)
+        .map(|e| program_key_near(e, sessions))
         .collect::<BTreeSet<_>>()
         .len()
         >= 2
@@ -386,6 +410,45 @@ pub fn is_shader_precompiler(process: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shader_precompiler_just_before_a_game_counts_as_that_game() {
+        let t = |x: &str| crate::clock::parse(x, "%Y-%m-%d %H:%M:%S").unwrap();
+        let ev = |at: &str, app: Option<&str>, proc: &str| CrashEvent {
+            at: t(at),
+            app_id: app.map(str::to_string),
+            faults: vec![GpuFault {
+                at: t(at),
+                xid: Some(31),
+                process: Some(proc.into()),
+                ..Default::default()
+            }],
+        };
+        let halo = Session {
+            app_id: "1240440".into(),
+            start: t("2026-12-05 08:56:34"),
+            end: None,
+            source: "Steam",
+            tool: None,
+            settings: vec![],
+            args: vec![],
+        };
+        let events = vec![
+            ev("2026-12-05 08:56:02", None, "fossilize_replay"),
+            ev("2026-12-05 08:59:31", Some("1240440"), "HaloInfinite.exe"),
+        ];
+        assert!(
+            several_programs(&events),
+            "without the starts it looks like two programs"
+        );
+        assert!(!several_programs_near(&events, std::slice::from_ref(&halo)));
+        // Long before any start, it's still its own program.
+        let early = vec![
+            ev("2026-12-05 07:00:00", None, "fossilize_replay"),
+            events[1].clone(),
+        ];
+        assert!(several_programs_near(&early, &[halo]));
+    }
 
     const LOG: &str = include_str!("../tests/fixtures/kernel-warnings-short.log");
 

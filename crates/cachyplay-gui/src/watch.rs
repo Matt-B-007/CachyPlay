@@ -124,6 +124,14 @@ pub(super) fn watch(app: tauri::AppHandle) {
 
         // Tray icon, or a desktop notification when the tray is off.
         let tray_on = update::Settings::load_read_only(&p).tray;
+        // The tray library installed while CachyPlay runs: show the icon without a restart.
+        if tray_on && app.tray_by_id("main").is_none() && tray::supported() {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let _ = tray::apply(&handle, true);
+            });
+            status_key = None;
+        }
         let key = (
             token.clone(),
             steam,

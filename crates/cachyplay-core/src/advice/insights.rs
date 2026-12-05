@@ -11,6 +11,9 @@ pub struct Insights {
     /// How this game is set up, next to games that run fine.
     pub this_setup: crate::insights::WorkingGame,
     pub this_graphics: Option<String>,
+    /// Protons this game had GPU crashes on: (Steam's internal name or folder, how many), so
+    /// switching back to one can be questioned first.
+    pub crashed_protons: Vec<(String, usize)>,
     pub working: Vec<crate::insights::WorkingGame>,
     pub anti_cheat: Option<crate::insights::AntiCheat>,
     pub developer_report: String,
@@ -511,6 +514,22 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             launch_options: ev.user_options.clone(),
         },
         this_graphics: ev.unity.as_ref().and_then(|u| u.graphics.clone()),
+        crashed_protons: super::proton::crashed_on(&ev)
+            .into_iter()
+            .map(|(f, n)| {
+                // By the installed tool's internal name, which is what Switch passes.
+                let name = ev
+                    .tools
+                    .iter()
+                    .find(|t| {
+                        super::proton::same_tool(&t.folder, &f)
+                            || super::proton::same_tool(&t.name, &f)
+                    })
+                    .map(|t| t.name.clone())
+                    .unwrap_or(f);
+                (name, n)
+            })
+            .collect(),
         working: ev.working.clone(),
         anti_cheat: ev.anti_cheat.clone(),
         share_urls,

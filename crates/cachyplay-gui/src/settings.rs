@@ -107,6 +107,15 @@ pub(super) fn set_app_setting(
     Ok(())
 }
 
+/// Whether the tray icon's library is installed, and the command that installs it.
+#[tauri::command]
+pub(super) fn tray_library() -> (bool, &'static str) {
+    (
+        cachyplay_core::library::tray_library_installed(),
+        cachyplay_core::library::TRAY_INSTALL,
+    )
+}
+
 /// "dark" or "light" from the desktop's own settings, or None if it doesn't say.
 #[tauri::command(async)]
 pub(super) fn desktop_theme() -> Option<String> {

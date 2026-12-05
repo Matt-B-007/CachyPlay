@@ -2,6 +2,70 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.36]
+
+beta.35 with one test corrected; CachyPlay itself is unchanged.
+
+### Fixed
+- **A report test failed on PCs with real GPU crashes**: it checked that the word "hung" appeared
+  nowhere in a bug report, but reports include the PC's kernel log, where an NVIDIA Xid 109 is
+  explained as "the game's graphics work hung". It now checks only that the old "still running, or
+  hung" sentence is gone.
+
+## [0.1.0-beta.35]
+
+From a morning of Halo Infinite bug reports: the first real run of the Steam compatibility tool and
+Apply now, and everything the reports got wrong or left out.
+
+### Added
+- **Test on your other kernel**: when a game's GPU hangs started after a kernel update, or
+  survived three or more Protons, and another kernel is installed with its NVIDIA module (the LTS
+  kernel, usually), CachyPlay suggests booting it once for a test, before snapshots or older
+  drivers.
+- **A question before switching to a Proton the game already crashed on.**
+- **Setting a game to CachyPlay in Steam is suggested** with Proton switches for games that aren't,
+  so switching never needs a Steam restart again.
+- **Tray library note in Settings**: when the tray is on but libayatana-appindicator isn't
+  installed, Settings says so with a **Copy command** button, and the icon appears by itself once
+  it's installed (no restart). Bug reports say so too.
+- **Bug reports list changes waiting for Steam to close.**
+- **Multiplayer note for anti-cheat games** now says whether the game's Proton runs in the Steam
+  Linux Runtime ("✓ proton-cachyos-slr is one, so you're set").
+
+### Fixed
+- **Games on the CachyPlay tool started on a Proton they had crashed on.** Without a Proton of its
+  own, the tool now skips the ones the game crashed on.
+- **Starts through the CachyPlay tool didn't say which Proton ran** when CachyPlay was in the launch
+  options too, so their crashes weren't counted against that Proton. The tool now keeps its own
+  record.
+- **Proton advice for games on the CachyPlay tool** told you to pick a Proton in Steam (which takes
+  the game off CachyPlay) and to close Steam first. It now says Switch, with Steam open.
+- **"Already crashed on this Proton 1 time before the switch"** counted the crash after the switch.
+- **Only one change named** when a fix and a Proton change came before the same start: "Crashed
+  again after 2 changes at once (Fresh shader cache, Switch to proton-cachyos-slr)".
+- **Undoing a fix with "Just testing" brought it back as new** after it crashed. A fix that was on
+  for a crash stays crossed off. *It didn't help* is now the first answer when undoing.
+- **"The driver version last changed on Nov 20"** after it changed again on Dec 2: reports and the
+  driver suggestion now say "The driver updated again on Dec 2 (… → 620.85.02), and it still
+  crashes, so the newer driver didn't fix it."
+- **Steam's shader pre-compiler counted as another program** when it ran just before a game started
+  (it was compiling that game's shaders), making a driver problem look likelier.
+- **Recent starts filled with unrelated packages**: Mesa and Radeon updates on an NVIDIA PC, and
+  kernels that aren't the one running, are left out.
+- **A Proton suggestion between two builds that crashed** (GE-Proton11-15 between 11-11 and 11-16)
+  came first. Builds like that now go last; after three crashed Protons the suggestion says Proton
+  probably isn't the cause.
+- **"This is now the main suspect"** on a Proton or a driver step: now "the one left to try".
+- **"This game uses Easy Anti-Cheat"** suggested for GPU hangs. It's only suggested when the game
+  won't start or keeps failing without a GPU crash.
+- **The "Copied" message was cut off** in the Report a problem dialog. Messages in dialogs now show
+  along the dialog's bottom, and long file names wrap.
+- **Smaller report fixes**: "Created:" comes right after the title; Proton names without
+  "-x86_64"; "What CachyPlay's one-click fix sets" for fixes you tried yourself; "Detailed Proton log (next
+  start only)" instead of "(temporary)".
+- **Undoing a Proton switch for a game on the CachyPlay tool waited for Steam to close.** It goes
+  back at once.
+
 ## [0.1.0-beta.34]
 
 Notices you can dismiss for good, clearer game groups, one-click Steam restarts, and bug reports

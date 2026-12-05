@@ -64,6 +64,7 @@ $("big-screen").addEventListener("change", (e) => setAppSetting("big_screen", e.
 $("protondb").addEventListener("change", (e) => setAppSetting("protondb", e.target.checked));
 $("daily-check").addEventListener("change", (e) => setAppSetting("daily_check", e.target.checked));
 $("tray").addEventListener("change", (e) => setAppSetting("tray", e.target.checked));
+$("copy-tray-command").addEventListener("click", () => copyText($("tray-command").textContent, "Copied. Paste it into a terminal."));
 $("show-dismissed").addEventListener("click", async () => { await showDismissedNotices(); $("show-dismissed").disabled = true; toast("Dismissed notices are back under Notices."); });
 $("auto-on-new").addEventListener("change", (e) => setAppSetting("auto_on_new", e.target.checked));
 $("compat-tool").addEventListener("change", (e) => setCompatTool(e.target.checked));

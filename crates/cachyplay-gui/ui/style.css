@@ -208,6 +208,9 @@ code {
 .s-note.worked { color: var(--success); }
 .s-note.didnt_help { color: var(--error); }
 .s-note.applied { color: var(--accent); }
+#tray-missing { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); border-radius: var(--r-control); }
+#tray-missing[hidden] { display: none; }
+#tray-missing p { color: var(--muted); }
 .actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .fix-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .fix-head { display: flex; align-items: center; gap: 10px; }
@@ -295,7 +298,7 @@ details.raw[open] summary { margin-bottom: var(--s2); }
 .toast.error { border-color: color-mix(in srgb, var(--error) 55%, transparent); }
 .toast.success { border-color: color-mix(in srgb, var(--success) 55%, transparent); }
 .toast.warning { border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
-.toast p { flex: 1; }
+.toast p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast button { flex: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
@@ -803,7 +806,9 @@ body.big-screen .track li:nth-child(2n) { border-right: 0; }
 .key.bar-warn { background: var(--warning); }
 .key.mark-key.driver { border-top-color: var(--warning); }
 /* Messages sit above an open dialog. */
-dialog .toasts { position: fixed; }
+/* Inside a dialog, messages sit along its bottom edge: in the corner they fell outside the dialog
+   and were cut off. */
+dialog .toasts { position: sticky; bottom: calc(var(--s4) + 56px); right: auto; margin: 0 var(--s4) var(--s4); max-width: none; }
 
 /* ---------- beta.25: header, notices ---------- */
 /* The engine found in the game's files: a quiet label, squarer than the status chips. */

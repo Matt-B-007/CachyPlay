@@ -109,6 +109,19 @@ pub fn record_on(paths: &Paths, app_id: &str, id: &str, label: &str) -> Result<(
 
 /// A change came off. "worse" and "didnt_help" rule it out for this game.
 pub fn record_off(paths: &Paths, app_id: &str, id: &str, reason: Option<&str>) -> Result<()> {
+    record_off_after(paths, app_id, id, reason, &[])
+}
+
+/// The same, knowing when the game's GPU crashes were: a change that was on when the game crashed
+/// stays ruled out whatever the reason given ("Just testing" included), so undoing it doesn't make
+/// it come back as new.
+pub fn record_off_after(
+    paths: &Paths,
+    app_id: &str,
+    id: &str,
+    reason: Option<&str>,
+    crashes: &[DateTime],
+) -> Result<()> {
     let mut t = load(paths, app_id);
     if let Some(x) = t
         .tries
@@ -118,11 +131,19 @@ pub fn record_off(paths: &Paths, app_id: &str, id: &str, reason: Option<&str>) -
     {
         x.off_at = Some(crate::clock::now_rfc3339());
         x.off_reason = reason.map(str::to_string);
+        let crashed = x
+            .on()
+            .and_then(|on| crashes.iter().filter(|c| **c > on).min().copied());
         if x.ruled_out.is_none() {
             x.ruled_out = match reason {
                 Some("worse") => Some("You undid it because it made things worse.".into()),
                 Some("didnt_help") => Some("You undid it because it didn't help.".into()),
-                _ => None,
+                _ => crashed.map(|c| {
+                    format!(
+                        "The game crashed with it on ({}), so it didn't help.",
+                        c.strftime("%b %-d, %H:%M")
+                    )
+                }),
             };
         }
         save(paths, app_id, &t)?;
@@ -155,6 +176,31 @@ pub fn try_again(paths: &Paths, app_id: &str, id: &str) -> Result<()> {
         x.ruled_out = None;
     }
     save(paths, app_id, &t)
+}
+
+#[cfg(test)]
+mod crash_tests {
+    use super::*;
+
+    #[test]
+    fn a_change_that_was_on_for_a_crash_stays_ruled_out_after_just_testing() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(dir.path());
+        record_on(&p, "1", "shader_cache", "Fresh shader cache").unwrap();
+        let on = load(&p, "1").tries[0].on().unwrap();
+        let crash = on + crate::clock::mins(8);
+        record_off_after(&p, "1", "shader_cache", Some("testing"), &[crash]).unwrap();
+        let why = load(&p, "1")
+            .ruled_out("shader_cache")
+            .and_then(|t| t.ruled_out.clone())
+            .expect("ruled out");
+        assert!(why.contains("crashed with it on"), "{why}");
+        // A crash from before it went on doesn't count.
+        record_on(&p, "1", "unity_d3d12", "Direct3D 12").unwrap();
+        let before = on - crate::clock::mins(30);
+        record_off_after(&p, "1", "unity_d3d12", Some("testing"), &[before]).unwrap();
+        assert!(load(&p, "1").ruled_out("unity_d3d12").is_none());
+    }
 }
 
 #[cfg(test)]

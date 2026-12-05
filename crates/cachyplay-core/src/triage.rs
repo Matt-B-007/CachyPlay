@@ -334,7 +334,7 @@ pub fn adjust(ev: &Evidence, out: &mut [Suggestion]) {
         let s = &mut out[left[0]];
         s.confidence = Confidence::Likely;
         s.why.push(
-            "Everything else tried so far has been ruled out, so this is now the main suspect."
+            "Everything else tried so far has been ruled out, so this is the one left to try."
                 .into(),
         );
     }
@@ -902,7 +902,7 @@ mod tests {
         adjust(&ev, &mut out);
         assert_eq!(out[0].confidence, Confidence::Possible);
         assert_eq!(out[2].confidence, Confidence::Likely);
-        assert!(out[2].why.last().unwrap().contains("main suspect"));
+        assert!(out[2].why.last().unwrap().contains("the one left to try"));
     }
 
     #[test]

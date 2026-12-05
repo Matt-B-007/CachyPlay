@@ -869,3 +869,69 @@ fn newer_and_missing_protons_are_named() {
         .iter()
         .any(|x| x.id == "proton_missing"));
 }
+
+fn quiet_game() -> Evidence {
+    Evidence {
+        app_id: "1".into(),
+        game_name: "Carrots".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn games_played_before_steams_log_use_steams_own_record() {
+    let last = crate::clock::utc_seconds(t("2026-03-03 12:00:00"));
+    // Played for hours, long ago, no crash seen: it runs fine, and says when it was played.
+    let mut ev = quiet_game();
+    ev.steam_play = Some(crate::steam::PlayRecord {
+        last_played: Some(last),
+        minutes: Some(600),
+    });
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::RunsFine);
+    assert!(p.played);
+    assert_eq!(p.last_played, Some(last));
+    let d = p.detail.clone().unwrap_or_default();
+    assert!(
+        d.contains("Last played Mar 3, 2026, 10 hours in all"),
+        "{d}"
+    );
+    // Only a quick look: not sure yet.
+    ev.steam_play = Some(crate::steam::PlayRecord {
+        last_played: Some(last),
+        minutes: Some(3),
+    });
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::Unknown);
+    assert_eq!(p.headline, "Not enough play to tell");
+    assert!(p.played);
+    // Never started.
+    ev.steam_play = Some(crate::steam::PlayRecord::default());
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.headline, "Not played yet");
+    assert!(!p.played);
+}
+
+#[test]
+fn a_start_before_cachyplay_was_on_asks_for_one_more() {
+    let mut ev = quiet_game();
+    ev.cachyplay_on = true;
+    ev.sessions = vec![session("2026-11-25 16:00:00", 1)];
+    let why = started_before_on(&ev).expect("asks for another start");
+    assert!(why.contains("turned on after the last start"), "{why}");
+    assert!(why.contains("Start the game once more"), "{why}");
+    assert!(!why.contains("hung"), "{why}");
+    // Still running from before CachyPlay was on.
+    ev.sessions[0].end = None;
+    assert!(started_before_on(&ev).unwrap().contains("It's running now"));
+    // Once a start went through CachyPlay, there's nothing to say.
+    ev.launches.push(crate::wrapper::LaunchRecord {
+        app_id: "1".into(),
+        ..Default::default()
+    });
+    assert_eq!(started_before_on(&ev), None);
+    // Nor with CachyPlay off.
+    ev.launches.clear();
+    ev.cachyplay_on = false;
+    assert_eq!(started_before_on(&ev), None);
+}

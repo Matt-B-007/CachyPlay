@@ -484,12 +484,16 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             )
         })
         .collect();
-    let last_tool = ev
-        .sessions
-        .iter()
-        .rev()
-        .find(|s| s.app_id == game.app_id)
-        .and_then(|s| s.tool.as_deref().map(crate::compat::friendly));
+    // Set to CachyPlay in Steam: say so, with the Proton it runs on next.
+    let last_tool = crate::compattool::running(ctx, &game.app_id)
+        .map(|p| format!("CachyPlay tool, running {p}"))
+        .or_else(|| {
+            ev.sessions
+                .iter()
+                .rev()
+                .find(|s| s.app_id == game.app_id)
+                .and_then(|s| s.tool.as_deref().map(crate::compat::friendly))
+        });
     Insights {
         engine: engine_tag(
             ev.engine,

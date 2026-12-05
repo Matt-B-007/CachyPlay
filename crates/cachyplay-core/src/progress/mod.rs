@@ -65,6 +65,10 @@ pub struct Progress {
     /// It worked, then a graphics driver update came and it has crashed since: "Dec 2
     /// (620.73.04 → 620.85.02)". Shown as "Stopped working after a driver update".
     pub broke_after: Option<String>,
+    /// Started at least once, as far as Steam's log or its own record knows.
+    pub played: bool,
+    /// The last start from Steam's own record, when its log doesn't reach back that far.
+    pub last_played: Option<i64>,
     /// A Proton version chosen in Steam after the crashes, being tested as the fix.
     pub steam_tool: Option<String>,
     pub clean_runs: usize,
@@ -397,6 +401,10 @@ fn changes_together(ev: &Evidence, newest: DateTime) -> Vec<String> {
     v.into_iter().map(|x| x.1).collect()
 }
 
+/// Steam's record of play time decides a game played before its log: this long in all counts as
+/// having run fine; less is a quick look.
+pub const PLAYED_ENOUGH_MINUTES: u64 = 15;
+
 pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
     let all = starts(ev);
     let (needed, range) = clean_length(ev, now);
@@ -503,6 +511,8 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         needed_text,
         needed_why,
         broke_after: None,
+        played: false,
+        last_played: None,
         steam_tool: None,
         clean_runs: clean.len(),
         clean_secs,
@@ -803,6 +813,50 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             "Not enough play to tell".into(),
             None,
         );
+    } else if let Some((last, minutes)) = ev
+        .steam_play
+        .and_then(|r| r.last_played.map(|t| (t, r.minutes)))
+    {
+        // Played before Steam's log reaches back: Steam's own record says when, and for how long.
+        let day = crate::clock::from_unix(last)
+            .map(|t| t.strftime("%b %-d, %Y").to_string())
+            .unwrap_or_default();
+        if minutes.is_none_or(|m| m >= PLAYED_ENOUGH_MINUTES) {
+            // A lifetime total, so rounded: "70 hours", "1 hour", "40 min".
+            let total = minutes
+                .map(|m| match (m + 30) / 60 {
+                    _ if m < 60 => format!(", {m} min in all"),
+                    1 => ", 1 hour in all".to_string(),
+                    h => format!(", {h} hours in all"),
+                })
+                .unwrap_or_default();
+            set(
+                &mut p,
+                Stage::RunsFine,
+                Light::Green,
+                "Runs fine".into(),
+                Some(format!(
+                    "Last played {day}{total}, and CachyPlay hasn't seen it crash."
+                )),
+            );
+        } else {
+            set(
+                &mut p,
+                Stage::Unknown,
+                Light::Grey,
+                "Not enough play to tell".into(),
+                Some(format!("Last played {day}, only briefly.")),
+            );
+        }
+        p.last_played = Some(last);
+    } else if ev.steam_play.is_some() {
+        set(
+            &mut p,
+            Stage::Unknown,
+            Light::Grey,
+            "Not played yet".into(),
+            None,
+        );
     } else {
         set(
             &mut p,
@@ -812,9 +866,36 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             None,
         );
     }
+    p.played = !all.is_empty() || p.last_played.is_some();
     apply_credit(&mut p, credit.as_ref());
     driver_broke_it(&mut p, ev);
+    if p.detail.is_none() {
+        p.detail = started_before_on(ev);
+    }
     p
+}
+
+/// CachyPlay is on, but every start Steam knows of came before it was: say so, and ask for one more
+/// start, rather than leaving it to look as if a start through CachyPlay never ended.
+pub fn started_before_on(ev: &Evidence) -> Option<String> {
+    if !ev.cachyplay_on || !ev.launches.is_empty() {
+        return None;
+    }
+    let last = ev
+        .sessions
+        .iter()
+        .filter(|s| s.app_id == ev.app_id)
+        .max_by_key(|s| s.start)?;
+    let at = last.start.strftime("%b %-d, %H:%M");
+    Some(if last.end.is_none() {
+        format!(
+            "It's running now, started at {at} before CachyPlay was on for it. When it closes, start it once more so CachyPlay can watch it."
+        )
+    } else {
+        format!(
+            "CachyPlay was turned on after the last start ({at}). Start the game once more so CachyPlay can watch it."
+        )
+    })
 }
 
 fn capitalise(s: &str) -> String {

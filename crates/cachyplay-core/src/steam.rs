@@ -102,6 +102,15 @@ pub struct Account {
     pub timestamp: u64,
 }
 
+/// Steam's own record of a game's play (see `Steam::play_records`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PlayRecord {
+    /// Unix time of the last start.
+    pub last_played: Option<i64>,
+    /// Minutes played in all, on this account.
+    pub minutes: Option<u64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Game {
     pub app_id: String,
@@ -335,6 +344,37 @@ impl Steam {
             }
             out
         })
+    }
+
+    /// When each game was last started, and for how long it has been played in all, from Steam's
+    /// own record in localconfig.vdf. It goes back much further than Steam's console log.
+    pub fn play_records(&self, account_id: &str) -> std::collections::HashMap<String, PlayRecord> {
+        let mut out = std::collections::HashMap::new();
+        let Ok(text) = fs::read_to_string(self.localconfig_path(account_id)) else {
+            return out;
+        };
+        let Ok(doc) = Doc::parse(&text) else {
+            return out;
+        };
+        let Some(apps) = doc.lookup(&APPS_PATH) else {
+            return out;
+        };
+        for a in apps.children() {
+            let num = |k: &str| {
+                a.get(k)
+                    .and_then(|v| v.str())
+                    .and_then(|v| v.parse::<i64>().ok())
+            };
+            out.insert(
+                a.key.clone(),
+                PlayRecord {
+                    // Steam writes "1" (and 0) for games it has never started.
+                    last_played: num("LastPlayed").filter(|&t| t > 1_000_000_000),
+                    minutes: num("Playtime").and_then(|m| u64::try_from(m).ok()),
+                },
+            );
+        }
+        out
     }
 
     /// Game starts and ends from Steam's console logs. Reads only what Steam added since the last

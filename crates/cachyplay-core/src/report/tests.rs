@@ -267,3 +267,52 @@ fn settings_are_listed_one_by_one_and_quoted_when_they_have_spaces() {
         "a, b and c"
     );
 }
+
+#[test]
+fn reports_say_how_cachyplay_runs_the_game_and_what_the_pc_has() {
+    let f = FakeSteam::new();
+    let root = f.steam_root();
+    // GE-Proton installed, and Halo set to CachyPlay in Steam's Compatibility menu.
+    let ge = root.join("compatibilitytools.d/GE-Proton11-16");
+    fs::create_dir_all(&ge).unwrap();
+    fs::write(
+        ge.join("compatibilitytool.vdf"),
+        "\"compatibilitytools\"\n{\n\t\"compat_tools\"\n\t{\n\t\t\"GE-Proton11-16\"\n\t\t{\n\t\t\t\"install_path\" \".\"\n\t\t\t\"display_name\" \"GE-Proton11-16\"\n\t\t}\n\t}\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("config/config.vdf"),
+        "\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"CompatToolMapping\"\n\t\t\t\t{\n\t\t\t\t\t\"0\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"GE-Proton11-16\"\n\t\t\t\t\t}\n\t\t\t\t\t\"1240440\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"cachyplay\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n",
+    )
+    .unwrap();
+    let ctx = f.ctx();
+    crate::compattool::choose(&f.paths(), "1240440", "GE-Proton11-16").unwrap();
+    let game = ctx.steam.find_game("1240440").unwrap();
+    let r = create(&f.paths(), Some(&ctx), Some(&game)).unwrap();
+    let text = &r.text;
+    assert!(
+        text.contains("Runs with: CachyPlay (Steam compatibility tool), running GE-Proton"),
+        "{text}"
+    );
+    assert!(!text.contains("forced in Steam: cachyplay"), "{text}");
+    assert!(
+        text.contains("CachyPlay is on as the Steam compatibility tool"),
+        "{text}"
+    );
+    assert!(text.contains("## This PC"), "{text}");
+    assert!(
+        text.contains("- Protons installed: ") && text.contains("GE-Proton"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- Steam's default Proton: GE-Proton"),
+        "{text}"
+    );
+    assert!(text.contains("- Newest GE-Proton online: "), "{text}");
+    assert!(
+        text.contains("Steam compatibility tool (experimental) off"),
+        "{text}"
+    );
+    // On, never started through CachyPlay: not "still running, or hung".
+    assert!(!text.contains("hung"), "{text}");
+}

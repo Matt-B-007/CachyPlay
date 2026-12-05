@@ -58,6 +58,9 @@ pub struct Evidence {
     pub launches: Vec<LaunchRecord>,
     pub fixes: GameFixes,
     pub cachyplay_on: bool,
+    /// Steam's own record of this game's play (last start, minutes in all): it reaches back
+    /// further than the session log below. None when it wasn't read.
+    pub steam_play: Option<crate::steam::PlayRecord>,
     /// Steam's session log, all games (start, end, compatibility tool).
     pub sessions: Vec<crashmatch::Session>,
     /// The user's own launch options for this game (without CachyPlay's part).

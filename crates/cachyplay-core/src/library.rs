@@ -71,6 +71,14 @@ pub struct GameSummary {
     pub waiting: Option<String>,
     /// Status words for the list: "Testing a fix · 1 of 3", "Works with a fix"…
     pub stage: Option<String>,
+    /// Started at least once (Steam's log or its own record). Grey games that have are "Started,
+    /// not sure yet"; those that haven't are "Other games".
+    pub played: bool,
+    /// The last start, unix time: Steam's log or its own record, whichever is newer.
+    pub last_played: Option<i64>,
+    /// When the game was installed, unix time (its folder's creation, else Steam's last update),
+    /// so games not played yet list the newest first.
+    pub installed_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,6 +97,8 @@ pub struct Overview {
     pub missing_protons: Vec<crate::compat::MissingTool>,
     /// A newer GE-Proton than any installed (from the last daily check).
     pub ge_news: Option<crate::protonnews::GeNews>,
+    /// Notices the player dismissed: id → what it was about then (see `notices`).
+    pub dismissed: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -391,6 +401,14 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
             .find(|a| a.app_id() == game.app_id)
             .map(|a| a.describe(&game.name)),
         stage: None,
+        played: false,
+        last_played: None,
+        installed_at: fs::metadata(&game.install_dir)
+            .and_then(|m| m.created())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|d| i64::try_from(d.as_secs()).ok())
+            .or(game.last_updated),
     }
 }
 
@@ -405,6 +423,7 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
     // them to tell what made the difference, so the list has to as well.
     let launches = crate::evidence::all_launches(&ctx.paths);
     let tools = crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders());
+    let plays = ctx.steam.play_records(&ctx.account.account_id);
     for g in games.iter_mut() {
         let ev = crate::advice::Evidence {
             app_id: g.app_id.clone(),
@@ -421,9 +440,18 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
             notes: crate::notes::load(&ctx.paths, &g.app_id),
             switched_tool: crate::compat::switched_to(ctx, &g.app_id),
             switched_at: crate::compat::switched_at(ctx, &g.app_id),
+            steam_play: Some(plays.get(&g.app_id).copied().unwrap_or_default()),
             ..Default::default()
         };
         let p = crate::progress::progress(&ev, now);
+        g.played = p.played;
+        let logged = sessions
+            .iter()
+            .filter(|s| s.app_id == g.app_id)
+            .filter_map(|s| crate::clock::local(s.start))
+            .map(|z| z.timestamp().as_second())
+            .max();
+        g.last_played = logged.max(plays.get(&g.app_id).and_then(|r| r.last_played));
         g.stage = Some(match p.stage {
             Stage::NotWorking if p.broke_after.is_some() => {
                 "Stopped working after a driver update".to_string()
@@ -481,6 +509,7 @@ pub fn overview(paths: &Paths, ctx: Result<&Ctx, String>) -> Overview {
                     paths,
                     &crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
                 ),
+                dismissed: crate::notices::load(paths),
             }
         }
         Err(e) => Overview {
@@ -493,6 +522,7 @@ pub fn overview(paths: &Paths, ctx: Result<&Ctx, String>) -> Overview {
             system: system_info(&crate::pccheck::Root::system()),
             missing_protons: vec![],
             ge_news: None,
+            dismissed: crate::notices::load(paths),
         },
     }
 }

@@ -197,7 +197,7 @@ function paletteKeys(e) {
 
 /* ---------- first-run tour (new installs only; replay from Help) ---------- */
 const TOUR = [
-  ["#rail", "Your games", "Grouped as Needs you, Testing a fix and Working. Green runs fine (with or without a fix), amber is testing a fix, red isn't working, grey not played lately. Library at the top shows everything at a glance."],
+  ["#rail", "Your games", "Grouped as Needs you, Testing a fix, Working, Started, not sure yet, and Other games (not played yet). Green runs fine (with or without a fix), amber is testing a fix, red isn't working, grey isn't known yet. Library at the top shows everything at a glance."],
   [".switch-card", "The CachyPlay switch", "Turns CachyPlay on or off for this game. It's the one place to do that, and turning it off puts Steam's launch options back."],
   [".brief", "What happened, why, what to do", "For the game you pick: what happened, why, and the next step, with one main button. When a game works with a fix, this shows where the fix lives and can keep it in Steam."],
   ['#tab-fixes', "The Fixes tab", "Every suggestion, ruled-out tries, and what's applied right now with an Undo button for each."],

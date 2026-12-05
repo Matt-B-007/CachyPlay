@@ -58,6 +58,7 @@ function renderAppSettings() {
   $("protondb").checked = !!st.protondb;
   $("daily-check").checked = st.daily_check !== false;
   $("tray").checked = !!st.tray;
+  $("show-dismissed").disabled = !Object.keys((state.overview && state.overview.dismissed) || {}).length;
   $("auto-on-new").checked = !!st.auto_on_new;
   showCompatTool();
 }

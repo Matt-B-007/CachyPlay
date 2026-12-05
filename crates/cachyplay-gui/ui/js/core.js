@@ -127,16 +127,32 @@ function times(n) {
   return n === 1 ? "once" : `${n} times`;
 }
 
-const LIGHT_TEXT = { green: "Runs fine", yellow: "Trying a fix", red: "Not working", grey: "Not played lately" };
+const LIGHT_TEXT = { green: "Runs fine", yellow: "Trying a fix", red: "Not working", grey: "Not sure yet" };
 
 function statusText(g) {
   if (g.waiting) return "Waiting for Steam to close";
+  // Working games say when they last ran: "Runs fine · Mar 3".
+  if (g.stage === "Runs fine" && g.last_played) return `Runs fine · ${playedDay(g.last_played)}`;
   if (g.stage && g.stage !== "Not working") return g.stage;
   if (g.light === "yellow") return "Trying a fix";
   if (g.gpu_crashes > 0) return `Crashed ${times(g.gpu_crashes)}`;
   if (g.light === "red") return "Not working";
   if (g.light === "green" || g.light === "yellow") return LIGHT_TEXT[g.light];
-  return BADGE_TEXT[g.badge];
+  if (g.played) return g.last_played ? `Not sure yet · ${playedDay(g.last_played)}` : "Not sure yet";
+  if (g.badge === "fix_available" || g.badge === "your_tweaks") return BADGE_TEXT[g.badge];
+  return "Not played yet";
+}
+
+/* "today", "yesterday", "Mar 3", or "Mar 3, 2024" for another year. */
+function playedDay(unix) {
+  const d = new Date(unix * 1000);
+  const now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(now) - day(d)) / 86400000);
+  if (ago === 0) return "today";
+  if (ago === 1) return "yesterday";
+  const opts = d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" };
+  return d.toLocaleDateString(undefined, opts);
 }
 
 /* ---------- top bar ---------- */
@@ -168,7 +184,11 @@ function renderChrome() {
             ? (waiting ? `Steam is open, ${waiting} waiting` : "Steam is open") : "Steam is closed"),
           h("span", { class: "who" }, who))),
       h("div", { class: "pop-body" }, h("p", {}, what), h("p", { class: "muted" }, `${who}.`),
-        kind !== "closed" && o.steam.can_queue ? h("button", { class: "secondary small", onclick: closeSteam }, "Close Steam for me") : null));
+        kind !== "closed" && o.steam.can_queue
+          ? (waiting && st === "running"
+            ? h("button", { class: "secondary small", onclick: applyNow }, "Apply now (restarts Steam)")
+            : h("button", { class: "secondary small", onclick: closeSteam }, "Close Steam for me"))
+          : null));
     chip.open = open;
   } else {
     chip.className = "steam-chip missing";
@@ -188,7 +208,10 @@ function updateNotices() {
   $("notices-count").textContent = String(list.length);
   btn.setAttribute("aria-label", `Notices: ${list.length}`);
   const panel = $("notices-panel");
-  panel.replaceChildren(h("h2", {}, "Notices"), ...list);
+  const hidden = state.hiddenNotices || 0;
+  panel.replaceChildren(h("h2", {}, "Notices"), ...list,
+    ...(hidden ? [h("button", { class: "link", onclick: showDismissedNotices },
+      `Show dismissed notices (${hidden})`)] : []));
   if (!list.length) closeNotices();
 }
 
@@ -210,33 +233,39 @@ function banners() {
   const o = state.overview;
   const out = [];
   if (!o.installed_cli) {
-    out.push(h("div", { class: "banner info" },
+    out.push(notice(h("div", { class: "banner info" },
       h("p", {}, h("strong", {}, "Install CachyPlay before turning games on"),
         "Steam needs to find CachyPlay in a fixed place, not in your Downloads folder."),
-      h("button", { class: "primary", onclick: installSelf }, "Install")));
+      h("button", { class: "primary", onclick: installSelf }, "Install")), "install", "1"));
   }
   if (!o.steam) {
-    out.push(h("div", { class: "banner bad" },
-      h("p", {}, h("strong", {}, "Steam wasn't found"), o.steam_error || "Install Steam and log in once.")));
+    out.push(notice(h("div", { class: "banner bad" },
+      h("p", {}, h("strong", {}, "Steam wasn't found"), o.steam_error || "Install Steam and log in once.")),
+      "no-steam", o.steam_error || ""));
   } else if (o.steam.blocked_reason) {
     // Steam being open is normal: the Steam chip says so. A notice only when something waits for
     // it to close, or when Steam can't be changed at all.
     const waiting = (state.live && state.live.waiting) || [];
     if (o.steam.kind === "flatpak" || !o.steam.running) {
-      out.push(h("div", { class: `banner ${o.steam.kind === "flatpak" ? "bad" : "warn"}` },
-        h("p", {}, h("strong", {}, o.steam.kind === "flatpak" ? "Flatpak Steam" : "Read-only for now"), o.steam.blocked_reason)));
+      out.push(notice(h("div", { class: `banner ${o.steam.kind === "flatpak" ? "bad" : "warn"}` },
+        h("p", {}, h("strong", {}, o.steam.kind === "flatpak" ? "Flatpak Steam" : "Read-only for now"), o.steam.blocked_reason)),
+        "steam-blocked", o.steam.blocked_reason));
     } else if (waiting.length && o.steam.can_queue) {
-      out.push(h("div", { class: "banner warn one-line", title: o.steam.blocked_reason },
+      out.push(notice(h("div", { class: "banner warn one-line", title: o.steam.blocked_reason },
         h("p", {}, h("strong", {}, `${waiting.length === 1 ? "1 change is" : waiting.length + " changes are"} waiting for Steam to close.`)),
-        h("button", { class: "primary", onclick: closeSteam }, "Close Steam for me")));
+        h("div", { class: "actions" },
+          h("button", { class: "primary", title: "Closes Steam, makes the changes, and opens Steam again", onclick: applyNow }, "Apply now (restarts Steam)"),
+          h("button", { class: "secondary", onclick: closeSteam }, "Close Steam for me"))),
+        "waiting", JSON.stringify(waiting)));
     }
   }
   const problems = (state.pcCheck || []).filter((c) => c.level === "bad");
   if (problems.length) {
-    out.push(h("div", { class: "banner bad" },
+    out.push(notice(h("div", { class: "banner bad" },
       h("p", {}, h("strong", {}, problems.length === 1 ? problems[0].title : `The PC check found ${problems.length} problems`),
         problems.length === 1 ? problems[0].detail : problems.map((c) => c.title).join(", ") + "."),
-      h("button", { class: "secondary", onclick: () => { openSettings(); setTimeout(() => $("set-pc").scrollIntoView({ block: "start" }), 50); } }, "See how to fix")));
+      h("button", { class: "secondary", onclick: () => { openSettings(); setTimeout(() => $("set-pc").scrollIntoView({ block: "start" }), 50); } }, "See how to fix")),
+      "pc-check", problems.map((c) => c.title).sort().join("|")));
   }
   if (state.lastCrash) {
     out.push(h("div", { class: "banner warn" },
@@ -250,40 +279,83 @@ function banners() {
   const fixed = new Set(o.games.filter((g) => g.light === "green").map((g) => g.name));
   const still = sc ? sc.programs.filter((n) => !fixed.has(n)) : [];
   const scKey = sc ? `${sc.crashes}:${still.join("|")}` : "";
-  if (sc && still.length >= 2 && state.dismissedSystem !== scKey) {
+  if (sc && still.length >= 2) {
     // In Notices only: Library's This PC card already says "Driver crashes in N games".
-    out.push(h("div", { class: "banner warn system notice-only" },
+    out.push(notice(h("div", { class: "banner warn system notice-only" },
       h("p", {},
         h("strong", {}, still.length === sc.programs.length
           ? `${sc.crashes} graphics driver crashes in ${still.length} different games`
           : `Graphics driver crashes in ${still.length} different games`),
-        `${still.join(", ")}. When several games crash the same way, the cause is usually the driver or an add-on every game loads, not the games.`),
-      h("button", { class: "secondary", title: "Hide this until something changes", onclick: () => { state.dismissedSystem = scKey; redrawBanners(); } }, "Dismiss")));
+        `${still.join(", ")}. When several games crash the same way, the cause is usually the driver or an add-on every game loads, not the games.`)),
+      "driver-crashes", scKey));
   }
   // A game set to a Proton that's gone: Steam can't start it with it.
   for (const m of o.missing_protons || []) {
-    out.push(h("div", { class: "banner warn" },
+    out.push(notice(h("div", { class: "banner warn" },
       h("p", {}, h("strong", {}, `${m.tool} isn't installed any more`),
         `${m.game} is set to it in Steam, so Steam can't start it with it.${m.replacement ? ` ${m.replacement.display} is the closest one you have.` : ""}`),
       m.replacement
         ? h("button", { class: "secondary", onclick: () => compatAction("switch_compat_tool", { appId: m.app_id, name: m.replacement.name }) },
           canQueueNow() && !viaTool(m.app_id) ? `Switch to ${m.replacement.display} when Steam closes` : `Switch to ${m.replacement.display}`)
-        : h("button", { class: "secondary", onclick: () => openGame(m.app_id) }, "Open the game")));
+        : h("button", { class: "secondary", onclick: () => openGame(m.app_id) }, "Open the game")),
+      `missing:${m.app_id}`, m.tool));
   }
   // A new GE-Proton: it doesn't update itself, and nobody opens ProtonUp-Qt every day.
   const ge = o.ge_news;
   if (ge) {
-    out.push(h("div", { class: "banner info notice-only" },
+    out.push(notice(h("div", { class: "banner info notice-only" },
       h("p", {}, h("strong", {}, `${ge.latest} is out`),
         `You have ${ge.installed}. Install it with ProtonUp-Qt (sudo pacman -S protonup-qt) and restart Steam. Games that work keep the Proton they're on.`),
       h("div", { class: "actions" },
-        h("button", { class: "secondary", onclick: () => openUrl(ge.url) }, "What's new"),
-        h("button", { class: "secondary", title: "This release isn't mentioned again; the next one is", onclick: async () => { await invoke("dismiss_ge_news", { tag: ge.latest }).catch(() => {}); await load(); redrawBanners(); } }, "Hide until the next one"))));
+        h("button", { class: "secondary", onclick: () => openUrl(ge.url) }, "What's new"))),
+      "ge-proton", ge.latest));
   }
+  // Dismissed ones stay hidden until what they're about changes (a newer GE-Proton, another game
+  // crashing, another change waiting).
+  const dismissed = o.dismissed || {};
+  const shown = out.filter((b) => !b.dataset.notice || dismissed[b.dataset.notice] !== b.dataset.key);
+  state.hiddenNotices = out.length - shown.length;
   // Every banner leads with its status icon, so an amber warning never reads as the accent.
-  for (const b of out) {
+  for (const b of shown) {
     const kind = b.classList.contains("info") ? "info" : b.classList.contains("bad") ? "octagon" : "alert";
     b.prepend(icon(kind, 18));
   }
-  return out;
+  return shown;
+}
+
+/* Every notice can be dismissed. It stays dismissed after a restart and comes back when what it's
+   about changes (the key): a newer release, another game, another waiting change. */
+function notice(el, id, key) {
+  el.dataset.notice = id;
+  el.dataset.key = key;
+  const btn = h("button", { class: "secondary", title: "Hidden until something about it changes",
+    onclick: () => dismissNotice(id, key) }, "Dismiss");
+  // The banner's own buttons and Dismiss sit together.
+  let actions = el.querySelector(".actions");
+  if (!actions) {
+    actions = h("div", { class: "actions" }, ...el.querySelectorAll(":scope > button"));
+    el.append(actions);
+  }
+  actions.append(btn);
+  return el;
+}
+
+async function dismissNotice(id, key) {
+  try {
+    await invoke("dismiss_notice", { id, key });
+    state.overview.dismissed = { ...(state.overview.dismissed || {}), [id]: key };
+  } catch (e) {
+    toast(String(e), "error");
+  }
+  redrawBanners();
+}
+
+async function showDismissedNotices() {
+  try {
+    await invoke("show_dismissed_notices");
+    state.overview.dismissed = {};
+  } catch (e) {
+    toast(String(e), "error");
+  }
+  redrawBanners();
 }

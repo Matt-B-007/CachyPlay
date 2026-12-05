@@ -35,20 +35,27 @@ function renderRail() {
   rail.replaceChildren(...parts);
 }
 
-/* Needs you (not working or crashing), Testing a fix, Working (with or without a fix), and every
-   other game. */
+/* Needs you (not working or crashing), Testing a fix, Working (its last start ran fine, however
+   long ago), Started, not sure yet (only short starts so far), and Other games (not played yet). */
 function railGroup(g) {
   if (needsAttention(g)) return 0;
   if (g.light === "yellow") return 1;
   if (g.light === "green") return 2;
-  return 3;
+  if (g.played) return 3;
+  return 4;
 }
 
 function railGroups(games) {
-  const by = [[], [], [], []];
+  const by = [[], [], [], [], []];
   for (const g of games) by[railGroup(g)].push(g);
   by[0].sort((a, b) => b.gpu_crashes - a.gpu_crashes);
-  return [["Needs you", "attention", by[0]], ["Testing a fix", "testing", by[1]], ["Working", "working", by[2]], ["Other games", "", by[3]]];
+  // Played most recently first; games not played yet, newest installed first.
+  const recent = (a, b) => (b.last_played || 0) - (a.last_played || 0) || a.name.localeCompare(b.name);
+  by[2].sort(recent);
+  by[3].sort(recent);
+  by[4].sort((a, b) => (b.installed_at || 0) - (a.installed_at || 0) || a.name.localeCompare(b.name));
+  return [["Needs you", "attention", by[0]], ["Testing a fix", "testing", by[1]], ["Working", "working", by[2]],
+    ["Started, not sure yet", "unsure", by[3]], ["Other games", "", by[4]]];
 }
 
 /* The selected game (or Library, when no game is open) is marked in the list. */

@@ -130,6 +130,13 @@ pub fn gather(
         launches,
         fixes: crate::fixes::load(paths, &game.app_id),
         cachyplay_on: status.as_ref().map(|s| s.applied).unwrap_or(false),
+        steam_play: Some(
+            ctx.steam
+                .play_records(&ctx.account.account_id)
+                .get(&game.app_id)
+                .copied()
+                .unwrap_or_default(),
+        ),
         sessions,
         user_options: status.map(|s| s.user_options).unwrap_or_default(),
         tools: crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),

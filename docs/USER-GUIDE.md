@@ -89,8 +89,37 @@ developer's Discord, or NVIDIA's Linux forum.
 
 ## Notices
 
-Messages about the whole app (Steam is open, driver crashes in several games, a PC check problem)
-are behind the **Notices** button in the header. The Library page shows them in full.
+Messages about the whole app (changes waiting for Steam to close, driver crashes in several games,
+a PC check problem, a new GE-Proton) are behind the **Notices** button in the header. The Library
+page shows them in full.
+
+Every notice has **Dismiss**. A dismissed notice stays hidden after CachyPlay restarts and comes
+back by itself only when something new happens: a newer GE-Proton, another game crashing, another
+change waiting. **Show dismissed notices** (at the bottom of Notices, and in Settings › General)
+brings them all back.
+
+## The game list
+
+Your games are grouped on the left:
+
+- **Needs you**: not working, or crashed.
+- **Testing a fix**: a fix is in and CachyPlay is counting clean runs.
+- **Working**: its last start ran fine, however long ago, with the day it last ran ("Runs fine ·
+  Apr 9"). For games played before Steam's own log reaches back, CachyPlay uses Steam's record of
+  when you last played and for how long.
+- **Started, not sure yet**: only short starts so far (a few minutes in all).
+- **Other games**: not played yet, newest installed first. Folded unless you open it.
+
+## Changes that wait for Steam
+
+Turning CachyPlay on or off, switching Proton (for a game not set to the CachyPlay compatibility
+tool) and resetting Windows files can't be made while Steam is open, because Steam writes over
+them when it closes. They wait, and a notice says how many are waiting:
+
+- **Apply now (restarts Steam)** closes Steam, makes every waiting change in one go, and opens
+  Steam again. It won't while a game is running (that would close the game), and asks first if
+  Steam is downloading (downloads pause and carry on after Steam reopens).
+- **Close Steam for me** just closes Steam; the changes are made as soon as it has.
 
 ## Undo everything
 
@@ -108,7 +137,9 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
   so, with a button to switch to the closest one you have.
 - **New GE-Proton releases**: GE-Proton doesn't update itself. When it's installed, CachyPlay
   checks once a day (if the daily update check is on) and Notices says when a newer one is out.
-  **Hide until the next one** hides that release. Games that work stay on their Proton.
+  **Dismiss** hides that release until the next one. Games that work stay on their Proton. When
+  you install it (with ProtonUp-Qt), the notice goes within a few seconds, without restarting
+  CachyPlay.
 
 ## Steam compatibility tool (experimental)
 

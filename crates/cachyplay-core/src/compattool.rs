@@ -172,6 +172,16 @@ pub fn resolve(paths: &Paths, app_id: &str, tools: &[Tool]) -> Option<Tool> {
     usable.first().map(|t| (*t).clone())
 }
 
+/// For a game set to CachyPlay in Steam's Compatibility menu: the Proton CachyPlay runs it on, by
+/// its friendly name ("GE-Proton 11-16"). None for any other game, or when no Proton is installed.
+pub fn running(ctx: &crate::manage::Ctx, app_id: &str) -> Option<String> {
+    if ctx.steam.compat_tool(app_id).as_deref() != Some(NAME) {
+        return None;
+    }
+    let tools = crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders());
+    resolve(&ctx.paths, app_id, &tools).map(|t| t.display)
+}
+
 /// Starts Steam's log can't name a Proton for (CachyPlay's script was in front): take it from
 /// CachyPlay's own record of the start, matched by game and start time.
 pub fn fill_tools(

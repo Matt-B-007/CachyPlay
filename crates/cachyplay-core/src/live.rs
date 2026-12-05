@@ -102,6 +102,10 @@ pub fn token(ctx: &Ctx) -> String {
         newest_in(&p.data.join("fixes")).0,
         newest_in(&p.data.join("run-notes")).0,
         stamp(&queue_file(p)),
+        // A Proton installed or removed (ProtonUp-Qt, a package): the "is out" and "isn't
+        // installed any more" notices change. The folder's time changes when an entry does.
+        stamp(&ctx.steam.root.join("compatibilitytools.d")),
+        stamp(Path::new("/usr/share/steam/compatibilitytools.d")),
     ];
     parts
         .iter()
@@ -216,6 +220,46 @@ pub fn cancel(p: &Paths, app_id: &str) -> Result<()> {
     write_json(&queue_file(p), &q)
 }
 
+/// What would be cut off by restarting Steam now ("Apply now").
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SteamBusy {
+    /// A game Steam started that hasn't ended (by name).
+    pub playing: Option<String>,
+    /// Steam has downloads going or paused: they stop, and carry on after it reopens.
+    pub downloading: bool,
+}
+
+pub fn steam_busy(ctx: &Ctx) -> SteamBusy {
+    let now = crate::clock::now_local();
+    let playing = ctx
+        .steam
+        .sessions()
+        .into_iter()
+        .rev()
+        .find(|s| s.end.is_none() && crate::clock::between(s.start, now) < crate::clock::hours(12))
+        .map(|s| {
+            ctx.steam
+                .find_game(&s.app_id)
+                .map(|g| g.name)
+                .unwrap_or(s.app_id)
+        });
+    SteamBusy {
+        playing,
+        downloading: downloading(&ctx.steam.library_folders()),
+    }
+}
+
+/// Steam keeps a folder per game under steamapps/downloading while it downloads or updates it.
+fn downloading(libraries: &[PathBuf]) -> bool {
+    libraries.iter().any(|l| {
+        fs::read_dir(l.join("steamapps/downloading"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.path().is_dir())
+    })
+}
+
 /// Run the waiting actions (Steam must be closed). Returns one line per action; failed actions are
 /// dropped from the queue too, with the reason in their line, so they don't retry forever.
 pub fn run_queue(ctx: &Ctx, bin: Option<&Path>) -> Result<Vec<String>> {
@@ -273,6 +317,19 @@ pub fn run_queue(ctx: &Ctx, bin: Option<&Path>) -> Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_download_folder_means_steam_is_downloading() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path().to_path_buf();
+        assert!(!downloading(std::slice::from_ref(&lib)));
+        // Steam leaves state files beside the folders; only a game's folder counts.
+        fs::create_dir_all(lib.join("steamapps/downloading")).unwrap();
+        fs::write(lib.join("steamapps/downloading/state_7_0.patch"), "").unwrap();
+        assert!(!downloading(std::slice::from_ref(&lib)));
+        fs::create_dir_all(lib.join("steamapps/downloading/1091500")).unwrap();
+        assert!(downloading(&[lib]));
+    }
+
     #[test]
     fn steam_writing_its_console_log_alone_doesnt_refresh() {
         let f = FakeSteam::new();

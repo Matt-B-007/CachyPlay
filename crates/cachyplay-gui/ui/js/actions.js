@@ -38,7 +38,7 @@ async function compatAction(cmd, args) {
   try {
     if (canQueueNow() && !viaTool(args.appId)) {
       const action = cmd === "undo_compat_tool" ? { action: "undo_tool", app_id: args.appId } : { action: "switch_tool", app_id: args.appId, tool: args.name };
-      toast(await invoke("queue_action", { action }), "success", { label: "Close Steam for me", run: closeSteam });
+      toast(await invoke("queue_action", { action }), "success", { label: "Apply now", run: applyNow });
     } else {
       toast(await invoke(cmd, args), "success");
     }
@@ -88,7 +88,7 @@ async function prefixAction(cmd, appId, name, size) {
   }
   try {
     if (cmd === "reset_prefix" && canQueueNow()) {
-      toast(await invoke("queue_action", { action: { action: "reset_prefix", app_id: appId } }), "success", { label: "Close Steam for me", run: closeSteam });
+      toast(await invoke("queue_action", { action: { action: "reset_prefix", app_id: appId } }), "success", { label: "Apply now", run: applyNow });
     } else if (cmd === "reset_prefix") {
       toast(await invoke(cmd, { appId }), "success", { label: "Undo", run: () => prefixAction("undo_prefix_reset", appId, name) });
     } else {
@@ -129,7 +129,7 @@ async function setEnabled(appId, on) {
   state.busy = true;
   try {
     if (canQueueNow()) {
-      toast(await invoke("queue_action", { action: { action: on ? "enable" : "disable", app_id: appId } }), "success", { label: "Close Steam for me", run: closeSteam });
+      toast(await invoke("queue_action", { action: { action: on ? "enable" : "disable", app_id: appId } }), "success", { label: "Apply now", run: applyNow });
       return;
     }
     toast(await invoke("set_enabled", { appId, enabled: on }), "success",
@@ -147,7 +147,7 @@ async function keepInSteam(appId, keep) {
   state.busy = true;
   try {
     if (canQueueNow()) {
-      toast(await invoke("queue_action", { action: { action: keep ? "keep_in_steam" : "undo_keep_in_steam", app_id: appId } }), "success", { label: "Close Steam for me", run: closeSteam });
+      toast(await invoke("queue_action", { action: { action: keep ? "keep_in_steam" : "undo_keep_in_steam", app_id: appId } }), "success", { label: "Apply now", run: applyNow });
       return;
     }
     toast(await invoke(keep ? "keep_in_steam" : "undo_keep_in_steam", { appId }), "success",
@@ -173,6 +173,25 @@ async function cancelWaiting(appId) {
 async function closeSteam() {
   try {
     toast(await invoke("close_steam"));
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+/* "Apply now (restarts Steam)": every waiting change in one restart. Not while a game runs (it
+   would close); a download only pauses, so that's a question, not a stop. */
+async function applyNow() {
+  let busy = { playing: null, downloading: false };
+  try { busy = await invoke("steam_busy"); } catch (_) { /* the restart says why if it can't */ }
+  if (busy.playing) {
+    toast(`${busy.playing} is running. Quit it first: restarting Steam would close it.`, "warning");
+    return;
+  }
+  if (busy.downloading && !(await confirmDialog("Restart Steam now?",
+    "Steam is downloading or has downloads paused. They stop while Steam restarts and carry on after it opens again.",
+    "Restart Steam"))) return;
+  try {
+    toast(await invoke("apply_now"));
   } catch (e) {
     toast(String(e), "error");
   }

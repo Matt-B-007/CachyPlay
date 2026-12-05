@@ -186,11 +186,14 @@ function stabilityCard(d, ins) {
     kids.push(startStrip(runs, "Last 10 starts, oldest first"));
     kids.push(cardFoot(navLink("See fixes", () => switchTab("fixes"))));
   } else {
-    kids.push(h("p", { class: "card-verdict" }, runs.length ? "No crashes seen." : "Not played yet."));
+    // Played before Steam's log reaches back: Steam's own record says when ("Last played Apr 9").
+    kids.push(h("p", { class: "card-verdict" }, runs.length || (p && p.played) ? "No crashes seen." : "Not played yet."));
     if (runs.length) {
       kids.push(cardNumbers([[String(runs.length), runs.length === 1 ? "start" : "starts"], [duration(playedTotal(runs)), "played"]]));
       kids.push(startStrip(runs, "Every start so far, oldest first"));
     }
+    // "Start the game once more so CachyPlay can watch it", or when it was last played.
+    if (p && p.detail) kids.push(h("p", { class: "card-sub" }, p.detail));
     kids.push(h("p", { class: "card-sub grow" }, s.enabled
       ? "No fixes needed. CachyPlay keeps watching, and if this game ever crashes it works out why and suggests a fix."
       : "CachyPlay is off for this game. Turn it on and it watches every start for crashes."));

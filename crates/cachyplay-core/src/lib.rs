@@ -25,6 +25,7 @@ pub mod live;
 pub mod logging;
 pub mod manage;
 pub mod notes;
+pub mod notices;
 pub mod obs;
 pub mod outreach;
 pub mod paths;

@@ -251,6 +251,33 @@ pub(super) fn close_steam() -> CmdResult<String> {
     Ok("Asked Steam to close. Waiting changes run as soon as it has.".into())
 }
 
+/// Before "Apply now": a game that would be cut off, or downloads that would pause.
+#[tauri::command(async)]
+pub(super) fn steam_busy() -> CmdResult<cachyplay_core::live::SteamBusy> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    Ok(cachyplay_core::live::steam_busy(&c))
+}
+
+/// "Apply now (restarts Steam)": close Steam, let the waiting changes run (the watcher does that
+/// when Steam closes), then open Steam again.
+#[tauri::command(async)]
+pub(super) fn apply_now() -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    if let Some(game) = cachyplay_core::live::steam_busy(&c).playing {
+        return Err(format!(
+            "{game} is running. Quit it first: restarting Steam would close it."
+        ));
+    }
+    super::watch::reopen_steam_after_close();
+    if let Err(e) = close_steam() {
+        super::watch::cancel_reopen();
+        return Err(e);
+    }
+    Ok("Restarting Steam: closing it, making the waiting changes, then opening it again.".into())
+}
+
 #[tauri::command(async)]
 pub(super) fn open_steam() -> CmdResult<String> {
     let started = std::process::Command::new("setsid")

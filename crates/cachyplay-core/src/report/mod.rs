@@ -18,11 +18,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod pc;
 mod redact;
 mod system;
 #[cfg(test)]
 mod tests;
 
+pub use pc::*;
 pub use redact::*;
 pub use system::*;
 
@@ -277,25 +279,48 @@ pub fn create_with(
                 );
             }
             s.push('\n');
-            if let Some(ts) = g.last_updated.and_then(crate::clock::from_unix) {
-                let local = ts;
-                // Rounded: 2 days 20 hours reads as 3 days.
-                let days = (clicked
+            if let Some(local) = g.last_updated.and_then(crate::clock::from_unix) {
+                let ago = clicked
                     .timestamp()
                     .duration_since(local.timestamp())
                     .as_secs()
-                    + 43_200)
-                    .div_euclid(86_400);
+                    .max(0) as u64;
+                let same_day = local.date() == clicked.date();
                 s.push_str(&format!(
-                    "- Game last updated by Steam: {} ({} day{} before this report), build {}\n",
+                    "- Game last updated by Steam: {} ({}{} before this report), build {}\n",
                     local.strftime("%Y-%m-%d %H:%M"),
-                    days,
-                    if days == 1 { "" } else { "s" },
+                    if same_day && ago < 86_400 {
+                        "today, "
+                    } else {
+                        ""
+                    },
+                    before(ago),
                     g.build_id
                 ));
             }
+            let found = crate::engine::found(&g.install_dir);
+            if found.engine != crate::engine::Engine::Unknown {
+                s.push_str(&format!(
+                    "- Engine: {}{} (from the game's files)\n",
+                    found.engine.name(),
+                    found.version.map(|v| format!(" {v}")).unwrap_or_default()
+                ));
+            }
+            if let Some(st) = ctx.and_then(|c| c.status(g).ok()).filter(|st| st.applied) {
+                s.push_str(if st.via_compat_tool {
+                    "- CachyPlay is on as the Steam compatibility tool (set in the game's Properties → Compatibility)\n"
+                } else {
+                    "- CachyPlay is on through the game's launch options\n"
+                });
+            }
             if let Some(c) = ctx {
                 let runs = match (c.steam.compat_tool(&g.app_id), c.steam.compatdata(g)) {
+                    (Some(tool), _) if tool == crate::compattool::NAME => {
+                        match crate::compattool::running(c, &g.app_id) {
+                            Some(p) => format!("CachyPlay (Steam compatibility tool), running {p}"),
+                            None => "CachyPlay (Steam compatibility tool), but no Proton is installed for it to run".into(),
+                        }
+                    }
                     (Some(tool), _) => format!("Proton, forced in Steam: {tool}"),
                     (None, Some(_)) => "Proton (Steam's default)".to_string(),
                     (None, None) => "no Proton prefix found (runs natively, or hasn't been started with Proton yet)".to_string(),
@@ -318,8 +343,13 @@ pub fn create_with(
                     let steam_end = at.and_then(|t| {
                         sessions_all
                             .iter()
-                            .find(|x| x.app_id == g.app_id && crate::clock::between(t, x.start).as_secs().abs() <= 15)
-                            .and_then(|x| x.end.map(|e| crate::clock::between(x.start, e).as_secs()))
+                            .find(|x| {
+                                x.app_id == g.app_id
+                                    && crate::clock::between(t, x.start).as_secs().abs() <= 15
+                            })
+                            .and_then(|x| {
+                                x.end.map(|e| crate::clock::between(x.start, e).as_secs())
+                            })
                     });
                     s.push_str(&match steam_end {
                         Some(secs) => format!(
@@ -338,13 +368,16 @@ pub fn create_with(
                         .map(|t| {
                             sessions_all
                                 .iter()
-                                .filter(|x| x.app_id == g.app_id && x.start > t + crate::clock::secs(10))
+                                .filter(|x| {
+                                    x.app_id == g.app_id && x.start > t + crate::clock::secs(10)
+                                })
                                 .count()
                         })
                         .unwrap_or(0);
                     s.push_str(&format!(
                         "- Last start through CachyPlay: {}, ran {:.0}s, {}{}{}\n",
-                        at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| l.started_at.clone()),
+                        at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string())
+                            .unwrap_or_else(|| l.started_at.clone()),
                         l.runtime_secs,
                         match (l.exit_code, l.signal) {
                             (Some(c), _) => format!("exit code {c}"),
@@ -359,9 +392,17 @@ pub fn create_with(
                         }
                     ));
                 }
-                None if ctx.is_some_and(|c| c.status(g).is_ok_and(|st| st.applied)) => s.push_str(
-                    "- CachyPlay is on for this game, but no launch through it has finished yet (the game may still be running, or hung).\n",
-                ),
+                None if ctx.is_some_and(|c| c.status(g).is_ok_and(|st| st.applied)) => {
+                    let c = ctx.expect("checked above");
+                    let ev = crate::advice::gather(c, g, &logs);
+                    s.push_str(&match crate::progress::started_before_on(&ev) {
+                        Some(why) => format!("- CachyPlay is on for this game. {why}\n"),
+                        None => {
+                            "- CachyPlay is on for this game, but it hasn't been started since.\n"
+                                .into()
+                        }
+                    });
+                }
                 // "CachyPlay is off for this game right now" below says it.
                 None => {}
             }
@@ -403,6 +444,18 @@ pub fn create_with(
                         } else {
                             ""
                         }
+                    ));
+                }
+                if matches!(
+                    p.stage,
+                    crate::progress::Stage::Testing
+                        | crate::progress::Stage::SeemsToWork
+                        | crate::progress::Stage::WorksWithFix
+                ) {
+                    s.push_str(&format!(
+                        "- Clean runs since the last change: {} ({} needed to call it working)\n",
+                        p.clean_runs,
+                        crate::progress::RUNS_FOR_WORKS
                     ));
                 }
                 if let Some(t) = driver_timeline(&ev) {
@@ -530,6 +583,16 @@ pub fn create_with(
     }
     if crashmatch::several_programs(&events) {
         s.push_str("\n**Several different games hit GPU driver errors.** That points to the graphics driver, a Vulkan add-on (layer) that every game loads, or GPU clocks/power, rather than one broken game. Check whether the NVIDIA driver updated around when the problems started (`grep -i 'upgraded nvidia' /var/log/pacman.log`).\n");
+        if let Some(g) = game.filter(|g| {
+            !events
+                .iter()
+                .any(|e| e.app_id.as_deref() == Some(g.app_id.as_str()))
+        }) {
+            s.push_str(&format!(
+                "\n{} itself has no GPU crashes in this list.\n",
+                g.name
+            ));
+        }
         // Which of them are already sorted out.
         if let Some(c) = ctx {
             let mut ids: Vec<&str> = events.iter().filter_map(|e| e.app_id.as_deref()).collect();
@@ -764,6 +827,7 @@ pub fn create_with(
     for (k, v) in header(paths) {
         top.push_str(&format!("- {k}: {v}\n"));
     }
+    top.push_str(&pc_section(paths, ctx));
     if let Some(n) =
         note.filter(|n| !n.summary.trim().is_empty() || !n.description.trim().is_empty())
     {

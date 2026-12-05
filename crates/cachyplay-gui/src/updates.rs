@@ -28,11 +28,18 @@ pub(super) async fn update_status(force: Option<bool>) -> CmdResult<update::Upda
     .map_err(|e| e.to_string())?
 }
 
-/// "Hide until the next one" on the new GE-Proton notice.
+/// Dismiss on a notice: hidden until what it's about changes.
 #[tauri::command(async)]
-pub(super) fn dismiss_ge_news(tag: String) -> CmdResult<()> {
+pub(super) fn dismiss_notice(id: String, key: String) -> CmdResult<()> {
     let p = paths()?;
-    cachyplay_core::protonnews::dismiss(&p, &tag).map_err(|e| format!("{e:#}"))
+    cachyplay_core::notices::dismiss(&p, &id, &key).map_err(|e| format!("{e:#}"))
+}
+
+/// "Show dismissed notices".
+#[tauri::command(async)]
+pub(super) fn show_dismissed_notices() -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::notices::show_all(&p).map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command(async)]

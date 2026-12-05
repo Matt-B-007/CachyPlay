@@ -92,22 +92,10 @@ pub fn refresh(paths: &Paths, tools: &[Tool], force: bool) -> Option<GeRelease> 
     got.or_else(|| cached(paths))
 }
 
-fn dismissed_file(paths: &Paths) -> PathBuf {
-    paths.state.join("ge-proton-dismissed")
-}
-
-/// "Hide until the next one": this release isn't mentioned again, the next one is.
-pub fn dismiss(paths: &Paths, tag: &str) -> anyhow::Result<()> {
-    fs::create_dir_all(&paths.state)?;
-    crate::fsutil::atomic_write(&dismissed_file(paths), tag.as_bytes())?;
-    Ok(())
-}
-
-/// The notice for the window: news, unless this release was hidden.
+/// The notice for the window: news of a newer release, if any. Hiding it is the window's
+/// Dismiss, kept with the other notices (see `notices`).
 pub fn notice(paths: &Paths, tools: &[Tool]) -> Option<GeNews> {
-    let n = news(cached(paths).as_ref(), tools)?;
-    let hidden = fs::read_to_string(dismissed_file(paths)).unwrap_or_default();
-    (hidden.trim() != n.latest).then_some(n)
+    news(cached(paths).as_ref(), tools)
 }
 
 /// A newer GE-Proton than any installed, if there is one.

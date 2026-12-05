@@ -17,7 +17,9 @@ Then start the window with the command it prints. The games, matching the design
                       the window asks "What happened?".
   Deep Rock Galactic  six starts, no problems, never recorded.
   Elden Ring          runs fine with your own launch options.
-  DOOM Eternal, Hades, The Witcher 3, Stardew Valley: not set up.
+  The Witcher 3       not set up; played for 70 hours last spring, before Steam's log (Working).
+  Stardew Valley      not set up; opened once for 4 minutes (Started, not sure yet).
+  DOOM Eternal, Hades: not set up, never played (Other games).
 """
 
 import json
@@ -194,8 +196,14 @@ def main():
     write(STEAM / "compatibilitytools.d/GE-Proton11-12-x86_64/compatibilitytool.vdf", '"compatibilitytools"\n{\n "compat_tools"\n {\n  "GE-Proton11-12"\n  {\n   "install_path" "."\n   "display_name" "GE-Proton11-12"\n   "from_oslist" "windows"\n   "to_oslist" "linux"\n  }\n }\n}\n')
     write(HOME / ".local/share/vulkan/implicit_layer.d/mangohud.json", '{"file_format_version":"1.0.0","layer":{"name":"VK_LAYER_MANGOHUD_overlay_x86_64","type":"GLOBAL","library_path":"/usr/lib/mangohud/libMangoHud.so","api_version":"1.3.0","implementation_version":"1","description":"Vulkan Hud Overlay","enable_environment":{"MANGOHUD":"1"},"disable_environment":{"DISABLE_MANGOHUD":"1"}}}\n')
     opts = {H: WRAP, M: WRAP, C: WRAP, "548430": WRAP, "1245620": "PROTON_LOG=1 %command%"}
+    # Steam's own record of play, which reaches back further than its log.
+    played = {
+        "292030": (int((NOW - timedelta(days=240)).timestamp()), 4200),
+        "413150": (int((NOW - timedelta(days=12)).timestamp()), 4),
+    }
     apps = "".join(
-        f'\t\t\t\t\t"{a}"\n\t\t\t\t\t{{\n\t\t\t\t\t\t"LastPlayed"\t\t"1"\n'
+        f'\t\t\t\t\t"{a}"\n\t\t\t\t\t{{\n\t\t\t\t\t\t"LastPlayed"\t\t"{played.get(a, (1, 0))[0]}"\n'
+        + (f'\t\t\t\t\t\t"Playtime"\t\t"{played[a][1]}"\n' if a in played else "")
         + (f'\t\t\t\t\t\t"LaunchOptions"\t\t"{opts[a].replace(chr(34), chr(92) + chr(34))}"\n' if a in opts else "")
         + "\t\t\t\t\t}\n"
         for a in GAMES

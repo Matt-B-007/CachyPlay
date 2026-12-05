@@ -2,6 +2,41 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.34]
+
+Notices you can dismiss for good, clearer game groups, one-click Steam restarts, and bug reports
+that say everything added since beta.29.
+
+### Added
+- **Apply now (restarts Steam)**: changes waiting for Steam to close (turning CachyPlay on or off,
+  switching Proton, resetting Windows files) can be made in one click. CachyPlay closes Steam,
+  makes every waiting change at once, and opens Steam again. Not while a game is running (it would
+  close); if Steam is downloading, it asks first. **Close Steam for me** is still there.
+- **Dismiss on every notice**, saved across restarts. A dismissed notice comes back only when what
+  it's about changes (a newer GE-Proton, another game crashing, another change waiting). **Show
+  dismissed notices** at the bottom of Notices and in Settings › General brings them back. "Hide
+  until the next one" on the GE-Proton notice is now **Dismiss** (an earlier hide carries over).
+- **Clearer game groups**: **Working** now means the last start ran fine, however long ago, and
+  says when ("Runs fine · Apr 9"). Games played before Steam's log reaches back use Steam's own
+  record of when and how long you played. New **Started, not sure yet** for games with only short
+  starts. **Other games** now means not played yet, newest installed first.
+- **Bug reports bring in everything added lately**: a **This PC** section (graphics card and driver
+  version, installed Protons, Steam's default Proton by name, the newest GE-Proton seen online,
+  Proton notices and whether they were dismissed, CachyPlay's settings); for the game, its engine,
+  how CachyPlay is on (launch options or the Steam compatibility tool) and clean runs since the last
+  change; "None of these crashes are from this game" when several other games crashed.
+
+### Fixed
+- **"May still be running, or hung"** for a game whose only start came before CachyPlay was turned
+  on. Reports and the game page now say "CachyPlay was turned on after the last start (Dec 4,
+  20:10). Start the game once more so CachyPlay can watch it."
+- **"Runs with: Proton, forced in Steam: cachyplay"** for games set to the CachyPlay compatibility
+  tool. Reports say "CachyPlay (Steam compatibility tool), running GE-Proton 11-16", and the game
+  page's setup line "CachyPlay tool, running GE-Proton 11-16".
+- **"GE-Proton11-16 is out" after installing it**: the window now notices a Proton being installed
+  or removed within a few seconds, instead of when a game next starts or Steam opens or closes.
+- **"0 days before this report"** for a game updated today: now "today, 49 min before this report".
+
 ## [0.1.0-beta.33]
 
 Proton versions: the newest first, a notice when one is gone or a new GE-Proton is out, and

@@ -10,6 +10,33 @@ pub(super) static VISIBLE: AtomicBool = AtomicBool::new(true);
 pub(super) static FOCUSED: AtomicBool = AtomicBool::new(true);
 /// Set when the window comes back, so the watcher looks at once instead of waiting.
 pub(super) static CHECK_NOW: AtomicBool = AtomicBool::new(true);
+/// "Apply now" asked Steam to close at this moment: open it again once it has closed and the
+/// waiting changes have run. Forgotten after a few minutes, so a later close the player makes
+/// themselves never reopens Steam.
+static REOPEN_ASKED: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+const REOPEN_WITHIN: Duration = Duration::from_secs(180);
+
+pub(super) fn reopen_steam_after_close() {
+    if let Ok(mut r) = REOPEN_ASKED.lock() {
+        *r = Some(Instant::now());
+    }
+    CHECK_NOW.store(true, Ordering::Relaxed);
+}
+
+pub(super) fn cancel_reopen() {
+    if let Ok(mut r) = REOPEN_ASKED.lock() {
+        *r = None;
+    }
+}
+
+/// True once per "Apply now", if Steam closed soon enough after it.
+fn take_reopen() -> bool {
+    REOPEN_ASKED
+        .lock()
+        .ok()
+        .and_then(|mut r| r.take())
+        .is_some_and(|at| at.elapsed() < REOPEN_WITHIN)
+}
 
 /// How long the watcher waits between looks.
 pub(super) fn watch_interval(visible: bool, focused: bool, waiting: bool) -> Duration {
@@ -81,6 +108,14 @@ pub(super) fn watch(app: tauri::AppHandle) {
                 match live::run_queue(c, bin.as_deref()) {
                     Ok(lines) => pending_ran.extend(lines),
                     Err(e) => pending_ran.push(format!("{e:#}")),
+                }
+            }
+            if last_steam.is_some_and(|s| s != SteamState::Closed)
+                && steam == SteamState::Closed
+                && take_reopen()
+            {
+                if let Err(e) = super::game::open_steam() {
+                    pending_ran.push(e);
                 }
             }
         }

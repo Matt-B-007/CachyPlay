@@ -20,6 +20,38 @@ Rectangle {
         for (const g of groups) if (g[1] || otherOpen(g[2])) for (const x of g[2]) out.push(x.app_id)
         return out
     }
+    /* ↑ and ↓: the next entry in the whole list, across groups, Library first. */
+    function step(fromId, dir) {
+        const ids = [""].concat(shownIds)
+        const i = ids.indexOf(fromId)
+        const next = ids[Math.max(0, Math.min(ids.length - 1, i + dir))]
+        if (next === fromId) return
+        if (next) App.openGame(next)
+        else { App.ui.closeSettings(); App.goHome() }
+        focusLater.target = next
+        focusLater.start()
+    }
+    Timer {
+        id: focusLater
+        property string target: ""
+        interval: 0
+        onTriggered: {
+            const item = rail.find(rail, target)
+            if (item) item.forceActiveFocus(Qt.TabFocusReason)
+        }
+    }
+    function find(item, id) {
+        if (!item) return null
+        if (item.isRailItem === true && item.appId === id) return item
+        const kids = item.children || []
+        for (let i = 0; i < kids.length; i++) {
+            const f = find(kids[i], id)
+            if (f) return f
+        }
+        // A ScrollView keeps its content inside its flickable's content item.
+        if (item.contentItem && item.contentItem !== item) return find(item.contentItem, id)
+        return null
+    }
     function otherOpen(list) {
         return App.otherOpen || !!App.query || list.some(g => g.app_id === App.selected)
     }
@@ -29,15 +61,16 @@ Rectangle {
         ColumnLayout {
             width: rail.width
             spacing: 0
-            RailItem { home: true }
+            RailItem { home: true; onStepped: dir => rail.step("", dir) }
             Repeater {
-                model: rail.groups
+                // Five groups, always: each keeps its own entries while its games don't change.
+                model: 5
                 ColumnLayout {
                     id: group
-                    required property var modelData
-                    readonly property string title: modelData[0]
-                    readonly property string cls: modelData[1]
-                    readonly property var list: modelData[2]
+                    required property int index
+                    readonly property string title: rail.groups[index][0]
+                    readonly property string cls: rail.groups[index][1]
+                    readonly property var list: App.keep(group, "list", rail.groups[index][2])
                     readonly property bool folded: cls === "" && !rail.otherOpen(list)
                     visible: list.length > 0
                     spacing: 0
@@ -68,8 +101,8 @@ Rectangle {
                         }
                     }
                     Repeater {
-                        model: group.folded ? [] : group.list
-                        RailItem { required property var modelData; game: modelData }
+                        model: App.keep(parent, "Rail.qml:71", group.folded ? [] : group.list)
+                        RailItem { required property var modelData; game: modelData; onStepped: dir => rail.step(appId, dir) }
                     }
                 }
             }

@@ -31,6 +31,10 @@ pub mod qobject {
         #[qinvokable]
         fn theme(self: &Backend, which: &QString);
 
+        /// Use this activation token for the next time the window asks to come to the front.
+        #[qinvokable]
+        fn activation(self: &Backend, token: &QString);
+
         #[qsignal]
         fn answered(self: Pin<&mut Backend>, id: i32, ok: bool, data: QString);
 
@@ -94,6 +98,14 @@ impl qobject::Backend {
             });
         if spawned.is_err() {
             crate::shell::log("couldn't start a thread for a command");
+        }
+    }
+
+    fn activation(&self, token: &QString) {
+        let token = token.to_string();
+        if !token.is_empty() {
+            // Qt's Wayland support hands this to KWin with the next activation request.
+            std::env::set_var("XDG_ACTIVATION_TOKEN", token);
         }
     }
 

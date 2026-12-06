@@ -21,7 +21,14 @@ QQC2.Dialog {
     property var done: null
     property var answer: null
 
+    // Questions asked while one is open wait their turn, so every one gets answered.
+    property var queue: []
     function ask(title, text, list, cancel) {
+        if (visible || done) {
+            return new Promise(function (resolve) {
+                dlg.queue.push({ title: title, text: text, list: list, cancel: cancel, resolve: resolve })
+            })
+        }
         heading = title
         body = text
         choices = list
@@ -38,7 +45,11 @@ QQC2.Dialog {
     }
     function choose(title, text, list, cancel) { return ask(title, text, list, cancel || "Cancel") }
 
-    onClosed: { if (done) { const d = done; done = null; d(answer) } }
+    onClosed: {
+        if (done) { const d = done; done = null; d(answer) }
+        const next = queue.shift()
+        if (next) ask(next.title, next.text, next.list, next.cancel).then(next.resolve)
+    }
 
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.largeSpacing

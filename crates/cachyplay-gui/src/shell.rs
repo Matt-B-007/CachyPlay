@@ -26,9 +26,10 @@ pub fn emit(name: &str, data: impl serde::Serialize) {
     }
 }
 
-/// Bring the window to the front (the tray, or a second launch).
-pub fn show_window() {
-    emit("show", ());
+/// Bring the window to the front (the tray, or a second launch). On Wayland, KWin only lets a
+/// window come forward with the activation token from the click that asked for it.
+pub fn show_window_with(token: Option<String>) {
+    emit("show", token.unwrap_or_default());
 }
 
 /// Close CachyPlay normally (the window closes, then main cleans up).

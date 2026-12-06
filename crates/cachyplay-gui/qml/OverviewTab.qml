@@ -32,7 +32,7 @@ ColumnLayout {
 
     // "Did it help?" for each fix applied since the last start.
     Repeater {
-        model: tab.working ? [] : tab.list.filter(x => x.ask_verdict)
+        model: App.keep(parent, "OverviewTab.qml:35", tab.working ? [] : tab.list.filter(x => x.ask_verdict))
         Card {
             required property var modelData
             lead: true
@@ -49,12 +49,12 @@ ColumnLayout {
 
     // Heads-up fixes CachyPlay offers before anything goes wrong.
     Repeater {
-        model: tab.list.filter(x => x.heads_up && x.status === "new")
+        model: App.keep(parent, "OverviewTab.qml:52", tab.list.filter(x => x.heads_up && x.status === "new"))
         Card {
             required property var modelData
             lead: true
             title: modelData.title
-            Repeater { model: modelData.why; Para { required property var modelData; muted: true; say: modelData } }
+            Repeater { model: App.keep(parent, "OverviewTab.qml:57", modelData.why); Para { required property var modelData; muted: true; say: modelData } }
             Para { visible: !tab.s.enabled; say: "The CachyPlay switch for this game must be on for it to be used." }
             RowLayout {
                 CButton { kind: "primary"; text: "Turn on Direct3D 12"; enabled: !App.busy; run: () => App.applyFix(tab.appId, modelData.id) }
@@ -151,7 +151,7 @@ ColumnLayout {
             NavLink { text: "All starts in History"; run: () => { App.tab = "history"; App.touch() } }
         }
         Repeater {
-            model: recent.items
+            model: App.keep(parent, "OverviewTab.qml:154", recent.items)
             RowLayout {
                 required property var modelData
                 Layout.fillWidth: true

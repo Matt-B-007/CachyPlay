@@ -11,6 +11,8 @@ pub(super) struct ReportResult {
     pub(super) files: Vec<String>,
     /// The saved summary (personal details removed), for "Copy report".
     pub(super) text: String,
+    /// A short part for each place the report may go: [file, label, text].
+    pub(super) parts: Vec<(String, String, String)>,
 }
 
 /// Save a bug report, with what the person wrote in the Report a problem dialog (if anything).
@@ -18,6 +20,9 @@ pub(super) fn create_report(
     app_id: Option<String>,
     summary: Option<String>,
     description: Option<String>,
+    other_games: Option<bool>,
+    monitor_models: Option<bool>,
+    proton_log: Option<bool>,
 ) -> CmdResult<ReportResult> {
     let p = paths()?;
     let c = ctx(&p).ok();
@@ -28,6 +33,9 @@ pub(super) fn create_report(
     let note = report::UserNote {
         summary: summary.unwrap_or_default(),
         description: description.unwrap_or_default(),
+        other_games: other_games.unwrap_or(false),
+        monitor_models: monitor_models.unwrap_or(false),
+        proton_log: proton_log.unwrap_or(true),
     };
     let r = report::create_with(&p, c.as_ref(), g.as_ref(), Some(&note))
         .map_err(|e| format!("{e:#}"))?;
@@ -45,6 +53,19 @@ pub(super) fn create_report(
         path: r.path.display().to_string(),
         files: r.files,
         text: r.text,
+        parts: r
+            .destinations
+            .into_iter()
+            .map(|(file, text)| {
+                let label = match file.as_str() {
+                    f if f.contains("nvidia") => "NVIDIA",
+                    f if f.contains("cachyos") => "CachyOS",
+                    f if f.contains("developer") => "the game's developer",
+                    _ => "GitHub",
+                };
+                (file, label.to_string(), text)
+            })
+            .collect(),
     })
 }
 

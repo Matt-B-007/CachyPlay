@@ -114,6 +114,7 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 note: s.note.cloned(),
                 crash_detail,
                 exit_code: launch.and_then(|l| l.exit_code),
+                kernel: launch.and_then(|l| l.kernel.clone()),
             })),
         ));
     }
@@ -157,6 +158,47 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 "proton",
                 format!("Switched to {}", crate::compat::friendly(tool)),
             ));
+        }
+    }
+    // A start on a different Proton or kernel than the one before, that no change explains
+    // (a Proton switch you made is listed already): say so, so nothing changes unseen.
+    let mut by_time: Vec<&_> = all.iter().collect();
+    by_time.sort_by_key(|s| s.session.start);
+    for pair in by_time.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let switched_between = ev.tries.tries.iter().any(|t| {
+            t.id.starts_with("proton:")
+                && [t.on(), t.off()]
+                    .into_iter()
+                    .flatten()
+                    .any(|x| x > a.session.start && x <= b.session.start)
+        });
+        if let (Some(ta), Some(tb)) = (&a.session.tool, &b.session.tool) {
+            let (fa, fb) = (crate::compat::friendly(ta), crate::compat::friendly(tb));
+            if fa != fb && !switched_between {
+                events.push((
+                    b.session.start - crate::clock::secs(1),
+                    "proton",
+                    format!("Ran on {fb} (the start before was on {fa})"),
+                ));
+            }
+        }
+        let ka = launch_for(ev, a.session).and_then(|l| l.kernel.clone());
+        let kb = launch_for(ev, b.session).and_then(|l| l.kernel.clone());
+        if let (Some(ka), Some(kb)) = (ka, kb) {
+            if ka != kb {
+                events.push((
+                    b.session.start - crate::clock::secs(1),
+                    "kernel",
+                    format!("Started on kernel {kb} (the start before was on {ka})"),
+                ));
+            }
+        }
+    }
+    // Changes you made yourself, outside CachyPlay.
+    for c in &ev.notes.my_changes {
+        if let Ok(at) = c.at.parse::<DateTime>() {
+            events.push((at, "mine", format!("You changed: {}", c.text)));
         }
     }
     for u in &ev.driver_updates {

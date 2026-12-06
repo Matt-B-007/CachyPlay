@@ -35,13 +35,16 @@ Card {
             spacing: Kirigami.Units.smallSpacing
             Repeater {
                 model: choice.options
-                QQC2.Button {
+                // The chosen option is filled orange. Not a toggle button: clicking one would flip it
+                // on its own and then stop following what's saved.
+                CButton {
                     required property var modelData
+                    readonly property bool chosen: choice.value === modelData[0]
                     text: modelData[1]
-                    checkable: true
-                    checked: choice.value === modelData[0]
+                    kind: chosen ? "primary" : ""
                     Accessible.role: Accessible.RadioButton
-                    onClicked: { const c = {}; c[choice.key] = modelData[0]; card.save(c) }
+                    Accessible.checked: chosen
+                    run: () => { const c = {}; c[choice.key] = modelData[0]; card.save(c) }
                 }
             }
         }

@@ -63,7 +63,8 @@ QQC2.ToolBar {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 26
             placeholderText: "Search games"
             Accessible.name: "Search games"
-            onTextChanged: { App.query = text.trim().toLowerCase(); App.touch() }
+            // Only what reads the search (the game list and Library) updates as you type.
+            onTextChanged: App.query = text.trim().toLowerCase()
             Keys.onEscapePressed: { text = ""; focus = false }
         }
         QQC2.ToolButton {
@@ -164,7 +165,7 @@ QQC2.ToolBar {
                         spacing: Kirigami.Units.largeSpacing
                         Kirigami.Heading { text: "Notices"; level: 2 }
                         Repeater {
-                            model: bar.notices
+                            model: App.keep(parent, "TopBar.qml:168", bar.notices)
                             Banner { required property var modelData; notice: modelData }
                         }
                         NavLink {

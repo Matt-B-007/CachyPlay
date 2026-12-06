@@ -18,6 +18,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod details;
 mod pc;
 mod redact;
 mod system;
@@ -37,13 +38,43 @@ pub struct Report {
     pub files: Vec<String>,
     /// The report's summary as saved (personal details already removed), for "Copy report".
     pub text: String,
+    /// A short section for each place it may go ("05-for-nvidia.md", text), personal details
+    /// removed, for "Copy the NVIDIA part" and the like.
+    pub destinations: Vec<(String, String)>,
 }
 
-/// What the person typed in the Report a problem dialog.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+/// What the person typed in the Report a problem dialog, and what they chose to include.
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct UserNote {
+    #[serde(default)]
     pub summary: String,
+    #[serde(default)]
     pub description: String,
+    /// Other games' names (otherwise "another game (1)").
+    #[serde(default)]
+    pub other_games: bool,
+    /// Monitor model names.
+    #[serde(default)]
+    pub monitor_models: bool,
+    /// The game's Proton log.
+    #[serde(default = "yes")]
+    pub proton_log: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for UserNote {
+    fn default() -> Self {
+        UserNote {
+            summary: String::new(),
+            description: String::new(),
+            other_games: false,
+            monitor_models: false,
+            proton_log: true,
+        }
+    }
 }
 
 /// The lines every report starts with (House Standard): app, version, channel, install type,
@@ -209,7 +240,12 @@ pub fn create_with(
         name = format!("{base}-{n}.zip");
         n += 1;
     }
-    let redact = Redactor::new(paths, ctx);
+    let choices = note.cloned().unwrap_or_default();
+    // The reported game and every game with a GPU crash here are part of the problem, so they
+    // keep their names; other games become "another game (1)" unless the person chose otherwise.
+    let mut named: Vec<&str> = events.iter().filter_map(|e| e.app_id.as_deref()).collect();
+    named.extend(game.map(|g| g.app_id.as_str()));
+    let redact = Redactor::with_choices(paths, ctx, &named, &choices);
     let mut files: Vec<(String, String)> = Vec::new();
 
     let launches = game
@@ -418,13 +454,29 @@ pub fn create_with(
                                 .count()
                         })
                         .unwrap_or(0);
+                    // A graphics crash in that start: say when, so "exit code 0" doesn't read as
+                    // "it ran fine" (a hung game is often closed normally afterwards).
+                    let crash_after = at.and_then(|t| {
+                        events
+                            .iter()
+                            .filter(|e| e.app_id.as_deref() == Some(g.app_id.as_str()))
+                            .map(|e| crate::clock::between(t, e.at).as_secs())
+                            .filter(|d| *d >= 0 && (*d as f64) <= l.runtime_secs + 60.0)
+                            .min()
+                    });
                     s.push_str(&format!(
-                        "- Last start through CachyPlay: {}, ran {}, {}{}{}\n",
+                        "- Last start through CachyPlay: {}, ran {}{}, {}{}{}\n",
                         at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string())
                             .unwrap_or_else(|| l.started_at.clone()),
                         crate::history::duration_text(crate::clock::secs(
                             l.runtime_secs.round() as i64
                         )),
+                        crash_after
+                            .map(|c| format!(
+                                " (graphics crash after {}; the game closed afterwards)",
+                                crate::history::duration_text(crate::clock::secs(c))
+                            ))
+                            .unwrap_or_default(),
                         match (l.exit_code, l.signal) {
                             (Some(c), _) => format!("exit code {c}"),
                             (None, Some(sig)) => format!("stopped by signal {sig}"),
@@ -542,6 +594,17 @@ pub fn create_with(
                                         None => "",
                                     };
                                     bits.push(format!("{n}{online}"));
+                                }
+                                if let Some(said) = r
+                                    .note
+                                    .as_ref()
+                                    .map(|n| n.said.trim())
+                                    .filter(|x| !x.is_empty())
+                                {
+                                    bits.push(format!("you saw: \"{said}\""));
+                                }
+                                if let Some(k) = &r.kernel {
+                                    bits.push(format!("kernel {k}"));
                                 }
                                 if let Some(cn) = &r.counts {
                                     bits.push(cn.clone());
@@ -880,6 +943,99 @@ pub fn create_with(
         top.push_str(&format!("- {k}: {v}\n"));
     }
     top.push_str(&pc_section(paths, ctx));
+    // The detailed sections: the card and its driver, the screens and desktop, and the software
+    // the game ran on. Read from named fields only (see details.rs).
+    let src = details::Sources::system(paths);
+    let smi = capture(
+        "nvidia-smi",
+        &[
+            &format!("--query-gpu={}", details::NVIDIA_SMI_FIELDS),
+            "--format=csv,noheader,nounits",
+        ],
+        TOOL_TIMEOUT,
+    );
+    let (hardware, card) = details::hardware_section(&src, smi.as_deref());
+    let mut detail = hardware;
+    let wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland");
+    let screens = if wayland {
+        capture("kscreen-doctor", &["-j"], TOOL_TIMEOUT)
+            .map(|j| details::parse_kscreen(&j))
+            .unwrap_or_default()
+    } else {
+        capture("xrandr", &["--current"], TOOL_TIMEOUT)
+            .map(|t| details::parse_xrandr(&t))
+            .unwrap_or_default()
+    };
+    let mut desktop = Vec::new();
+    for (program, label) in [("plasmashell", "Plasma"), ("kwin_wayland", "KWin")] {
+        if let Some(v) = capture(program, &["--version"], TOOL_TIMEOUT)
+            .and_then(|v| v.split_whitespace().last().map(str::to_string))
+        {
+            desktop.push(format!("{label} {v}"));
+        }
+    }
+    detail.push_str(&details::screens_section(
+        &screens,
+        &desktop,
+        choices.monitor_models,
+    ));
+    let mut software: Vec<String> = Vec::new();
+    let mut proton_used: Option<String> = None;
+    let layers = proton_log
+        .as_deref()
+        .map(details::layer_versions)
+        .unwrap_or_default();
+    if let (Some(g), Some(c)) = (game, ctx) {
+        let last = sessions_all
+            .iter()
+            .filter(|x| x.app_id == g.app_id)
+            .max_by_key(|x| x.start);
+        if let Some(t) = last.and_then(|x| x.tool.clone()) {
+            let tools = crate::compat::installed(&c.steam.root, &c.steam.library_folders());
+            let build = tools
+                .iter()
+                .find(|x| x.folder == t || x.name == t)
+                .and_then(|x| details::proton_build(&x.path));
+            let name = format!(
+                "{}{}",
+                crate::compat::friendly(&t),
+                build.map(|b| format!(" (build {b})")).unwrap_or_default()
+            );
+            software.push(format!("Proton in the last start: {name}"));
+            proton_used = Some(name);
+        }
+        if layers.is_empty() {
+            software.push(
+                "DXVK / VKD3D-Proton versions: not known (no Proton log from a recent start)"
+                    .into(),
+            );
+        } else {
+            software.push(format!("From the Proton log: {}", layers.join(", ")));
+        }
+        if let Some(v) = details::steam_client(&c.steam.root) {
+            software.push(format!("Steam client build: {v}"));
+        }
+        if let Some(l) = launches
+            .iter()
+            .max_by(|a, b| a.started_at.cmp(&b.started_at))
+        {
+            if !l.settings.is_empty() {
+                software.push(format!(
+                    "What the game received in its last start (CachyPlay's settings and Steam's launch options together): `{}`",
+                    l.settings.join(" ")
+                ));
+            }
+            if let Some(k) = &l.kernel {
+                software.push(format!("Kernel in that start: {k}"));
+            }
+        }
+    }
+    if !software.is_empty() {
+        detail.push_str("\n## What the game ran on\n\n");
+        for l in &software {
+            detail.push_str(&format!("- {l}\n"));
+        }
+    }
     if let Some(n) =
         note.filter(|n| !n.summary.trim().is_empty() || !n.description.trim().is_empty())
     {
@@ -897,7 +1053,76 @@ pub fn create_with(
         }
         _ => format!("{top}\n{s}"),
     };
+    // The driver's own messages around this game's crashes (all crashes for a general report).
+    let crash_times: Vec<crate::clock::DateTime> = events
+        .iter()
+        .filter(|e| game.is_none_or(|g| e.app_id.as_deref() == Some(g.app_id.as_str())))
+        .map(|e| e.at)
+        .take(6)
+        .collect();
+    let log_texts: Vec<&str> = [journal_prev.as_deref(), journal_now.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let window = details::crash_window(&log_texts, &crash_times);
+    let s = format!("{s}{detail}{}", details::crash_window_section(&window));
     files.push(("00-summary.md".into(), crate::possessives(&s)));
+    // A short section for each place the report may go.
+    {
+        let xid: Vec<String> = window
+            .iter()
+            .filter(|l| l.contains("Xid") || l.contains("GSP") || l.contains("amdgpu"))
+            .cloned()
+            .collect();
+        let symptom = if xid.iter().any(|l| l.contains("109")) {
+            "GPU hang (NVIDIA Xid 109, CTX SWITCH TIMEOUT)".to_string()
+        } else if !crash_times.is_empty() {
+            "graphics driver crash".to_string()
+        } else if !choices.summary.trim().is_empty() {
+            choices.summary.trim().to_string()
+        } else {
+            "problem report".to_string()
+        };
+        let header_map: std::collections::BTreeMap<&str, String> =
+            header(paths).into_iter().collect();
+        let tried: Vec<String> = game
+            .map(|g| crate::tries::load(paths, &g.app_id))
+            .map(|t| {
+                t.all_ruled_out()
+                    .iter()
+                    .map(|x| format!("{}: {}", x.label, x.ruled_out.clone().unwrap_or_default()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let facts = details::Facts {
+            game: game.map(|g| g.name.as_str()),
+            app_id: game.map(|g| g.app_id.as_str()),
+            build: game.map(|g| g.build_id.clone()).filter(|b| !b.is_empty()),
+            card: card.as_ref(),
+            driver: details::nvidia_driver(&src),
+            kernel: header_map.get("Kernel").cloned().unwrap_or_default(),
+            distro: header_map.get("Distro").cloned().unwrap_or_default(),
+            desktop: ["Desktop", "Session"]
+                .iter()
+                .filter_map(|k| header_map.get(k).cloned())
+                .filter(|v| !v.is_empty() && v != "unknown")
+                .collect::<Vec<_>>()
+                .join(" "),
+            proton: proton_used.clone(),
+            layers: layers.clone(),
+            symptom,
+            xid_lines: xid,
+            screens: screens
+                .iter()
+                .map(|x| format!("{} {}", x.name, x.mode))
+                .collect(),
+            tried,
+            packages: vec![],
+        };
+        for (file, text) in details::destinations(&facts) {
+            files.push((file.to_string(), text));
+        }
+    }
 
     files.push((
         "01-system.json".into(),
@@ -940,7 +1165,7 @@ pub fn create_with(
             }))?,
         ));
     }
-    if let Some(l) = proton_log {
+    if let Some(l) = proton_log.filter(|_| choices.proton_log) {
         files.push((
             format!(
                 "logs/proton-steam-{}.log",
@@ -1013,10 +1238,16 @@ pub fn create_with(
         .find(|(p, _)| p == "00-summary.md")
         .map(|(_, body)| redact.apply(body))
         .unwrap_or_default();
+    let destinations = files
+        .iter()
+        .filter(|(p, _)| p.starts_with("0") && p.contains("-for-"))
+        .map(|(p, body)| (p.clone(), redact.apply(body)))
+        .collect();
     Ok(Report {
         path: dest,
         files: files.into_iter().map(|(p, _)| p).collect(),
         text,
+        destinations,
     })
 }
 

@@ -34,8 +34,8 @@ QQC2.Dialog {
         phase = "working"
         App.call("install_update", { to_stable: toStable }).then(function () {
             phase = "done"
-            App.update.available = false
-            App.update.can_roll_back = true
+            // A new object, so everything showing "Update available" sees the change at once.
+            App.update = Object.assign({}, App.update, { available: false, can_roll_back: true })
             App.touch()
         }, function (e) {
             phase = "ask"

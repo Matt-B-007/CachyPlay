@@ -47,7 +47,7 @@ Card {
         Layout.preferredHeight: card.barTop + card.barArea + Kirigami.Units.gridUnit * 1.4
         Accessible.name: "Recent starts, oldest first"
         Repeater {
-            model: card.marks
+            model: App.keep(parent, "StartsChart.qml:50", card.marks)
             Item {
                 required property var modelData
                 x: modelData.slot * card.slot + 2
@@ -61,7 +61,7 @@ Card {
             }
         }
         Repeater {
-            model: card.runs
+            model: App.keep(parent, "StartsChart.qml:64", card.runs)
             QQC2.AbstractButton {
                 id: bar
                 required property var modelData
@@ -93,7 +93,7 @@ Card {
             }
         }
         Repeater {
-            model: card.runs
+            model: App.keep(parent, "StartsChart.qml:96", card.runs)
             QQC2.Label {
                 required property var modelData
                 required property int index

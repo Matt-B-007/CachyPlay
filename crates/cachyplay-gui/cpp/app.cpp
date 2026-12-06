@@ -57,6 +57,18 @@ void applyColorScheme(const QString &which)
         file = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
                                       which == QLatin1String("dark") ? QStringLiteral("color-schemes/BreezeDark.colors")
                                                                      : QStringLiteral("color-schemes/BreezeLight.colors"));
+    } else {
+        // System: the scheme Plasma uses (System Settings > Colors), applied the same way, so
+        // coming back from Dark or Light restores it fully without a restart.
+        const QString globals = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
+        if (!globals.isEmpty()) {
+            QSettings g(globals, QSettings::IniFormat);
+            const QString name = g.value(QStringLiteral("General/ColorScheme")).toString();
+            if (!name.isEmpty()) {
+                file = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                              QStringLiteral("color-schemes/%1.colors").arg(name));
+            }
+        }
     }
     // Plasma's control style and Kirigami read their colours from this scheme file.
     qApp->setProperty("KDE_COLOR_SCHEME_PATH", file);

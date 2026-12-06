@@ -30,6 +30,7 @@ ColumnLayout {
         if (r.steam_options && r.steam_options.length) out.push(["Steam: " + r.steam_options.join(" "), ""])
         if (r.gpu) out.push(["On " + r.gpu.replace(/^the /, ""), r.gpu_integrated ? "warn" : ""])
         if (r.counts) out.push([r.counts, r.counts.startsWith("✓") ? "good" : "muted"])
+        if (r.note && r.note.said) out.push(["You wrote a note", ""])
         if (r.note && r.note.kind) {
             const c = Words.noteChoices.find(x => x[0] === r.note.kind)
             out.push([(c ? c[1] : r.note.kind) + (r.note.online === true ? " · online" : r.note.online === false ? " · offline" : ""), ""])
@@ -46,7 +47,14 @@ ColumnLayout {
         visible: !row.isRun
         Layout.fillWidth: true
         QQC2.Label { text: Words.when(row.entry.at); color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
-        Para { say: row.entry.text || ""; muted: true }
+        Para { say: row.entry.text || ""; muted: row.entry.what !== "mine" }
+        CButton {
+            visible: row.entry.what === "mine"
+            flat: true
+            icon.name: "edit-delete"
+            text: "Remove"
+            run: () => App.removeMyChange(row.d.summary.app_id, row.entry.at)
+        }
     }
 
     // A start.
@@ -66,7 +74,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.smallSpacing
         Repeater {
-            model: row.chips
+            model: App.keep(parent, "RunRow.qml:69", row.chips)
             Pill {
                 required property var modelData
                 text: modelData[0]
@@ -83,8 +91,21 @@ ColumnLayout {
             say: !row.isRun ? "" : [
                 row.entry.secs !== null && row.entry.secs !== undefined ? "Ran " + Words.duration(row.entry.secs) : null,
                 row.entry.exit_code !== null && row.entry.exit_code !== undefined ? "exit code " + row.entry.exit_code : null,
-                (row.entry.applied || []).length ? "CachyPlay applied: " + row.entry.applied.join("; ") : null
+                (row.entry.applied || []).length ? "CachyPlay applied: " + row.entry.applied.join("; ") : null,
+                row.entry.kernel ? "kernel " + row.entry.kernel : null
             ].filter(Boolean).join(" · ")
+        }
+        // What you saw, in your words: it goes into bug reports next to this start.
+        QQC2.Label { text: "What did you see? (optional, goes into bug reports)"; color: Colors.muted }
+        QQC2.TextField {
+            id: said
+            Layout.fillWidth: true
+            maximumLength: 500
+            placeholderText: "For example: picture froze when the match loaded, sound kept going"
+            readonly property string stored: row.entry.note ? row.entry.note.said || "" : ""
+            text: stored
+            onEditingFinished: if (text.trim() !== stored) App.setRunSaid(row.d.summary.app_id, row.entry.start, text)
+            Accessible.name: "What did you see in this start"
         }
     }
 

@@ -166,6 +166,8 @@ Kirigami.ApplicationWindow {
 
     function happened(name, data) {
         if (name === "show") {
+            // The activation token from the tray click or the menu lets KWin bring us forward.
+            if (data) Backend.activation(String(data))
             win.show()
             win.raise()
             win.requestActivate()
@@ -191,6 +193,18 @@ Kirigami.ApplicationWindow {
             p.contentY = Math.min(p.contentHeight - p.height, pos.y + item.height - p.height + margin)
     }
 
+    // With "keep running in the tray" on (and the tray icon showing), closing hides the window.
+    onClosing: close => {
+        if (!App.settings.tray || !App.settings.close_to_tray || App.info.window_check) return
+        close.accepted = false
+        win.hide()
+        if (!App.settings.close_to_tray_told) {
+            App.call("desktop_notice", { title: "CachyPlay is still running",
+                body: "It's in the system tray. Click the icon to open it again; use Quit in its menu to close CachyPlay." }).catch(() => {})
+            App.setAppSetting("close_to_tray_told", true)
+        }
+    }
+
     onVisibilityChanged: App.call("set_visible", { visible: win.visibility !== Window.Hidden && win.visibility !== Window.Minimized }).catch(() => {})
     onActiveChanged: {
         App.call("set_focused", { focused: win.active }).catch(() => {})
@@ -201,8 +215,8 @@ Kirigami.ApplicationWindow {
     /* ---------- keyboard ---------- */
     Shortcut { sequence: "Ctrl+K"; onActivated: searchEverything.openFresh() }
     Shortcut { sequence: "Ctrl+,"; onActivated: win.openSettings("") }
-    Shortcut { sequence: StandardKey.Quit; onActivated: Qt.quit() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    // Ctrl+Q once only: two shortcuts on the same keys cancel each other out.
+    Shortcut { sequence: StandardKey.Quit; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "F1"; onActivated: topBar.openHelp() }
     Shortcut { sequence: "?"; enabled: !win.typing(); onActivated: shortcutsDialog.open() }
     Shortcut { sequence: "/"; enabled: !win.typing(); onActivated: { win.settingsOpen = false; topBar.focusSearch() } }

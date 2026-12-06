@@ -115,6 +115,8 @@ pub struct RunRow {
     /// Plain-words crash message for the details.
     pub crash_detail: Option<String>,
     pub exit_code: Option<i32>,
+    /// The kernel this start ran on (CachyPlay starts only).
+    pub kernel: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

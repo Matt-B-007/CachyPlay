@@ -39,6 +39,27 @@ QtObject {
     property var ui: null
 
     function touch() { rev++ }
+
+    /* The same list or object back when nothing in it changed, so a list on screen keeps its
+       items (and with them keyboard focus, opened notes and where the page is scrolled) instead of
+       being built again after every update. `owner` is the item showing it, `key` tells apart two
+       lists in one item. */
+    // Keyed by the item's own name ("QQuickColumnLayout(0x55…)") and the key. A key that's reused
+    // later by another item only ever hands back a list with exactly the same contents.
+    // (Changed in place only: assigning to a property inside a binding would make it loop.)
+    readonly property var keepCache: ({ entries: {}, count: 0 })
+    function keep(owner, key, value) {
+        if (!owner) return value
+        let json
+        try { json = JSON.stringify(value) } catch (e) { return value }
+        const c = keepCache
+        const k = String(owner) + "|" + key
+        const before = c.entries[k]
+        if (before && before.json === json) return before.value
+        if (!before && ++c.count > 4000) { c.entries = {}; c.count = 0 }
+        c.entries[k] = { json: json, value: value }
+        return value
+    }
     function toast(text, kind, action) { if (ui) ui.toast(String(text), kind || "info", action || null) }
     function fail(e) { toast(String(e), "error") }
     function forget(appId) { delete insights[appId] }
@@ -85,6 +106,8 @@ QtObject {
     function load() {
         const before = {}
         for (const g of (overview && overview.games) || []) before[g.app_id] = g.stage || ""
+        // Games that had no cover art get looked at again (Steam may have fetched it since).
+        for (const id in covers) covers[id].then(f => { if (!f) delete covers[id] })
         return call("overview").catch(function (e) {
             return { version: "", games: [], steam: null, steam_error: String(e), installed_cli: null, system_crashes: null, system: {} }
         }).then(function (o) {
@@ -569,6 +592,19 @@ QtObject {
     function setRunNote(appId, start, kind, online) {
         return call("set_run_note", { app_id: appId, start: start, kind: kind, online: online === undefined ? null : online })
             .catch(fail).then(() => afterChange(appId))
+    }
+
+    /* What you saw in one start, in your words. */
+    function setRunSaid(appId, start, said) {
+        return call("set_run_said", { app_id: appId, start: start, said: said }).catch(fail).then(() => afterChange(appId))
+    }
+
+    /* A change you made yourself, outside CachyPlay. */
+    function addMyChange(appId, text) {
+        return call("add_my_change", { app_id: appId, text: text }).catch(fail).then(() => afterChange(appId))
+    }
+    function removeMyChange(appId, at) {
+        return call("remove_my_change", { app_id: appId, at: at }).catch(fail).then(() => afterChange(appId))
     }
 
     function setOnlineOnly(appId, on) {

@@ -49,7 +49,7 @@ ColumnLayout {
         title: "Vulkan add-ons on this PC"
         Para { muted: true; say: "Extra programs that can load into games. Only active ones affect games; \"Graphics add-ons off\" is only offered when one is active." }
         Repeater {
-            model: addons.extra
+            model: App.keep(parent, "SetupTab.qml:52", addons.extra)
             RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
@@ -70,7 +70,7 @@ ColumnLayout {
             QQC2.Label { text: "CachyPlay"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
         }
         Repeater {
-            model: tab.d.changes
+            model: App.keep(parent, "SetupTab.qml:73", tab.d.changes)
             ColumnLayout {
                 id: change
                 required property var modelData
@@ -176,7 +176,7 @@ ColumnLayout {
         title: "Save backups"
         Para { muted: true; say: "Copies of the game's saves in its Windows files (Documents, Saved Games, AppData). CachyPlay makes one before resetting the game's Windows files or switching its Proton." }
         Repeater {
-            model: tab.d.saves.backups
+            model: App.keep(parent, "SetupTab.qml:179", tab.d.saves.backups)
             RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
@@ -210,7 +210,7 @@ ColumnLayout {
         visible: bits.length > 0 || !!tab.d.edited_since
         title: "Your own tweaks"
         Para { muted: true; say: "CachyPlay keeps these and works around them." }
-        Repeater { model: tweaks.bits; Para { required property var modelData; say: "• " + modelData } }
+        Repeater { model: App.keep(parent, "SetupTab.qml:213", tweaks.bits); Para { required property var modelData; say: "• " + modelData } }
         Para { visible: !!tab.d.edited_since; say: "You edited this game's launch options in Steam after CachyPlay did. Turning CachyPlay off keeps your edits." }
     }
 

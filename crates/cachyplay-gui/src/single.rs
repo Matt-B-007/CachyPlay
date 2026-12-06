@@ -23,7 +23,10 @@ fn socket_path() -> PathBuf {
 pub fn hand_over() -> bool {
     match UnixStream::connect(socket_path()) {
         Ok(mut s) => {
-            let _ = s.write_all(b"show\n");
+            // The menu that started this copy gave it an activation token: pass it on, so the
+            // open window may come to the front on Wayland.
+            let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
+            let _ = s.write_all(format!("show {token}\n").as_bytes());
             true
         }
         Err(_) => false,
@@ -40,10 +43,15 @@ pub fn listen() {
     let _ = std::thread::Builder::new()
         .name("single".into())
         .spawn(move || {
-            for conn in listener.incoming() {
-                if conn.is_ok() {
-                    crate::shell::show_window();
-                }
+            for conn in listener.incoming().flatten() {
+                let mut line = String::new();
+                let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(conn), &mut line);
+                let token = line
+                    .trim()
+                    .strip_prefix("show")
+                    .map(str::trim)
+                    .unwrap_or_default();
+                crate::shell::show_window_with((!token.is_empty()).then(|| token.to_string()));
             }
         });
 }

@@ -2,6 +2,69 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.41]
+
+Fixes from testing beta.40 on a real PC, and much more detailed bug reports that still keep personal
+details out.
+
+### Changed
+- **A game no longer switches Proton by itself.** It stays on the Proton it last ran on until you
+  switch it, and **Undo** after a switch puts back the Proton it was on before (beta.35 moved a game
+  off a Proton it crashed on without asking). History now says when a start ran on a different
+  Proton or kernel than the one before.
+- **Whether CachyPlay is on is plain to see.** The game page shows a large On or Off. Games run
+  through Steam's Compatibility menu say so instead of showing a switch that does nothing, and a
+  change waiting for Steam says "Turns on/off when Steam closes".
+- **Main buttons are filled orange**, and the selected game in the list has a tinted background and
+  an orange bar, so its name stays easy to read.
+- **"Capture the details of the next crash"** turns on Proton's log and VKD3D-Proton's crash
+  breadcrumbs for the next start only, and is offered again when the last log is older than the
+  latest crash.
+- **Settings that hold lists are merged**, not replaced: a fix adding to `VKD3D_CONFIG` keeps what
+  Steam's launch options already put there (also `DXVK_CONFIG`, `VKD3D_DISABLE_EXTENSIONS`,
+  `VK_LOADER_LAYERS_DISABLE` and `PROTON_ENABLE_WAYLAND_EXTENSIONS`).
+- Crash wording says when the crash came ("graphics crash after 7 min; the game closed afterwards")
+  instead of only the running time and exit code, and the shader pre-compiler no longer counts as
+  another crashing program.
+
+### Added
+- **Detailed bug reports.** A report now also has: the graphics card (model and generation, VBIOS,
+  video memory, power limit, clocks, PCIe link), the driver (open or proprietary module, GSP
+  firmware, the module and DRM options that matter, the graphics-related kernel boot options),
+  other graphics cards, CPU and memory, whether LACT or nvidia-settings have clock changes saved;
+  the screens (resolution, refresh rate, variable refresh, HDR, which is the main one) and Plasma
+  and KWin versions; the exact Proton build, DXVK and VKD3D-Proton versions, Steam's client build,
+  the kernel each start ran on and the combined settings the game actually received; and the
+  kernel's messages from 30 s before to 30 s after each crash, naming PCIe errors, the memory
+  killer, machine checks or thermal throttling when they happen at the same moment.
+- **A part of the report for each place it goes**: NVIDIA, CachyOS, the game's developer and GitHub,
+  each with what that place asks for. The NVIDIA and Steam buttons copy the matching part.
+- **Report choices**: include other games' names (otherwise "another game (1)"; games with the same
+  crash keep their names), include monitor model names, include the game's Proton log.
+- **More hidden in reports**: the machine ID, NVIDIA's per-card ID, any UUID (disks, partitions),
+  serial numbers, and the computer name in kernel lines, besides what was hidden before.
+- **What did you see?** for each start in History, in your own words, shown in bug reports.
+- **Changed something yourself?** at the bottom of History, for changes made outside CachyPlay;
+  they show in History and in bug reports.
+- **RTX 50-series cards hanging with NVIDIA Xid 109** get a suggestion that names it as a known
+  driver bug: test with fewer or slower screens, and report it to NVIDIA with
+  `nvidia-bug-report.sh`. The other-kernel test now says it loads the same NVIDIA driver, so it
+  tests the kernel only.
+- **Keep CachyPlay running in the tray when I close the window** (Settings, off unless you turn it
+  on; needs the tray). The first time, a notice says where it went.
+
+### Fixed
+- Gamescope options lost their selection after a click.
+- Ctrl+Q was defined twice, so it did nothing.
+- ↑ and ↓ in the game list stopped at the end of a group instead of moving to the next one.
+- Pages were rebuilt on every change, losing scroll position and focus; they now update in place.
+- The "Update available" pill stayed after updating.
+- A second question asked while one was open was never answered; questions now wait their turn.
+- Cover art that wasn't found was never looked for again until restart.
+- Clicking the tray icon didn't bring the window to the front on Wayland.
+- Switching from Dark or Light back to System didn't restore the desktop's colour scheme.
+- A fresh shader cache wasn't marked as tried.
+
 ## [0.1.0-beta.40]
 
 A fix for the window check added in beta.39; nothing else changes.

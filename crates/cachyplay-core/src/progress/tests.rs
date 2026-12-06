@@ -308,6 +308,7 @@ fn short_starts_after_a_change_are_asked_about() {
     let note = |kind: &str| crate::notes::RunNote {
         kind: kind.into(),
         online: None,
+        ..Default::default()
     };
     ev.notes.notes.insert(ask.start.clone(), note("quit"));
     assert!(progress(&ev, now).ask.is_none());
@@ -562,6 +563,7 @@ fn credit_goes_to_what_every_clean_start_shared() {
         crate::notes::RunNote {
             kind: "black_screen".into(),
             online: None,
+            ..Default::default()
         },
     );
     let p = progress(&ev, t("2026-11-28 17:00:00"));
@@ -618,6 +620,7 @@ fn online_only_problems_count_only_online_runs() {
         RunNote {
             kind: "fine".into(),
             online: Some(true),
+            ..Default::default()
         },
     );
     assert_eq!(progress(&ev, t(NOW)).stage, Stage::SeemsToWork);
@@ -638,6 +641,7 @@ fn your_answer_wins() {
         RunNote {
             kind: "stutter".into(),
             online: None,
+            ..Default::default()
         },
     );
     assert_eq!(progress(&ev, t(NOW)).stage, Stage::NotWorking);

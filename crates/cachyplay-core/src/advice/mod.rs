@@ -48,6 +48,8 @@ pub struct Evidence {
     /// Rule ids that matched in this game's own logs (Proton log, Unity Player.log).
     pub log_findings: Vec<String>,
     pub has_proton_log: bool,
+    /// When that Proton log was written: one older than the latest crash is from an earlier start.
+    pub proton_log_written: Option<DateTime>,
     /// Which DirectX translation layer the Proton log shows: "dxvk" or "vkd3d".
     pub proton_layer: Option<String>,
     pub is_unity: bool,
@@ -68,6 +70,11 @@ pub struct Evidence {
     /// Kernels installed besides the running one that can be booted to test (with an NVIDIA
     /// module, on an NVIDIA PC).
     pub other_kernels: Vec<crate::kernels::OtherKernel>,
+    /// The graphics card's model ("NVIDIA GeForce RTX 5090"), when the NVIDIA driver says.
+    pub gpu_model: Option<String>,
+    /// The running NVIDIA driver's version ("580.105.08"). Every installed kernel loads this same
+    /// version (they share nvidia-utils), so booting another kernel doesn't test another driver.
+    pub nvidia_driver: Option<String>,
     /// CachyPlay's compatibility tool is installed in Steam (so a game can be set to it).
     pub compat_tool_installed: bool,
     /// Steam's own record of this game's play (last start, minutes in all): it reaches back
@@ -203,6 +210,16 @@ impl Evidence {
         let mut out = Vec::new();
         for e in &self.events {
             // Display errors aren't crashes; they're listed apart in reports.
+            // Steam's shader pre-compiler works for a game and runs just before it starts: it
+            // isn't another program crashing.
+            if e.app_id.is_none()
+                && e.faults
+                    .first()
+                    .and_then(|f| f.process.as_deref())
+                    .is_some_and(crashmatch::is_shader_precompiler)
+            {
+                continue;
+            }
             if crashmatch::display_only(e)
                 || !seen.insert(crashmatch::program_key_near(e, &self.sessions))
             {
@@ -252,8 +269,22 @@ impl Evidence {
 
     pub(crate) fn status_of(&self, id: &str) -> Status {
         let Some(fix) = self.fixes.fixes.iter().find(|f| f.id == id) else {
-            // Undone, but tried before and ruled out for this game: stays crossed off.
-            return if self.tries.ruled_out(id).is_some() {
+            // Undone, but tried before and ruled out for this game: stays crossed off. So does one
+            // the game crashed with while it was on, even if that wasn't noted when it was undone.
+            let crashed_while_on = self
+                .tries
+                .tries
+                .iter()
+                .rev()
+                .find(|t| t.id == id)
+                .is_some_and(|t| {
+                    t.on().is_some_and(|on| {
+                        self.game_events()
+                            .iter()
+                            .any(|e| e.at > on && t.off().is_none_or(|off| e.at < off))
+                    })
+                });
+            return if self.tries.ruled_out(id).is_some() || crashed_while_on {
                 Status::DidntHelp
             } else {
                 Status::New

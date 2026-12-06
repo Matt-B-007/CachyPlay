@@ -26,6 +26,17 @@ pub struct RunNote {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online: Option<bool>,
+    /// What you saw, in your words ("picture froze on match load, sound kept going").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+}
+
+/// A change you made yourself, outside CachyPlay ("removed the high-res texture DLC"), with when.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MyChange {
+    /// "2026-12-06T08:30:00"
+    pub at: String,
+    pub text: String,
 }
 
 impl RunNote {
@@ -58,6 +69,9 @@ pub struct RunNotes {
     /// The problem only happens online, so only online starts count as clean runs.
     #[serde(default)]
     pub online_only: bool,
+    /// Changes you made yourself, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub my_changes: Vec<MyChange>,
 }
 
 impl RunNotes {
@@ -113,6 +127,35 @@ pub fn set(
     Ok(n)
 }
 
+/// What you saw in one start, in your words (empty removes it). Kept short.
+pub fn set_said(paths: &Paths, app_id: &str, start: &str, said: &str) -> Result<()> {
+    let mut n = load(paths, app_id);
+    let said: String = said.trim().chars().take(500).collect();
+    n.notes.entry(start.to_string()).or_default().said = said;
+    write_json(&file(paths, app_id), &n)
+}
+
+/// Note a change you made yourself, now. It shows in History with the others, so starts after it
+/// are read with it in mind.
+pub fn add_my_change(paths: &Paths, app_id: &str, text: &str) -> Result<()> {
+    let text: String = text.trim().chars().take(200).collect();
+    if text.is_empty() {
+        bail!("Write what you changed.");
+    }
+    let mut n = load(paths, app_id);
+    n.my_changes.push(MyChange {
+        at: key(crate::clock::now_local()),
+        text,
+    });
+    write_json(&file(paths, app_id), &n)
+}
+
+pub fn remove_my_change(paths: &Paths, app_id: &str, at: &str) -> Result<()> {
+    let mut n = load(paths, app_id);
+    n.my_changes.retain(|c| c.at != at);
+    write_json(&file(paths, app_id), &n)
+}
+
 pub fn set_online_only(paths: &Paths, app_id: &str, on: bool) -> Result<()> {
     let mut n = load(paths, app_id);
     n.online_only = on;
@@ -122,6 +165,30 @@ pub fn set_online_only(paths: &Paths, app_id: &str, on: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_you_saw_and_your_own_changes_are_kept() {
+        let t = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(t.path());
+        set(&p, "1", "2026-12-06T08:34:42", "crash", None).unwrap();
+        set_said(
+            &p,
+            "1",
+            "2026-12-06T08:34:42",
+            "  froze on match load, sound kept going ",
+        )
+        .unwrap();
+        let n = load(&p, "1");
+        let note = &n.notes["2026-12-06T08:34:42"];
+        assert_eq!(note.kind, "crash");
+        assert_eq!(note.said, "froze on match load, sound kept going");
+        assert!(add_my_change(&p, "1", "   ").is_err());
+        add_my_change(&p, "1", "Removed the high-res texture DLC").unwrap();
+        let n = load(&p, "1");
+        assert_eq!(n.my_changes.len(), 1);
+        remove_my_change(&p, "1", &n.my_changes[0].at.clone()).unwrap();
+        assert!(load(&p, "1").my_changes.is_empty());
+    }
 
     #[test]
     fn online_only_is_learned_from_answers() {

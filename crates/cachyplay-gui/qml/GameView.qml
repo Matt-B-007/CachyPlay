@@ -39,7 +39,7 @@ QQC2.ScrollView {
             spacing: Kirigami.Units.gridUnit
 
             Repeater {
-                model: view.notices
+                model: App.keep(parent, "GameView.qml:42", view.notices)
                 Banner { required property var modelData; notice: modelData }
             }
 

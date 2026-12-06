@@ -36,7 +36,7 @@ Card {
             QQC2.ToolTip.text: "How sure CachyPlay is"
         }
     }
-    Repeater { model: card.sug.why || []; Para { required property var modelData; say: "• " + modelData } }
+    Repeater { model: App.keep(parent, "SuggestionCard.qml:39", card.sug.why || []); Para { required property var modelData; say: "• " + modelData } }
     Para { visible: !!card.sug.proof; say: card.sug.proof ? "What would prove it: " + card.sug.proof : "" }
     // Only fixes CachyPlay applied have a "worked / didn't help" story to tell.
     Para {
@@ -45,7 +45,7 @@ Card {
         say: (Words.fixStatus[card.sug.status] || ["", ""])[1]
     }
     Repeater {
-        model: card.sug.steps || []
+        model: App.keep(parent, "SuggestionCard.qml:48", card.sug.steps || [])
         Para { required property var modelData; required property int index; say: (index + 1) + ". " + modelData }
     }
 

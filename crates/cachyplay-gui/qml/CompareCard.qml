@@ -18,14 +18,14 @@ Card {
         columnSpacing: Kirigami.Units.largeSpacing
         rowSpacing: Kirigami.Units.smallSpacing
         QQC2.Label { text: "" }
-        Repeater { model: card.rows; Para { required property var modelData; required property int index; say: modelData.name; strong: true; color: index === 0 ? Colors.accent : Colors.text } }
+        Repeater { model: App.keep(parent, "CompareCard.qml:21", card.rows); Para { required property var modelData; required property int index; say: modelData.name; strong: true; color: index === 0 ? Colors.accent : Colors.text } }
         QQC2.Label { text: "Status"; color: Colors.muted }
-        Repeater { model: card.rows; Para { required property var modelData; required property int index; say: index === 0 ? "Not working" : "Ran " + Words.duration(modelData.minutes * 60); color: index === 0 ? Colors.bad : Colors.good } }
+        Repeater { model: App.keep(parent, "CompareCard.qml:23", card.rows); Para { required property var modelData; required property int index; say: index === 0 ? "Not working" : "Ran " + Words.duration(modelData.minutes * 60); color: index === 0 ? Colors.bad : Colors.good } }
         QQC2.Label { text: "Proton"; color: Colors.muted }
-        Repeater { model: card.rows; Para { required property var modelData; say: modelData.tool || "Native Linux" } }
+        Repeater { model: App.keep(parent, "CompareCard.qml:25", card.rows); Para { required property var modelData; say: modelData.tool || "Native Linux" } }
         QQC2.Label { text: "Graphics"; color: Colors.muted; visible: !!card.ins && !!card.ins.this_graphics }
-        Repeater { model: card.ins && card.ins.this_graphics ? card.rows : []; Para { required property var modelData; required property int index; say: index === 0 ? card.ins.this_graphics : "—"; muted: index > 0 } }
+        Repeater { model: App.keep(parent, "CompareCard.qml:27", card.ins && card.ins.this_graphics ? card.rows : []); Para { required property var modelData; required property int index; say: index === 0 ? card.ins.this_graphics : "—"; muted: index > 0 } }
         QQC2.Label { text: "Launch options"; color: Colors.muted }
-        Repeater { model: card.rows; CodeText { required property var modelData; text: modelData.launch_options && modelData.launch_options.trim() ? modelData.launch_options.trim() : "None" } }
+        Repeater { model: App.keep(parent, "CompareCard.qml:29", card.rows); CodeText { required property var modelData; text: modelData.launch_options && modelData.launch_options.trim() ? modelData.launch_options.trim() : "None" } }
     }
 }

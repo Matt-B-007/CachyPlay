@@ -19,7 +19,7 @@ Card {
                                     : "CachyPlay is off for this game, so these aren't used right now (except a Proton switch, which is set in Steam)."
     }
     Repeater {
-        model: card.items
+        model: App.keep(parent, "AppliedCard.qml:22", card.items)
         RowLayout {
             required property var modelData
             readonly property var it: modelData

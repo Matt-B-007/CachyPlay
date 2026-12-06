@@ -119,12 +119,13 @@ QQC2.Popup {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                highlighted: index === pop.index
+                // The chosen row: a light orange tint, so its text stays readable.
+                background: Rectangle { color: index === pop.index ? Colors.selected : "transparent"; radius: Kirigami.Units.cornerRadius }
                 onHoveredChanged: if (hovered) pop.index = index
                 onClicked: pop.runAt(index)
                 contentItem: RowLayout {
                     QQC2.Label { text: modelData.kind; color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 4; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                    QQC2.Label { text: Words.possessives(modelData.label); elide: Text.ElideRight; Layout.fillWidth: true }
+                    QQC2.Label { text: Words.possessives(modelData.label); color: Colors.text; elide: Text.ElideRight; Layout.fillWidth: true }
                 }
             }
         }

@@ -71,7 +71,7 @@ pub fn plain_label(id: &str) -> Option<&'static str> {
         "nvidia_raw_access_chains" => Some("New NVIDIA graphics feature off"),
         "disable_vulkan_layers" => Some("Graphics add-ons off"),
         // It's taken off as the start it's for begins: "temporary" didn't say for how long.
-        "capture_proton_log" => Some("Detailed Proton log (next start only)"),
+        "capture_proton_log" => Some("Capture crash details (next start only)"),
         _ => None,
     }
 }
@@ -79,6 +79,19 @@ pub fn plain_label(id: &str) -> Option<&'static str> {
 /// Environment variables a fix may set: the recipe allow-list, plus the loader switch for add-ons.
 pub fn fix_env_allowed(k: &str) -> bool {
     env_allowed(k) || k == "VK_LOADER_LAYERS_DISABLE"
+}
+
+/// Settings worth writing into a start's record and the bug report: the ones games, Proton and
+/// graphics drivers read. Steam's own settings, controller mappings (which name your devices)
+/// and long values stay out.
+pub fn reported_setting(k: &str) -> bool {
+    let graphics = crate::recipes::env_allowed(k)
+        || ["VK_", "__NV_", "__GLX_", "NVPRESENT_", "DRI_", "KWIN_"]
+            .iter()
+            .any(|p| k.starts_with(p));
+    graphics
+        && !k.starts_with("SDL_GAMECONTROLLER")
+        && std::env::var(k).map_or(true, |v| v.len() <= 200)
 }
 
 /// The id of the "Try these settings" entry.

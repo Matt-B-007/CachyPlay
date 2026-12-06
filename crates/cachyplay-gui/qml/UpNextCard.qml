@@ -23,7 +23,7 @@ Card {
     visible: next.length > 0
     title: "Up next"
     Repeater {
-        model: card.next
+        model: App.keep(parent, "UpNextCard.qml:26", card.next)
         RowLayout {
             required property var modelData
             readonly property var sug: modelData

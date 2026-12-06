@@ -36,7 +36,10 @@ QQC2.Dialog {
     function ensureSaved() {
         if (saved) return Promise.resolve(saved)
         const key = App.ui.toast("Saving bug report…", "info", null)
-        return App.call("create_report", { app_id: game ? game.app_id : null, summary: summary.text, description: description.text })
+        return App.call("create_report", {
+            app_id: game ? game.app_id : null, summary: summary.text, description: description.text,
+            other_games: otherGames.checked, monitor_models: monitorModels.checked, proton_log: protonLog.checked
+        })
             .then(function (r) { App.ui.dropToast(key); saved = r; return r }, function (e) {
                 App.ui.dropToast(key)
                 App.toast("Couldn't save the bug report: " + e, "error", { label: "Try again", run: ensureSaved })
@@ -55,7 +58,10 @@ QQC2.Dialog {
                 const repo = App.info.repo || "Matt-B-007/CachyPlay"
                 App.openUrl("https://github.com/" + repo + "/issues/new?title=" + encodeURIComponent(reportTitle()) + "&body=" + encodeURIComponent(body))
             } else {
-                App.ui.copyText(reportTitle() + "\n\n" + said, "Copied. Paste it into your post and attach the saved file.", showFolder())
+                // The part written for that place (NVIDIA's has the driver messages they ask for).
+                const part = (s.parts || []).find(p => where === "nvidia" ? p[0].indexOf("nvidia") >= 0 : p[0].indexOf("developer") >= 0)
+                const text = part ? part[2] + (said ? "\n\nIn my words: " + said : "") : reportTitle() + "\n\n" + said
+                App.ui.copyText(text, "Copied. Paste it into your post and attach the saved file.", showFolder())
                 App.openUrl(where === "nvidia" ? "https://forums.developer.nvidia.com/c/gpu-graphics/linux/148" : dlg.opts.discussions)
             }
             App.toast("Attach " + s.name + " to your post.", "info", showFolder())
@@ -91,9 +97,26 @@ QQC2.Dialog {
             }
             QQC2.Label { text: "Details that will be included" }
             CodeText {
-                text: dlg.headerText + "\nAlso included: " + (dlg.game ? "this game's crashes, starts, fixes and logs (Proton, Steam), " : "") + "system details (graphics card, driver, kernel), CachyPlay's log and settings, and recent driver messages."
+                text: dlg.headerText + "\nAlso included: " + (dlg.game ? "this game's crashes, starts (with what you wrote about them), fixes and logs, " : "") + "the graphics card and how its driver is set up, screens and desktop, what the game ran on, the driver's messages around each crash, CachyPlay's log and settings."
             }
-            Para { muted: true; small: true; say: "Your home folder, user name, computer name, Steam IDs, IP addresses and anything that looks like a password are replaced before anything is saved. Nothing is sent until you choose to." }
+            QQC2.Label { text: "You choose" }
+            QQC2.CheckBox {
+                id: protonLog
+                checked: true
+                text: "Include the game's Proton log"
+                onToggled: dlg.saved = null
+            }
+            QQC2.CheckBox {
+                id: otherGames
+                text: "Include other games' names (otherwise \"another game (1)\")"
+                onToggled: dlg.saved = null
+            }
+            QQC2.CheckBox {
+                id: monitorModels
+                text: "Include monitor model names"
+                onToggled: dlg.saved = null
+            }
+            Para { muted: true; small: true; say: "Your home folder, user name, computer name, Steam IDs, IP and MAC addresses, serial numbers, disk and card IDs, and anything that looks like a password are replaced before anything is saved. Nothing is sent until you choose to." }
             Flow {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
@@ -114,7 +137,7 @@ QQC2.Dialog {
                     run: () => App.call("report_folders").then(f => App.openFolder(f.logs), e => App.toast(String(e), "error", { label: "OK", run: () => {} }))
                 }
             }
-            Para { muted: true; say: "Send it somewhere (opens in your browser; attach the saved file there):" }
+            Para { muted: true; say: "Send it somewhere (opens in your browser; attach the saved file there). The NVIDIA and developer buttons copy a short part written for them:" }
             Flow {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
@@ -140,6 +163,21 @@ QQC2.Dialog {
                 small: true
                 say: App.info.repo_private ? "GitHub: only the owner can see this repository while it's private."
                                            : "GitHub: this creates a PUBLIC issue that anyone can read."
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                visible: !!dlg.saved && (dlg.saved.parts || []).length > 0
+                QQC2.Label { text: "Copy the part for:"; color: Colors.muted }
+                Repeater {
+                    model: App.keep(dlg, "ReportDialog.parts", dlg.saved ? dlg.saved.parts || [] : [])
+                    CButton {
+                        required property var modelData
+                        icon.name: "edit-copy"
+                        text: modelData[1]
+                        run: () => App.ui.copyText(modelData[2], "Copied the part for " + modelData[1] + ".", dlg.showFolder())
+                    }
+                }
             }
             CButton { text: "Close"; Layout.alignment: Qt.AlignRight; run: () => dlg.close() }
         }

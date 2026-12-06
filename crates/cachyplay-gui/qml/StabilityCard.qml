@@ -105,7 +105,7 @@ Card {
         spacing: Kirigami.Units.smallSpacing
         Para { say: "Fixes in place"; muted: true; small: true }
         Repeater {
-            model: parent.items
+            model: App.keep(parent, "StabilityCard.qml:108", parent.items)
             RowLayout {
                 required property var modelData
                 Kirigami.Icon { source: "checkmark"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth; color: Colors.good }

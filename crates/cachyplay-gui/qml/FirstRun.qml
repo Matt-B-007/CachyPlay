@@ -38,7 +38,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
         Repeater {
-            model: first.list.slice(0, 12)
+            model: App.keep(parent, "FirstRun.qml:41", first.list.slice(0, 12))
             Tile {
                 required property var modelData
                 game: modelData

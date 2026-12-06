@@ -230,6 +230,11 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                 "{} ({}) is installed with its own NVIDIA module, so booting it tests a different kernel without downgrading anything.",
                 k.package, k.release
             ));
+            if let Some(v) = &ev.nvidia_driver {
+                why.push(format!(
+                    "It loads the same NVIDIA driver ({v}) as your current kernel, so this tests the kernel only, not the driver. A driver bug crashes the same way on both."
+                ));
+            }
             out.push(Suggestion {
                 id: "other_kernel".into(),
                 title: format!("Test once on your other kernel ({})", k.package),
@@ -244,6 +249,38 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                 ..Default::default()
             });
         }
+    }
+
+    // 0c. RTX 50-series (Blackwell) card hanging with Xid 109: a known NVIDIA driver problem,
+    //     seen across many games through VKD3D-Proton. Several fast screens make it more likely.
+    let blackwell_hangs = ev
+        .gpu_model
+        .as_deref()
+        .is_some_and(crate::report::details::is_blackwell)
+        && ev
+            .game_events()
+            .iter()
+            .any(|e| e.faults.iter().any(|f| f.xid == Some(109)));
+    if blackwell_hangs {
+        out.push(Suggestion {
+            id: "blackwell_xid109".into(),
+            title: "A known NVIDIA driver problem on RTX 50 cards".into(),
+            why: vec![
+                format!(
+                    "Your {} hung with NVIDIA Xid 109 (CTX SWITCH TIMEOUT). On RTX 50-series cards this is a known driver bug that hits many games, not just this one.",
+                    ev.gpu_model.clone().unwrap_or_default()
+                ),
+                "Game settings rarely fix it for good; a driver update from NVIDIA does. Until then, the setup around the card can make it rarer.".into(),
+            ],
+            steps: vec![
+                "Test with fewer or slower screens: turn off the screens you don't need while playing, and set the main one to 144 Hz or less. If it holds, you've found what triggers it.".into(),
+                "Right after the next hang, before restarting, run `sudo nvidia-bug-report.sh` and report it on forums.developer.nvidia.com (Linux category). Attach that file and a CachyPlay bug report: its NVIDIA part is written for them.".into(),
+                "Watch for a new NVIDIA driver and test it when it arrives.".into(),
+            ],
+            priority: 6,
+            confidence: Confidence::Likely,
+            ..Default::default()
+        });
     }
 
     // 0. It worked, the game updated, and it has failed every start since: the update is the
@@ -554,14 +591,31 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         });
     }
 
-    // 6. Not enough information yet: capture a detailed log on the next launch.
-    if (gpu_trouble || failed_launches > 0) && !ev.has_proton_log && ev.uses_proton {
+    // 6. Not enough information yet: capture the details of the next crash. The detailed Proton
+    // log, and VKD3D-Proton's GPU hang trace ("breadcrumbs": the last commands the card finished),
+    // which shows what hung. Also when the only Proton log is older than the latest crash.
+    let latest_crash = game_events.iter().map(|e| e.at).max();
+    let stale_log = match (ev.proton_log_written, latest_crash) {
+        (Some(w), Some(c)) => w < c - crate::clock::secs(600),
+        _ => false,
+    };
+    if (gpu_trouble || failed_launches > 0) && (!ev.has_proton_log || stale_log) && ev.uses_proton {
         out.push(Suggestion {
             id: "capture_proton_log".into(),
-            title: "Record a detailed log next time you play".into(),
-            why: vec!["There's no Proton log yet, so the game's own view of the crash is missing.".into()],
-            fix: Some(fix("capture_proton_log", "Detailed Proton log (next start only)", &[("PROTON_LOG", "1")], &[], true)),
-            steps: vec!["After the next crash, save a bug report for this game, then undo this (the log gets big).".into()],
+            title: "Capture the details of the next crash".into(),
+            why: vec![if stale_log {
+                "The only Proton log is from an earlier start, so the latest crashes have no details.".into()
+            } else {
+                "There's no Proton log yet, so the game's own view of the crash is missing.".into()
+            }, "For one start, Proton writes a detailed log, and VKD3D-Proton notes the last graphics commands the card finished, which shows what hung. It's added to any VKD3D_CONFIG you already use.".into()],
+            fix: Some(fix(
+                "capture_proton_log",
+                "Capture crash details (next start only)",
+                &[("PROTON_LOG", "1"), ("VKD3D_CONFIG", "breadcrumbs")],
+                &[],
+                true,
+            )),
+            steps: vec!["Play until it crashes, then save a bug report for this game: the details go into it. It turns itself off after that start.".into()],
             status: ev.status_of("capture_proton_log"),
             priority: 40,
             ..Default::default()

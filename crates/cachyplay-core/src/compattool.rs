@@ -116,6 +116,9 @@ struct Choice {
     tool: String,
     /// When (RFC 3339), so the status steps know which starts came after it.
     at: String,
+    /// The Proton the game ran on before this choice, so Undo puts that one back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<String>,
 }
 
 fn choice_file(paths: &Paths, app_id: &str) -> PathBuf {
@@ -127,22 +130,53 @@ fn choice_file(paths: &Paths, app_id: &str) -> PathBuf {
 
 /// Run this game on `tool` from its next start. Steam doesn't need to close.
 pub fn choose(paths: &Paths, app_id: &str, tool: &str) -> Result<()> {
+    // What it ran on until now: an earlier choice's own "before", else its last start's Proton.
+    let earlier: Option<Choice> = read_json(&choice_file(paths, app_id));
+    let before = match earlier {
+        Some(c) => c.before.or(Some(c.tool)),
+        None => last_tool(paths, app_id),
+    }
+    .filter(|b| b != tool);
     write_json(
         &choice_file(paths, app_id),
         &Choice {
             tool: tool.into(),
             at: crate::clock::now_rfc3339(),
+            before,
         },
     )
 }
 
-/// Back to the default Proton for this game.
+/// The Proton (folder name) the game's last start through the compatibility tool ran on.
+pub fn last_tool(paths: &Paths, app_id: &str) -> Option<String> {
+    runs(paths)
+        .into_iter()
+        .rev()
+        .find(|r| r.app_id == app_id)
+        .map(|r| r.tool)
+}
+
+/// Undo a choice: back to the Proton the game ran on before it (kept as its choice, so nothing
+/// else picks a different one), or to the usual pick when there was none.
 pub fn clear(paths: &Paths, app_id: &str) -> Result<()> {
     let f = choice_file(paths, app_id);
-    if f.exists() {
-        fs::remove_file(f)?;
+    let earlier: Option<Choice> = read_json(&f);
+    match earlier.and_then(|c| c.before) {
+        Some(before) => write_json(
+            &f,
+            &Choice {
+                tool: before,
+                at: crate::clock::now_rfc3339(),
+                before: None,
+            },
+        ),
+        None => {
+            if f.exists() {
+                fs::remove_file(f)?;
+            }
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 /// The Proton chosen for this game in CachyPlay, and when.
@@ -183,10 +217,19 @@ pub fn avoid(paths: &Paths, app_id: &str) -> Vec<String> {
 /// of them). Never CachyPlay itself.
 pub fn resolve(paths: &Paths, app_id: &str, tools: &[Tool]) -> Option<Tool> {
     let all: Vec<&Tool> = tools.iter().filter(|t| t.name != NAME).collect();
+    let installed = |name: &str| {
+        all.iter()
+            .find(|t| t.name == name || t.folder == name)
+            .map(|t| (*t).clone())
+    };
     if let Some((name, _)) = chosen(paths, app_id) {
-        if let Some(t) = all.iter().find(|t| t.name == name) {
-            return Some((*t).clone());
+        if let Some(t) = installed(&name) {
+            return Some(t);
         }
+    }
+    // Never a different Proton on its own: the one the last start ran on, while it's installed.
+    if let Some(t) = last_tool(paths, app_id).and_then(|n| installed(&n)) {
+        return Some(t);
     }
     let bad = avoid(paths, app_id);
     let same = |a: &str, b: &str| {
@@ -264,7 +307,12 @@ pub fn fill_tools(
         crate::clock::wall(at)
             .is_some_and(|t| crate::clock::between(s.start, t).as_secs().abs() <= 120)
     };
-    for s in sessions.iter_mut().filter(|s| s.tool.is_none()) {
+    // Steam's log names CachyPlay itself for these starts; the Proton is in CachyPlay's records.
+    for s in sessions.iter_mut().filter(|s| {
+        s.tool
+            .as_deref()
+            .is_none_or(|t| t.eq_ignore_ascii_case(NAME) || t.eq_ignore_ascii_case("CachyPlay"))
+    }) {
         let from_runs = tool_runs
             .iter()
             .find(|r| r.app_id == s.app_id && near(s, &r.at))
@@ -454,6 +502,40 @@ mod tests {
             resolve(&p, "1", &tools).unwrap().name,
             "GE-Proton11-16-x86_64"
         );
+    }
+
+    /// Once a game has run, it stays on that Proton: a crash never moves it to another one on its
+    /// own, and Undo of a switch puts back the one it ran on before.
+    #[test]
+    fn a_game_stays_on_its_proton_and_undo_puts_the_old_one_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(dir.path());
+        let t = |n: &str| Tool {
+            name: n.into(),
+            folder: n.into(),
+            display: n.into(),
+            path: dir.path().join(n),
+        };
+        let tools = vec![
+            t("proton-cachyos-slr"),
+            t("GE-Proton11-15"),
+            t("GE-Proton11-14"),
+        ];
+        record_run(&p, "1", "proton-cachyos-slr").unwrap();
+        // It crashed on it: still the same Proton next time.
+        set_avoid(&p, "1", &["proton-cachyos-slr".into()]).unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "proton-cachyos-slr");
+        // Switch to GE-Proton11-15, run once, then undo: back on proton-cachyos-slr.
+        choose(&p, "1", "GE-Proton11-15").unwrap();
+        record_run(&p, "1", "GE-Proton11-15").unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "GE-Proton11-15");
+        clear(&p, "1").unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "proton-cachyos-slr");
+        // Two switches in a row, then undo: back to the first one, not the one in between.
+        choose(&p, "1", "GE-Proton11-15").unwrap();
+        choose(&p, "1", "GE-Proton11-14").unwrap();
+        clear(&p, "1").unwrap();
+        assert_eq!(resolve(&p, "1", &tools).unwrap().name, "proton-cachyos-slr");
     }
 
     fn tool(dir: &Path, name: &str, manifest: &str) -> Tool {

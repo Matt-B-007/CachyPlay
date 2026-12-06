@@ -36,7 +36,7 @@ GridLayout {
           tint: u && u.available && u.latest ? "info" : "", run: u && u.available && u.latest ? () => App.ui.openUpdateDialog({}) : null }
     ]
     Repeater {
-        model: cards.items
+        model: App.keep(parent, "SystemCards.qml:39", cards.items)
         Card {
             required property var modelData
             Layout.fillWidth: true

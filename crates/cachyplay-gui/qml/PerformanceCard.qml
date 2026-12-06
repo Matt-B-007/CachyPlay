@@ -78,7 +78,7 @@ Card {
             spacing: Kirigami.Units.largeSpacing
             Accessible.name: card.trend.map(x => x.when + ": " + Math.round(x.recording.low_fps) + " FPS").join(". ")
             Repeater {
-                model: card.trend
+                model: App.keep(parent, "PerformanceCard.qml:81", card.trend)
                 ColumnLayout {
                     required property var modelData
                     required property int index

@@ -21,7 +21,7 @@ ColumnLayout {
         columnSpacing: Kirigami.Units.largeSpacing
         rowSpacing: Kirigami.Units.largeSpacing
         Repeater {
-            model: section.list.slice(0, 4)
+            model: App.keep(parent, "NeedsSection.qml:24", section.list.slice(0, 4))
             Card {
                 id: needs
                 required property var modelData

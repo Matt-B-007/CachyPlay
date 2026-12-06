@@ -186,14 +186,14 @@ impl ksni::Tray for Item {
         }
     }
     fn activate(&mut self, _x: i32, _y: i32) {
-        crate::shell::show_window();
+        crate::shell::show_window_with(click_token());
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         use ksni::menu::StandardItem;
         vec![
             StandardItem {
                 label: "Open CachyPlay".into(),
-                activate: Box::new(|_: &mut Self| crate::shell::show_window()),
+                activate: Box::new(|_: &mut Self| crate::shell::show_window_with(click_token())),
                 ..Default::default()
             }
             .into(),
@@ -205,6 +205,18 @@ impl ksni::Tray for Item {
             .into(),
         ]
     }
+}
+
+/// The activation token Plasma sends with a tray click. It can arrive just after the click, so
+/// this waits a moment for it.
+fn click_token() -> Option<String> {
+    for _ in 0..20 {
+        if let Some(t) = ksni::current_xdg_activation_token() {
+            return Some(t);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    None
 }
 
 static TRAY: Mutex<Option<ksni::blocking::Handle<Item>>> = Mutex::new(None);

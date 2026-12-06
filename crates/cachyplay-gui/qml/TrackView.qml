@@ -33,7 +33,7 @@ RowLayout {
     spacing: Kirigami.Units.smallSpacing
     Accessible.name: "Progress"
     Repeater {
-        model: track.steps
+        model: App.keep(parent, "TrackView.qml:36", track.steps)
         RowLayout {
             required property var modelData
             required property int index

@@ -17,6 +17,25 @@ To work out why a game crashes or stutters, CachyPlay reads, on your PC only:
   game runs, with nothing shown on screen.
 - **Your PC's setup**: graphics card and driver, kernel, Vulkan add-ons and gaming packages, for
   the PC check and bug reports.
+- **For bug reports only, when you make one**: named fields about the graphics card (model, VBIOS,
+  memory, power limit, clocks and PCIe link, from `nvidia-smi` and `/proc/driver/nvidia`), a short
+  list of driver options, the kernel boot options that concern graphics (nothing else from the
+  boot line), CPU model and memory size, whether LACT or nvidia-settings have clock changes saved
+  (not the settings themselves), each screen's connector, resolution, refresh rate, variable
+  refresh and HDR (from `kscreen-doctor` or `xrandr`), and the Plasma and KWin versions. Only these
+  fields are read, never whole outputs: GPU UUIDs and serials, monitor serials, disk IDs and the
+  like aren't read in the first place.
+
+### What a bug report hides
+
+Before anything is saved, a report replaces: your home folder, user name and computer name (also in
+kernel lines), Steam IDs and your Steam name, IP and MAC addresses, the machine ID, GPU UUIDs and
+NVIDIA's per-card ID, any other UUID (disks, partitions), serial numbers, multiplayer lobby numbers,
+and anything that looks like a password or access token. **Other games' names** become "another
+game (1)", "another game (2)" unless you tick "Include other games' names"; games that crashed with
+the same driver error keep their names, since they're part of the problem. Monitor model names are
+left out unless you tick "Include monitor model names", and the game's Proton log can be left out
+with its box. Nothing is sent: you choose where the report goes.
 
 ## What it writes
 

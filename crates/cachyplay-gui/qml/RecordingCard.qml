@@ -52,7 +52,7 @@ Card {
         Kirigami.Heading { visible: (card.r.findings || []).length > 0; text: "What caused them"; level: 4 }
         Para { visible: (card.r.findings || []).length > 1; muted: true; small: true; say: "Biggest effect on the slowest moments first." }
         Repeater {
-            model: card.r.findings || []
+            model: App.keep(parent, "RecordingCard.qml:55", card.r.findings || [])
             RowLayout {
                 required property var modelData
                 readonly property var f: modelData

@@ -66,6 +66,12 @@ If a game closes within a minute right after a change, the game page asks what h
 - **It crashed** or **The screen stayed black**: that start counts against the change.
 - **I closed it myself**: that start is left out, so it doesn't count against anything.
 
+Open any start in History to add **What did you see?** in your own words ("picture froze on match
+load, sound kept going"). It shows next to that start in bug reports. If you change something
+outside CachyPlay (removed a texture pack, changed a driver option, a BIOS setting), add it under
+**Changed something yourself?** at the bottom of History: it shows in the list with CachyPlay's
+own changes and in bug reports, so later starts are read with it in mind.
+
 ## When a game stutters
 
 On the Overview, **Record next start** records the next time you play. Nothing shows on screen.
@@ -96,6 +102,14 @@ or the game's server.
 **Report a problem** saves a zip file to your Desktop with what's needed to look into it, with
 personal details taken out. Attach it wherever you ask for help: the game's Steam discussions, the
 developer's Discord, or NVIDIA's Linux forum.
+
+Besides the game's starts, crashes and fixes, it describes the graphics card and how its driver is
+set up, the screens and desktop, what the game ran on (the exact Proton build, DXVK and VKD3D-Proton
+versions, Steam's client build, and the settings the game actually received from CachyPlay and
+Steam's launch options together), and the kernel's messages from 30 seconds before each crash to 30
+seconds after. It also has a short part written for each place: NVIDIA, CachyOS, the game's
+developer and CachyPlay on GitHub. After saving, **Copy the part for** copies one, ready to paste.
+[PRIVACY.md](PRIVACY.md) lists what is read and what is hidden.
 
 ## Heroic and Lutris games
 
@@ -178,7 +192,9 @@ Use the graphics card and OBS game capture work the same.
 
 Settings › General › tray shows CachyPlay's status in the system tray. It uses Plasma's own
 tray (StatusNotifierItem), so nothing extra needs installing. If no tray is running, CachyPlay uses
-desktop notifications instead.
+desktop notifications instead. With the tray on, **Keep CachyPlay running in the tray when I close
+the window** (off unless you turn it on) hides the window instead of quitting; click the tray icon
+to bring it back, or use Quit (Ctrl+Q) to stop it.
 
 ## Notices
 
@@ -224,6 +240,8 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
 
 ## Proton versions
 
+- **Which one a game runs on**: CachyPlay doesn't switch a game's Proton by itself. A game stays on
+  the Proton it last ran on until you switch it; **Undo** puts back the one it was on before.
 - **Which one CachyPlay suggests**: the newest build of each kind you have, proton-cachyos first,
   then GE-Proton, then Proton Experimental. It never suggests one the game already crashed on.
 - **A Proton that's gone**: if a game is set to a Proton that isn't installed any more, Notices says

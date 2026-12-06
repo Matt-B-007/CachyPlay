@@ -22,7 +22,7 @@ ColumnLayout {
         spacing: 3
         Accessible.name: strip.last.map(r => r.text).join(", ")
         Repeater {
-            model: strip.last
+            model: App.keep(parent, "StartStrip.qml:25", strip.last)
             Rectangle {
                 required property var modelData
                 width: Kirigami.Units.gridUnit * 1.1

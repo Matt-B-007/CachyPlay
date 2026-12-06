@@ -22,8 +22,9 @@ pub fn gather(
         .into_iter()
         .map(|g| (g.app_id, g.name))
         .collect();
-    let proton_log = crate::evidence::proton_log(paths, &game.app_id)
-        .and_then(|(p, _)| crate::fsutil::read_capped(&p, 500, 4000));
+    let found_log = crate::evidence::proton_log(paths, &game.app_id);
+    let proton_log_written = found_log.as_ref().map(|(_, w)| *w);
+    let proton_log = found_log.and_then(|(p, _)| crate::fsutil::read_capped(&p, 500, 4000));
     let proton_layer = proton_log.as_deref().and_then(|l| {
         if l.contains("d3d12.dll") || l.contains("vkd3d") {
             Some("vkd3d".to_string())
@@ -129,6 +130,7 @@ pub fn gather(
         log_findings,
         proton_layer,
         has_proton_log: proton_log.is_some(),
+        proton_log_written,
         is_unity: !unity_logs.is_empty(),
         // A Unity log is proof enough when the files don't say.
         engine: match crate::engine::detect(&game.install_dir) {
@@ -156,6 +158,12 @@ pub fn gather(
             let root = crate::pccheck::Root::system();
             crate::kernels::others(&root, crate::kernels::nvidia_loaded(&root) == Some(true))
         },
+        gpu_model: crate::report::details::nvidia_model(&crate::report::details::Sources::system(
+            paths,
+        )),
+        nvidia_driver: crate::report::details::nvidia_version(
+            &crate::report::details::Sources::system(paths),
+        ),
         compat_tool_installed: crate::compattool::is_installed(&ctx.steam.root),
         steam_play: Some(
             ctx.steam
@@ -189,7 +197,8 @@ pub fn gather(
         anti_cheat: crate::insights::anti_cheat(&game.app_id, &game.install_dir),
         working,
     };
-    // A game set to CachyPlay in Steam, with no Proton of its own: keep it off the ones it crashed on.
+    // A game set to CachyPlay in Steam: its first start avoids the Protons it crashed on. After
+    // that it stays on the Proton it ran on (compattool::resolve).
     if ev.on_compat_tool {
         let crashed: Vec<String> = super::proton::crashed_on(&ev)
             .into_iter()

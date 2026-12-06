@@ -1180,6 +1180,39 @@ fn after_several_protons_crash_it_points_below_proton() {
         "the kernel test comes before another Proton: {ids:?}"
     );
     assert!(s[k].title.contains("linux-cachyos-lts"));
+    // The same driver loads on both kernels: say so, since it limits what the test shows.
+    ev.nvidia_driver = Some("580.105.08".into());
+    let k = suggest(&ev)
+        .into_iter()
+        .find(|x| x.id == "other_kernel")
+        .unwrap();
+    assert!(
+        k.why.join(" ").contains("same NVIDIA driver (580.105.08)"),
+        "{:?}",
+        k.why
+    );
+}
+
+#[test]
+fn rtx_50_cards_hanging_with_xid_109_hear_it_is_a_known_driver_bug() {
+    let mut ev = halo_dec5();
+    assert!(
+        !suggest(&ev).iter().any(|x| x.id == "blackwell_xid109"),
+        "unknown card: no claim"
+    );
+    ev.gpu_model = Some("NVIDIA GeForce RTX 4090".into());
+    assert!(!suggest(&ev).iter().any(|x| x.id == "blackwell_xid109"));
+    ev.gpu_model = Some("NVIDIA GeForce RTX 5090".into());
+    let b = suggest(&ev)
+        .into_iter()
+        .find(|x| x.id == "blackwell_xid109")
+        .expect("offered");
+    assert!(
+        b.steps[0].contains("fewer or slower screens"),
+        "{:?}",
+        b.steps
+    );
+    assert!(b.steps[1].contains("nvidia-bug-report.sh"));
 }
 
 #[test]

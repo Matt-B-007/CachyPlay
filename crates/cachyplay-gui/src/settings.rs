@@ -7,7 +7,8 @@ pub(super) fn app_settings() -> CmdResult<update::Settings> {
     Ok(update::Settings::load(&paths()?))
 }
 
-/// Change one setting: "protondb", "big_screen", "gamepad", "daily_check", "tour_seen", "tray" (true/false)
+/// Change one setting: "protondb", "big_screen", "gamepad", "daily_check", "tour_seen", "tray",
+/// "close_to_tray", "close_to_tray_told" (true/false)
 /// or "theme".
 /// The experimental compatibility tool: whether it's in Steam's folder, and which games use it.
 #[derive(serde::Serialize)]
@@ -77,6 +78,8 @@ pub(super) fn set_app_setting(key: String, value: serde_json::Value) -> CmdResul
         "tour_seen" => s.tour_seen = value.as_bool().unwrap_or(true),
         "tray" => s.tray = value.as_bool().unwrap_or(false),
         "auto_on_new" => s.auto_on_new = value.as_bool().unwrap_or(false),
+        "close_to_tray" => s.close_to_tray = value.as_bool().unwrap_or(false),
+        "close_to_tray_told" => s.close_to_tray_told = value.as_bool().unwrap_or(true),
         "theme" => {
             s.theme = value
                 .as_str()

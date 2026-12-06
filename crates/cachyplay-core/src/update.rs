@@ -93,6 +93,13 @@ pub struct Settings {
     /// A controller moves around the window whenever one is connected. On unless turned off.
     #[serde(default = "yes")]
     pub gamepad: bool,
+    /// With the tray icon on: closing the window hides it, and CachyPlay keeps running in the
+    /// tray. Off unless turned on (closing quits).
+    #[serde(default)]
+    pub close_to_tray: bool,
+    /// The one-time "still running in the tray" message has been shown.
+    #[serde(default)]
+    pub close_to_tray_told: bool,
 }
 
 fn yes() -> bool {
@@ -114,6 +121,8 @@ impl Default for Settings {
             auto_on_new: false,
             compat_tool: false,
             gamepad: true,
+            close_to_tray: false,
+            close_to_tray_told: false,
         }
     }
 }

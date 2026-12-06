@@ -73,6 +73,23 @@ pub(super) fn set_recording(app_id: String, mode: String) -> CmdResult<()> {
     cachyplay_core::perf::set_mode(&p, &app_id, &mode).map_err(|e| format!("{e:#}"))
 }
 
+/// What you saw in one start, in your words.
+pub(super) fn set_run_said(app_id: String, start: String, said: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::notes::set_said(&p, &app_id, &start, &said).map_err(|e| format!("{e:#}"))
+}
+
+/// Note a change you made yourself (outside CachyPlay).
+pub(super) fn add_my_change(app_id: String, text: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::notes::add_my_change(&p, &app_id, &text).map_err(|e| format!("{e:#}"))
+}
+
+pub(super) fn remove_my_change(app_id: String, at: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::notes::remove_my_change(&p, &app_id, &at).map_err(|e| format!("{e:#}"))
+}
+
 pub(super) fn set_online_only(app_id: String, on: bool) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::notes::set_online_only(&p, &app_id, on).map_err(|e| format!("{e:#}"))

@@ -10,7 +10,7 @@ RowLayout {
     property var pairs: []
     spacing: Kirigami.Units.gridUnit * 1.5
     Repeater {
-        model: parent.pairs.filter(Boolean)
+        model: App.keep(parent, "BigNumbers.qml:13", parent.pairs.filter(Boolean))
         ColumnLayout {
             required property var modelData
             spacing: 0

@@ -41,6 +41,55 @@ impl Redactor {
         Redactor { pairs }
     }
 
+    /// The same, plus what the person chose in the report window: other games' names become
+    /// "another game (1)", "another game (2)" (the same name always the same number), unless they
+    /// chose to include them. `named` are the games that keep their names (the one the report is
+    /// about, and those that crashed).
+    pub fn with_choices(
+        paths: &Paths,
+        ctx: Option<&Ctx>,
+        named: &[&str],
+        choices: &UserNote,
+    ) -> Redactor {
+        let mut r = Redactor::new(paths, ctx);
+        if let Ok(id) = fs::read_to_string("/etc/machine-id") {
+            let id = id.trim().to_string();
+            if id.len() >= 16 {
+                r.pairs.push((id, "<machine-id>".into()));
+            }
+        }
+        if let (false, Some(c)) = (choices.other_games, ctx) {
+            let all = c.steam.games();
+            let keep: Vec<String> = all
+                .iter()
+                .filter(|g| named.contains(&g.app_id.as_str()))
+                .map(|g| g.name.clone())
+                .collect();
+            let mut names: Vec<String> = all
+                .into_iter()
+                .filter(|g| !named.contains(&g.app_id.as_str()))
+                .map(|g| g.name)
+                // Short names ("Hades") could match ordinary words in logs; longer ones can't.
+                .filter(|n| n.chars().count() >= 5)
+                .collect();
+            names.sort();
+            names.dedup();
+            for (i, n) in names.into_iter().enumerate() {
+                // A name inside a kept name (or the other way round) stays: replacing it would
+                // damage the kept one.
+                if keep
+                    .iter()
+                    .any(|k| k.contains(&n) || n.contains(k.as_str()))
+                {
+                    continue;
+                }
+                r.pairs.push((n, format!("another game ({})", i + 1)));
+            }
+        }
+        r.pairs.sort_by_key(|(a, _)| std::cmp::Reverse(a.len()));
+        r
+    }
+
     pub fn apply(&self, text: &str) -> String {
         let mut out = text.to_string();
         for (from, to) in &self.pairs {
@@ -64,6 +113,8 @@ pub fn redact_patterns(text: &str) -> String {
         let octet = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)";
         vec![
             (Regex::new(r"GPU-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").unwrap(), "GPU-<id>"),
+            // Any other UUID: disks (root=UUID=…), monitors, partitions.
+            (Regex::new(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b").unwrap(), "<uuid>"),
             (Regex::new(r"\b(?:[0-9a-fA-F]{2}:){5,}[0-9a-fA-F]{2}\b").unwrap(), "<mac>"),
             (Regex::new(r"\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b").unwrap(), "<ip>"),
             (Regex::new(r"\b(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}:?){0,6}\b").unwrap(), "<ip>"),
@@ -81,6 +132,10 @@ pub fn redact_patterns(text: &str) -> String {
             (Regex::new(r"(deviceUUID\s*=\s*)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").unwrap(), "${1}<id>"),
             // Steam multiplayer lobbies you joined.
             (Regex::new(r"(\+connect_lobby\s+)\d+").unwrap(), "${1}<lobby>"),
+            // Serial numbers (GPU boards, USB devices, disks) and NVIDIA's per-card PDI.
+            (Regex::new(r"(?i)(serial\s*(?:number)?\s*[:=]\s*)\S+").unwrap(), "${1}<serial>"),
+            (Regex::new(r"(?i)(GPU PDI\s*:\s*)0x[0-9a-f]+").unwrap(), "${1}<id>"),
+            (Regex::new(r"(?i)(iSerial\s+\d+\s+)\S+").unwrap(), "${1}<serial>"),
         ]
     });
     let mut out = text.to_string();
@@ -95,6 +150,14 @@ pub fn redact_patterns(text: &str) -> String {
                 let m = whole.as_str();
                 if *to == "<ip>" && looks_like_version(&snapshot, whole.start(), whole.end()) {
                     return m.to_string();
+                }
+                // Driver and pipeline-cache UUIDs name a driver build, the same on every PC.
+                if *to == "<uuid>" {
+                    let line_start = snapshot[..whole.start()].rfind('\n').map_or(0, |i| i + 1);
+                    let before = &snapshot[line_start..whole.start()];
+                    if before.contains("driverUUID") || before.contains("pipelineCacheUUID") {
+                        return m.to_string();
+                    }
                 }
                 // Keep obviously harmless addresses that help debugging.
                 if *to == "<ip>" && (m == "0.0.0.0" || m.starts_with("127.")) {

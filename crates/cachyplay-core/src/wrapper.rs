@@ -48,6 +48,73 @@ pub struct LaunchRecord {
     /// only shows CachyPlay's script then).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// The kernel the PC was running (`7.3.7-2-cachyos`), so a start on another kernel shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<String>,
+    /// Every setting the game received, from CachyPlay and Steam's launch options together
+    /// (`VKD3D_CONFIG=no_upload_hvv,breadcrumbs`), as the game saw them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
+}
+
+/// Settings that are lists: a fix, your own settings and Steam's launch options each add to them
+/// instead of replacing what the others set. The separator each one uses.
+pub const LIST_SETTINGS: [(&str, char); 5] = [
+    ("VKD3D_CONFIG", ','),
+    ("VKD3D_DISABLE_EXTENSIONS", ','),
+    ("DXVK_CONFIG", ';'),
+    ("VK_LOADER_LAYERS_DISABLE", ','),
+    ("PROTON_ENABLE_WAYLAND_EXTENSIONS", ','),
+];
+
+/// `a` and `b` joined as one list, without repeats ("no_upload_hvv" + "breadcrumbs").
+pub fn merge_list(sep: char, a: &str, b: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for item in a.split(sep).chain(b.split(sep)) {
+        let item = item.trim();
+        if !item.is_empty() && !out.iter().any(|o| o == item) {
+            out.push(item.to_string());
+        }
+    }
+    let joiner = if sep == ';' {
+        "; ".to_string()
+    } else {
+        sep.to_string()
+    };
+    out.join(&joiner)
+}
+
+fn list_sep(key: &str) -> Option<char> {
+    LIST_SETTINGS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, s)| *s)
+}
+
+/// The kernel running now.
+pub fn kernel_release() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/osrelease")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// The settings the game gets: CachyPlay's, with list settings merged into what Steam's launch
+/// options already set for the game.
+pub fn effective_env(
+    plan_env: &[(String, String, String)],
+    inherited: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    plan_env
+        .iter()
+        .map(|(k, v, _)| {
+            let v = match (list_sep(k), inherited(k).filter(|x| !x.trim().is_empty())) {
+                (Some(sep), Some(before)) => merge_list(sep, &before, v),
+                _ => v.clone(),
+            };
+            (k.clone(), v)
+        })
+        .collect()
 }
 
 /// Set for the game's process: CachyPlay's launch helper is already in front of it.
@@ -131,8 +198,12 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
             {
                 continue;
             }
+            let v = match (list_sep(k), plan.env.iter().find(|(name, _, _)| name == k)) {
+                (Some(sep), Some((_, before, _))) => merge_list(sep, before, v),
+                _ => v.clone(),
+            };
             plan.env.retain(|(name, _, _)| name != k);
-            plan.env.push((k.clone(), v.clone(), fix.label.clone()));
+            plan.env.push((k.clone(), v, fix.label.clone()));
         }
         plan.extra_args.extend(fix.args.iter().cloned());
         plan.applied.push(format!("Fix: {}", fix.label));
@@ -302,6 +373,8 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                 prep_error: prep_error.clone(),
                 running: true,
                 tool: launch_tool.clone(),
+                kernel: kernel_release(),
+                settings: received(&plan, passthrough),
                 ..Default::default()
             };
             let _ = write_json(path, &rec);
@@ -421,6 +494,8 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                     .ok()
                     .and_then(|g| g.as_ref().map(|g| g.integrated)),
                 tool: launch_tool.clone(),
+                kernel: kernel_release(),
+                settings: received(&plan, passthrough),
             };
             if let Some(path) = &record_path {
                 let _ = write_json(path, &rec);
@@ -565,11 +640,33 @@ fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
     );
     let mut c = Command::new(&argv[0]);
     c.args(&argv[1..]);
-    for (k, v, _) in &plan.env {
+    for (k, v) in effective_env(&plan.env, |k| std::env::var(k).ok()) {
         c.env(k, v);
     }
     c.env(WRAPPED_ENV, "1");
     c
+}
+
+/// What the game received, for its record: every setting CachyPlay set (merged as the game saw
+/// it), the other ones Steam's launch options set that games read, and the game options.
+fn received(plan: &Plan, passthrough: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if !passthrough {
+        for (k, v) in effective_env(&plan.env, |k| std::env::var(k).ok()) {
+            out.push(format!("{k}={v}"));
+        }
+    }
+    // Settings from Steam's launch options that CachyPlay didn't touch.
+    let mut inherited: Vec<(String, String)> = std::env::vars()
+        .filter(|(k, _)| crate::fixes::reported_setting(k))
+        .filter(|(k, _)| passthrough || !plan.env.iter().any(|(n, _, _)| n == k))
+        .collect();
+    inherited.sort();
+    out.extend(inherited.into_iter().map(|(k, v)| format!("{k}={v}")));
+    if !passthrough {
+        out.extend(plan.extra_args.iter().cloned());
+    }
+    out
 }
 
 pub fn log(paths: &Paths, msg: &str) {

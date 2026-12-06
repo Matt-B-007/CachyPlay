@@ -188,6 +188,7 @@ fn reports_start_with_the_standard_header_and_your_words() {
     let note = UserNote {
         summary: "Halo freezes online".into(),
         description: format!("It froze at {}/x after 5 min", f.home().display()),
+        ..Default::default()
     };
     let r = create_with(&f.paths(), Some(&ctx), None, Some(&note)).unwrap();
     for key in [
@@ -336,4 +337,31 @@ fn reports_say_how_cachyplay_runs_the_game_and_what_the_pc_has() {
     // "the game's graphics work hung".)
     assert!(!text.contains("still running, or hung"), "{text}");
     assert!(!text.contains("may still be running"), "{text}");
+}
+
+/// Games that have nothing to do with the problem are labelled unless the person chooses to name
+/// them; the reported game, and tools like Proton, keep their names.
+#[test]
+fn other_games_are_labelled_unless_chosen() {
+    let f = FakeSteam::new();
+    let ctx = f.ctx();
+    let text = "Halo Infinite crashed. Dota 2 ran fine. Proton Experimental was used. machine 6f1e2a3b-1111-2222-3333-444455556666 serial: ABC123XYZ";
+    let hidden = Redactor::with_choices(&f.paths(), Some(&ctx), &["1240440"], &UserNote::default())
+        .apply(text);
+    assert!(hidden.contains("Halo Infinite crashed"), "{hidden}");
+    assert!(
+        !hidden.contains("Dota 2") && hidden.contains("another game ("),
+        "{hidden}"
+    );
+    assert!(hidden.contains("Proton Experimental"), "{hidden}");
+    assert!(
+        !hidden.contains("6f1e2a3b") && !hidden.contains("ABC123XYZ"),
+        "{hidden}"
+    );
+    let named = UserNote {
+        other_games: true,
+        ..Default::default()
+    };
+    let shown = Redactor::with_choices(&f.paths(), Some(&ctx), &["1240440"], &named).apply(text);
+    assert!(shown.contains("Dota 2 ran fine"), "{shown}");
 }

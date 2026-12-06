@@ -13,20 +13,32 @@ QQC2.ItemDelegate {
     property bool home: false
     readonly property bool current: home ? !App.selected : !!game && App.selected === game.app_id
     property string appId: game ? game.app_id : ""
+    readonly property bool isRailItem: true
+    signal stepped(int dir)
     Layout.fillWidth: true
-    highlighted: current
-    Accessible.name: home ? "Library" : game.name + ", " + Words.statusText(game)
-    onClicked: home ? (App.ui.closeSettings(), App.goHome()) : App.openGame(game.app_id)
-    function step(forward) {
-        let next = item.nextItemInFocusChain(forward)
-        for (let i = 0; i < 4 && next && !(next instanceof QQC2.ItemDelegate); i++) next = next.nextItemInFocusChain(forward)
-        if (next && next instanceof QQC2.ItemDelegate && next.parent === item.parent) {
-            next.forceActiveFocus(Qt.TabFocusReason)
-            next.clicked()
+    // The open game: a light orange tint and an orange bar on the left. The text keeps its own
+    // colours, so it stays easy to read (a full-colour selection made it hard to see).
+    background: Rectangle {
+        color: item.current ? Colors.selected : item.hovered ? Colors.hover : "transparent"
+        Rectangle {
+            visible: item.current
+            width: Kirigami.Units.smallSpacing
+            height: parent.height
+            color: Colors.accent
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: item.visualFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Colors.accent
+            radius: Kirigami.Units.cornerRadius
         }
     }
-    Keys.onDownPressed: step(true)
-    Keys.onUpPressed: step(false)
+    Accessible.name: home ? "Library" : game.name + ", " + Words.statusText(game)
+    onClicked: home ? (App.ui.closeSettings(), App.goHome()) : App.openGame(game.app_id)
+    Keys.onDownPressed: stepped(1)
+    Keys.onUpPressed: stepped(-1)
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
         Item {
@@ -62,6 +74,7 @@ QQC2.ItemDelegate {
                     text: item.home ? "Library" : Words.possessives(item.game.name)
                     elide: Text.ElideRight
                     font.weight: item.current ? Font.DemiBold : Font.Normal
+                    color: Colors.text
                     Layout.fillWidth: true
                 }
                 Pill {

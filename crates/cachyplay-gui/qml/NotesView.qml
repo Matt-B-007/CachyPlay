@@ -12,7 +12,7 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
     Layout.fillWidth: true
     Repeater {
-        model: Words.notesBlocks(parent.markdown)
+        model: App.keep(parent, "NotesView.qml:15", Words.notesBlocks(parent.markdown))
         QQC2.Label {
             required property var modelData
             Layout.fillWidth: true

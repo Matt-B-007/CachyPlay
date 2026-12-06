@@ -48,7 +48,7 @@ ColumnLayout {
         title: "Find the cause"
         Para { say: findCause.fc ? findCause.fc.summary : "" }
         Repeater {
-            model: findCause.fc ? findCause.fc.steps : []
+            model: App.keep(parent, "FixesTab.qml:51", findCause.fc ? findCause.fc.steps : [])
             RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
@@ -73,7 +73,7 @@ ColumnLayout {
     }
 
     Repeater {
-        model: tab.shown
+        model: App.keep(parent, "FixesTab.qml:76", tab.shown)
         SuggestionCard {
             required property var modelData
             required property int index

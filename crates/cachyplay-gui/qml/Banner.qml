@@ -45,7 +45,7 @@ Rectangle {
             Layout.leftMargin: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
             Repeater {
-                model: banner.notice.actions || []
+                model: App.keep(parent, "Banner.qml:48", banner.notice.actions || [])
                 CButton {
                     required property var modelData
                     text: modelData.label

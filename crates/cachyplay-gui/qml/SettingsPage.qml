@@ -112,7 +112,7 @@ Item {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
         Repeater {
-            model: App.sortChecks(parent.checks)
+            model: App.keep(parent, "SettingsPage.qml:115", App.sortChecks(parent.checks))
             RowLayout {
                 required property var modelData
                 readonly property var c: modelData
@@ -144,6 +144,17 @@ Item {
             Para { muted: true; say: "CachyPlay then adds a new game's fixes (and any heads-up fix you accept) from its very first start, without you turning its switch on. It changes the new game's launch options in Steam (waiting for Steam to close if it's open). Games you already have are left as they are." }
             Check { text: "Show CachyPlay's status in the system tray"; checked: !!page.st.tray; onToggled: App.setAppSetting("tray", checked) }
             Para { muted: true; say: "The tray icon lights up while a game runs, gets an amber dot while a fix is being tested or an update is ready, and a red dot after a crash. When it's off, CachyPlay tells you these with a desktop notification instead." }
+            Check {
+                text: "Keep CachyPlay running in the tray when I close the window"
+                checked: !!page.st.close_to_tray
+                enabled: !!page.st.tray
+                onToggled: App.setAppSetting("close_to_tray", checked)
+            }
+            Para {
+                muted: true
+                say: page.st.tray ? "Closing the window then hides it; click the tray icon to open it again, and use Quit in the icon's menu (or Ctrl+Q) to close CachyPlay."
+                                  : "Needs the tray icon: turn that on first."
+            }
             CButton {
                 text: "Show dismissed notices"
                 enabled: Object.keys(page.o.dismissed || {}).length > 0
@@ -234,7 +245,7 @@ Item {
             Para { visible: !!page.reportsError; say: page.reportsError }
             Para { visible: !!page.reports && page.reports.length === 0; muted: true; say: "No bug reports saved yet. Help › Report a problem saves one to your Desktop." }
             Repeater {
-                model: page.reports || []
+                model: App.keep(parent, "SettingsPage.qml:237", page.reports || [])
                 RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
@@ -287,7 +298,7 @@ Item {
             Para { visible: !!page.keptError; say: page.keptError }
             Para { visible: !!page.kept && page.kept.length === 0; muted: true; say: "No game has CachyPlay settings yet. Turn CachyPlay on for a game or apply a suggested fix." }
             Repeater {
-                model: page.kept || []
+                model: App.keep(parent, "SettingsPage.qml:290", page.kept || [])
                 ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
@@ -298,7 +309,7 @@ Item {
                     }
                     CodeText { text: modelData.launch_options }
                     Repeater {
-                        model: modelData.settings
+                        model: App.keep(parent, "SettingsPage.qml:301", modelData.settings)
                         Para { required property var modelData; muted: true; small: true; say: modelData.label + " (" + modelData.source + "): " + modelData.why }
                     }
                 }

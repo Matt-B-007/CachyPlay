@@ -25,7 +25,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
         Repeater {
-            model: chart.causes
+            model: App.keep(parent, "RecordingChart.qml:28", chart.causes)
             RowLayout {
                 required property var modelData
                 Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 2; color: Colors.cause(modelData) }

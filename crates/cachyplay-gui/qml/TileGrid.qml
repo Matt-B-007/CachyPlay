@@ -18,7 +18,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
         Repeater {
-            model: grid.list
+            model: App.keep(parent, "TileGrid.qml:21", grid.list)
             Tile { required property var modelData; game: modelData; onClicked: App.openGame(modelData.app_id) }
         }
     }

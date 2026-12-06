@@ -85,7 +85,7 @@ ColumnLayout {
     }
 
     Repeater {
-        model: tab.pv ? tab.pv.recordings || [] : []
+        model: App.keep(parent, "HistoryTab.qml:88", tab.pv ? tab.pv.recordings || [] : [])
         RecordingCard {
             required property var modelData
             required property int index
@@ -114,7 +114,7 @@ ColumnLayout {
         }
         Repeater {
             id: runList
-            model: tab.items
+            model: App.keep(parent, "HistoryTab.qml:117", tab.items)
             RunRow {
                 required property var modelData
                 entry: modelData
@@ -123,13 +123,34 @@ ColumnLayout {
                 items: tab.items
             }
         }
+        // Changes made outside CachyPlay (a driver option, removed DLC, a BIOS setting): noted
+        // here, they show in this list and in bug reports, so later starts are read with them.
+        Kirigami.Separator { Layout.fillWidth: true }
+        QQC2.Label { text: "Changed something yourself, outside CachyPlay?"; color: Colors.muted }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.TextField {
+                id: mine
+                Layout.fillWidth: true
+                maximumLength: 200
+                placeholderText: "For example: removed the high-res texture pack"
+                onAccepted: addMine.run()
+            }
+            CButton {
+                id: addMine
+                icon.name: "list-add"
+                text: "Add the change"
+                enabled: mine.text.trim().length > 0
+                run: () => { const t = mine.text; mine.text = ""; App.addMyChange(tab.d.app_id, t) }
+            }
+        }
     }
 
     Card {
         visible: !tab.items.some(it => it.kind === "run" && it.outcome === "crash") && tab.d.crashes.length > 0
         title: "Graphics driver crashes"
         Repeater {
-            model: tab.d.crashes
+            model: App.keep(parent, "HistoryTab.qml:132", tab.d.crashes)
             RowLayout {
                 required property var modelData
                 QQC2.Label { text: modelData.when; color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }

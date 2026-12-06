@@ -1242,3 +1242,25 @@ fn a_crash_after_the_switch_isnt_called_one_from_before_it() {
         "it crashed after the switch: didn't help"
     );
 }
+
+#[test]
+fn a_game_running_its_linux_version_gets_no_proton_advice() {
+    let mut ev = halo_dec5();
+    assert!(suggest(&ev).iter().any(|x| x.id == "compat_tool"));
+    ev.native_linux = Some("the game's Linux version, in Steam Linux Runtime 1.0 (scout)".into());
+    let ids: Vec<String> = suggest(&ev).into_iter().map(|x| x.id).collect();
+    for proton_only in [
+        "compat_tool",
+        "proton_missing",
+        "capture_proton_log",
+        "nvidia_raw_access_chains",
+        "unity_d3d12",
+    ] {
+        assert!(
+            !ids.iter().any(|i| i == proton_only),
+            "{proton_only} in {ids:?}"
+        );
+    }
+    // Advice about the driver and the card still applies.
+    assert!(ids.iter().any(|i| i == "report_nvidia"), "{ids:?}");
+}

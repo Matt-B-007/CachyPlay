@@ -12,7 +12,22 @@ function checkItem(c) {
       h("strong", {}, c.title),
       c.level === "ok" ? h("span", { class: "muted" }, ` ${c.detail}`) : h("p", {}, c.detail),
       c.command ? h("div", { class: "command-row" }, h("code", {}, c.command),
-        h("button", { type: "button", class: "secondary", onclick: () => copyText(c.command, "Copied. Paste it into a terminal.") }, "Copy")) : null));
+        h("button", { type: "button", class: "secondary", onclick: () => copyText(c.command, "Copied. Paste it into a terminal.") }, "Copy")) : null,
+      c.action === "delete_proton_logs" ? h("div", { class: "actions" },
+        h("button", { type: "button", class: "secondary", onclick: deleteProtonLogs }, "Delete them")) : null));
+}
+
+/* The PC check's old Proton logs: deleted only after asking. */
+async function deleteProtonLogs() {
+  if (!(await confirmDialog("Delete the old Proton logs?",
+    "They're Proton's detailed logs from earlier starts, in your home folder. Nothing else is touched, and games aren't affected. They can't be brought back.",
+    "Delete them"))) return;
+  try {
+    toast(await invoke("delete_proton_logs"), "success");
+  } catch (e) {
+    toast(String(e), "error");
+  }
+  await runPcCheck();
 }
 
 function sortChecks(list) {

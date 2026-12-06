@@ -311,7 +311,11 @@ pub fn create_with(
                 });
             }
             if let Some(c) = ctx {
-                let runs = match (c.steam.compat_tool(&g.app_id), c.steam.compatdata(g)) {
+                let forced = c.steam.compat_tool(&g.app_id);
+                let native = crate::native::runs_natively(forced.as_deref(), &g.install_dir);
+                let runs = match (forced, c.steam.compatdata(g)) {
+                    // Its Linux version: a Proton folder can be left over from an earlier start.
+                    _ if native.is_some() => native.clone().unwrap_or_default(),
                     (Some(tool), _) if tool == crate::compattool::NAME => {
                         match crate::compattool::running(c, &g.app_id) {
                             Some(p) => format!("CachyPlay (Steam compatibility tool), running {p}"),
@@ -364,8 +368,9 @@ pub fn create_with(
                     });
                     s.push_str(&match steam_end {
                         Some(secs) => format!(
-                            "- Last start through CachyPlay: {}, ran {secs}s (from Steam's log; CachyPlay's own record of it wasn't finished)\n",
-                            at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| l.started_at.clone())
+                            "- Last start through CachyPlay: {}, ran {} (from Steam's log; CachyPlay's own record of it wasn't finished)\n",
+                            at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| l.started_at.clone()),
+                            crate::history::duration_text(crate::clock::secs(secs))
                         ),
                         None => format!(
                             "- CachyPlay is on. The last start began at {} and is still running, or hung (for example after a GPU crash).\n",
@@ -386,10 +391,12 @@ pub fn create_with(
                         })
                         .unwrap_or(0);
                     s.push_str(&format!(
-                        "- Last start through CachyPlay: {}, ran {:.0}s, {}{}{}\n",
+                        "- Last start through CachyPlay: {}, ran {}, {}{}{}\n",
                         at.map(|t| t.strftime("%Y-%m-%d %H:%M").to_string())
                             .unwrap_or_else(|| l.started_at.clone()),
-                        l.runtime_secs,
+                        crate::history::duration_text(crate::clock::secs(
+                            l.runtime_secs.round() as i64
+                        )),
                         match (l.exit_code, l.signal) {
                             (Some(c), _) => format!("exit code {c}"),
                             (None, Some(sig)) => format!("stopped by signal {sig}"),
@@ -594,16 +601,6 @@ pub fn create_with(
     }
     if crashmatch::several_programs_near(&events, &sessions_all) {
         s.push_str("\n**Several different games hit GPU driver errors.** That points to the graphics driver, a Vulkan add-on (layer) that every game loads, or GPU clocks/power, rather than one broken game. Check whether the NVIDIA driver updated around when the problems started (`grep -i 'upgraded nvidia' /var/log/pacman.log`).\n");
-        if let Some(g) = game.filter(|g| {
-            !events
-                .iter()
-                .any(|e| e.app_id.as_deref() == Some(g.app_id.as_str()))
-        }) {
-            s.push_str(&format!(
-                "\n{} itself has no GPU crashes in this list.\n",
-                g.name
-            ));
-        }
         // Which of them are already sorted out.
         if let Some(c) = ctx {
             let mut ids: Vec<&str> = events.iter().filter_map(|e| e.app_id.as_deref()).collect();
@@ -616,6 +613,16 @@ pub fn create_with(
                     s.push_str(&format!("- {}: {}\n", gm.name, p.headline));
                 }
             }
+        }
+        if let Some(g) = game.filter(|g| {
+            !events
+                .iter()
+                .any(|e| e.app_id.as_deref() == Some(g.app_id.as_str()))
+        }) {
+            s.push_str(&format!(
+                "\n{} itself has no GPU crashes in this list.\n",
+                g.name
+            ));
         }
     } else if let Some(e) = events.first() {
         let who = e

@@ -62,6 +62,9 @@ pub struct Evidence {
     /// Set to CachyPlay in Steam's Compatibility menu: CachyPlay picks the Proton, and switching
     /// takes effect from the next start with Steam open.
     pub on_compat_tool: bool,
+    /// The game runs its own Linux version ("the game's Linux version, in Steam Linux Runtime 1.0
+    /// (scout)"), not Proton: Proton-only advice doesn't apply.
+    pub native_linux: Option<String>,
     /// Kernels installed besides the running one that can be booted to test (with an NVIDIA
     /// module, on an NVIDIA PC).
     pub other_kernels: Vec<crate::kernels::OtherKernel>,

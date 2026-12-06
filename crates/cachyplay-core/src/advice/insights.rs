@@ -487,9 +487,16 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             )
         })
         .collect();
-    // Set to CachyPlay in Steam: say so, with the Proton it runs on next.
-    let last_tool = crate::compattool::running(ctx, &game.app_id)
-        .map(|p| format!("CachyPlay tool, running {p}"))
+    // Its Linux version: no Proton. Set to CachyPlay in Steam: say so, with the Proton it runs on
+    // next.
+    let last_tool = ev
+        .native_linux
+        .as_ref()
+        .map(|_| "Linux version".to_string())
+        .or_else(|| {
+            crate::compattool::running(ctx, &game.app_id)
+                .map(|p| format!("CachyPlay tool, running {p}"))
+        })
         .or_else(|| {
             ev.sessions
                 .iter()

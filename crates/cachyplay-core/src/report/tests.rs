@@ -320,6 +320,8 @@ fn reports_say_how_cachyplay_runs_the_game_and_what_the_pc_has() {
         text.contains("Steam compatibility tool (experimental) off"),
         "{text}"
     );
+    // Settings are split by semicolons, so a note inside one doesn't break the list.
+    assert!(text.contains("; turn on for new games "), "{text}");
     // When it was made comes right under the title.
     assert!(
         text.starts_with("# CachyPlay bug report\n\nCreated: "),

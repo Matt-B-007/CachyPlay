@@ -302,6 +302,7 @@ fn main() {
             fix_it,
             set_verdict,
             pc_check,
+            delete_proton_logs,
             self_test,
             reset_prefix,
             undo_prefix_reset,

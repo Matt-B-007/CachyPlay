@@ -154,10 +154,25 @@ pub(super) fn pc_check() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
     let libraries = ctx(&p)
         .map(|c| c.steam.library_folders())
         .unwrap_or_default();
-    Ok(cachyplay_core::pccheck::pc_checks(
-        &cachyplay_core::pccheck::Root::system(),
-        &libraries,
-    ))
+    let mut checks =
+        cachyplay_core::pccheck::pc_checks(&cachyplay_core::pccheck::Root::system(), &libraries);
+    checks.extend(cachyplay_core::oldlogs::check(&p.home));
+    Ok(checks)
+}
+
+/// "Delete them" on the PC check's old Proton logs (the window asks first).
+#[tauri::command(async)]
+pub(super) fn delete_proton_logs() -> CmdResult<String> {
+    let p = paths()?;
+    let (freed, failed) = cachyplay_core::oldlogs::delete(&p.home);
+    if failed.is_empty() {
+        Ok(format!(
+            "Deleted the old Proton logs ({} freed).",
+            cachyplay_core::oldlogs::size_text(freed)
+        ))
+    } else {
+        Err(format!("Some couldn't be deleted: {}", failed.join("; ")))
+    }
 }
 
 #[tauri::command(async)]

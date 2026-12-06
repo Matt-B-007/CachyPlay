@@ -145,6 +145,10 @@ pub fn gather(
         fixes: crate::fixes::load(paths, &game.app_id),
         cachyplay_on: status.as_ref().map(|s| s.applied).unwrap_or(false),
         on_compat_tool: status.as_ref().is_some_and(|s| s.via_compat_tool),
+        native_linux: crate::native::runs_natively(
+            ctx.steam.compat_tool(&game.app_id).as_deref(),
+            &game.install_dir,
+        ),
         other_kernels: {
             let root = crate::pccheck::Root::system();
             crate::kernels::others(&root, crate::kernels::nvidia_loaded(&root) == Some(true))

@@ -2,6 +2,31 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.37]
+
+From the Quadrillion Carrots report: games that run their Linux version, a cleaner report, and a
+PC check for old Proton logs.
+
+### Added
+- **Old Proton logs in the PC check**: Proton's detailed logs left in the home folder
+  (`steam-<AppID>.log`, from `PROTON_LOG=1` in launch options) are listed with their size and date,
+  with **Delete them**. It asks first and deletes only those files.
+
+### Fixed
+- **Games that run their Linux version were taken for Proton games.** A Proton folder left over
+  from an earlier start made reports say "Runs with: Proton (Steam's default)". CachyPlay now tells
+  a Linux version by the game's files and Steam's setting ("Runs with: the game's Linux version, in
+  Steam Linux Runtime 1.0 (scout)" when Steam is set to a runtime), the game page says "Linux
+  version", and Proton-only advice (switching Proton, Proton logs, Windows runtimes, Direct3D 12,
+  the NVIDIA raw-access-chains setting) isn't offered for such games.
+- **"Ran 23965s"** in a report's last start: now "ran 6 h 39 min".
+- **"X itself has no GPU crashes"** sat between "Several different games…" and its list of games;
+  it now comes after the list.
+- **The report's settings line** is split with semicolons, so the tray note's own comma doesn't
+  break it up.
+- **The PC check's intro** said nothing is changed; it now says nothing is changed unless you press
+  a button.
+
 ## [0.1.0-beta.36]
 
 beta.35 with one test corrected; CachyPlay itself is unchanged.

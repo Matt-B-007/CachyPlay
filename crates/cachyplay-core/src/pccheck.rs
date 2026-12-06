@@ -28,6 +28,8 @@ pub struct Check {
     pub detail: String,
     /// A command to copy into a terminal, if that's how it's fixed.
     pub command: Option<String>,
+    /// Something the window can do about it with a button ("delete_proton_logs").
+    pub action: Option<String>,
 }
 
 fn check(
@@ -43,6 +45,7 @@ fn check(
         level,
         detail: detail.into(),
         command: command.map(str::to_string),
+        action: None,
     }
 }
 

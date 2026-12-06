@@ -97,6 +97,22 @@ or the game's server.
 personal details taken out. Attach it wherever you ask for help: the game's Steam discussions, the
 developer's Discord, or NVIDIA's Linux forum.
 
+## PC check
+
+Settings › PC check looks for the things that most often stop games on Linux, with a command to
+copy where something needs fixing. It also finds **old Proton logs in your home folder**
+(`steam-<AppID>.log`, written when `PROTON_LOG=1` is in a game's launch options, and growing every
+start), shows their size and date, and offers **Delete them**. It asks first, and only those log
+files are deleted. CachyPlay's own detailed logs are kept in its own folder.
+
+## Games that run their Linux version
+
+Some games run their own Linux version, often inside Steam Linux Runtime 1.0, 2.0 or 3.0, instead of
+the Windows version through Proton. CachyPlay tells them apart by the game's files and what Steam is
+set to for the game. Reports say "Runs with: the game's Linux version", and Proton-only advice
+(switching Proton, Proton logs, DXVK and vkd3d settings) isn't offered for them. Settings such as
+Use the graphics card and OBS game capture work the same.
+
 ## Tray icon
 
 Settings › General › tray shows CachyPlay's status in the system tray. It needs

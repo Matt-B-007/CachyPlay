@@ -910,6 +910,19 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
     if untroubled {
         out.retain(|s| s.heads_up);
     }
+    // A game running its Linux version doesn't go through Proton: no Proton switches, Proton logs,
+    // Windows runtimes, Direct3D or DXVK/vkd3d settings.
+    if ev.native_linux.is_some() {
+        const PROTON_ONLY: [&str; 6] = [
+            "compat_tool",
+            "proton_missing",
+            "capture_proton_log",
+            "install_runtime",
+            "unity_d3d12",
+            "nvidia_raw_access_chains",
+        ];
+        out.retain(|s| !PROTON_ONLY.contains(&s.id.as_str()));
+    }
     out.sort_by_key(|s| (s.big_step, s.priority));
     out
 }

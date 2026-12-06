@@ -302,6 +302,10 @@ fn has_options(engine: crate::engine::Engine, s: &Session, opts: &[String]) -> b
     })
 }
 
+pub fn mins_text(secs: i64) -> String {
+    mins(secs)
+}
+
 fn mins(secs: i64) -> String {
     history::duration_text(crate::clock::secs(secs))
 }

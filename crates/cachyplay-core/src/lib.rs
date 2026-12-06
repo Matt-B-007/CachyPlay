@@ -41,6 +41,7 @@ pub mod prefix;
 pub mod progress;
 pub mod protondb;
 pub mod protonnews;
+pub mod protonpick;
 pub mod recipes;
 pub mod report;
 pub mod savebackup;

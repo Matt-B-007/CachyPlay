@@ -16,6 +16,12 @@ QQC2.Button {
     readonly property bool filled: kind !== ""
     readonly property color fill: kind === "danger" ? Colors.bad : Colors.accent
     readonly property color ink: kind === "danger" ? Colors.onDanger : Colors.accentInk
+    // A filled button is as wide as its own label (bold, with the icon), not the style's hidden
+    // one, so the words never run past its edges.
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            (filled ? own.implicitWidth : implicitContentWidth) + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                             (filled ? own.implicitHeight : implicitContentHeight) + topPadding + bottomPadding)
     onClicked: if (run) run()
     QQC2.ToolTip.text: tip
     QQC2.ToolTip.visible: tip !== "" && hovered
@@ -33,6 +39,7 @@ QQC2.Button {
     // On a filled button the style's own label is hidden and this one shows, in the fill's ink.
     Binding { target: b.contentItem; property: "opacity"; value: b.filled ? 0 : 1; when: !!b.contentItem }
     Row {
+        id: own
         visible: b.filled
         anchors.centerIn: parent
         spacing: Kirigami.Units.smallSpacing

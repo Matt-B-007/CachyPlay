@@ -50,6 +50,11 @@ fn cache_path(paths: &Paths, app_id: &str) -> std::path::PathBuf {
     paths.state.join("protondb").join(format!("{app_id}.json"))
 }
 
+/// The rating last fetched, whatever its age, without going online.
+pub fn cached_rating(paths: &Paths, app_id: &str) -> Option<Rating> {
+    read_json(&cache_path(paths, app_id))
+}
+
 /// The game's rating: from the cache if it's less than a week old, otherwise from ProtonDB.
 /// `None` when it can't be found (no reports, offline, or blocked).
 pub fn rating(paths: &Paths, app_id: &str) -> Option<Rating> {

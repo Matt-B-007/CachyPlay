@@ -23,7 +23,9 @@ QQC2.Dialog {
             Layout.preferredHeight: width / 5
             source: "qrc:/cachyplay/renders/about-" + (Colors.dark ? "dark" : "light") + ".jpg"
             fillMode: Image.PreserveAspectCrop
-            sourceSize.width: 1200
+            // Its size comes from the dialog, not the picture: no loop between the two.
+            Layout.preferredWidth: 0
+            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
         }
         ColumnLayout {
             Layout.fillWidth: true

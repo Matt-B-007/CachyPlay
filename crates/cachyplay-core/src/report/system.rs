@@ -175,24 +175,7 @@ pub(super) fn general_sections(paths: &Paths, ctx: Option<&Ctx>) -> String {
             ));
         }
     }
-    let libraries = ctx.map(|c| c.steam.library_folders()).unwrap_or_default();
-    let checks = crate::pccheck::pc_checks(&crate::pccheck::Root::system(), &libraries);
-    let shown: Vec<_> = checks.iter().filter(|c| c.level != Level::Ok).collect();
-    s.push_str("\n## PC check\n\n");
-    if shown.is_empty() {
-        s.push_str(&format!("All {} checks passed.\n", checks.len()));
-    }
-    for c in &shown {
-        let tag = match c.level {
-            Level::Bad => "Problem",
-            Level::Warn => "Worth fixing",
-            _ => "Note",
-        };
-        s.push_str(&format!("- {tag}: **{}**. {}\n", c.title, c.detail));
-        if let Some(cmd) = &c.command {
-            s.push_str(&format!("  Command: `{cmd}`\n"));
-        }
-    }
+    s.push_str(&pc_check_section(ctx));
     let selftest = crate::pccheck::self_test(paths);
     let failing: Vec<_> = selftest.iter().filter(|c| c.level != Level::Ok).collect();
     s.push_str("\n## CachyPlay self-test\n\n");
@@ -313,4 +296,29 @@ pub(super) fn mount_info(path: &Path) -> serde_json::Value {
         }
         None => json!(null),
     }
+}
+
+/// The PC check, as the window shows it: problems and things worth fixing, or "all passed".
+pub fn pc_check_section(ctx: Option<&Ctx>) -> String {
+    use crate::pccheck::Level;
+    let mut s = String::new();
+    let libraries = ctx.map(|c| c.steam.library_folders()).unwrap_or_default();
+    let checks = crate::pccheck::pc_checks(&crate::pccheck::Root::system(), &libraries);
+    let shown: Vec<_> = checks.iter().filter(|c| c.level != Level::Ok).collect();
+    s.push_str("\n## PC check\n\n");
+    if shown.is_empty() {
+        s.push_str(&format!("All {} checks passed.\n", checks.len()));
+    }
+    for c in &shown {
+        let tag = match c.level {
+            Level::Bad => "Problem",
+            Level::Warn => "Worth fixing",
+            _ => "Note",
+        };
+        s.push_str(&format!("- {tag}: **{}**. {}\n", c.title, c.detail));
+        if let Some(cmd) = &c.command {
+            s.push_str(&format!("  Command: `{cmd}`\n"));
+        }
+    }
+    s
 }

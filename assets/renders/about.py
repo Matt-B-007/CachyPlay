@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The About window's header strip: brushed metal ribs side by side, catching one orange light
-from the left."""
+"""The About header strip (2400×480, twice its size on a wide Settings page): brushed metal ribs
+side by side, catching one orange light from the left."""
 
 import os
 import sys
@@ -11,7 +11,7 @@ import common as c  # noqa: E402
 a = c.args()
 theme = a["theme"]
 dark = theme == "dark"
-c.reset(1600, 320, theme, samples=int(a.get("samples", 96)), scale=int(a["scale"]))
+c.reset(2400, 480, theme, samples=int(a.get("samples", 96)), scale=int(a["scale"]))
 metal = c.metal(theme, rough=0.28)
 import bpy  # noqa: E402
 

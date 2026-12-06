@@ -20,6 +20,7 @@ ColumnLayout {
     Para { say: strip.label; muted: true; small: true }
     Row {
         spacing: 3
+        Layout.preferredHeight: implicitHeight
         Accessible.name: strip.last.map(r => r.text).join(", ")
         Repeater {
             model: App.keep(parent, "StartStrip.qml:25", strip.last)
@@ -35,8 +36,11 @@ ColumnLayout {
             }
         }
     }
+    // The key wraps onto more lines in a narrow card; its height follows, so it never runs into
+    // what's below it.
     Flow {
         Layout.fillWidth: true
+        Layout.preferredHeight: childrenRect.height
         spacing: Kirigami.Units.largeSpacing
         Repeater {
             model: [["bad", strip.count("bad") + " crashed"], ["good", strip.count("good") + " fine"], ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]

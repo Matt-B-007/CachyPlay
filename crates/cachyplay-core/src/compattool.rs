@@ -179,6 +179,12 @@ pub fn clear(paths: &Paths, app_id: &str) -> Result<()> {
     }
 }
 
+/// The Proton the game was on before CachyPlay's choice (what Undo puts back), if known.
+pub fn chosen_before(paths: &Paths, app_id: &str) -> Option<String> {
+    let c: Choice = read_json(&choice_file(paths, app_id))?;
+    c.before
+}
+
 /// The Proton chosen for this game in CachyPlay, and when.
 pub fn chosen(paths: &Paths, app_id: &str) -> Option<(String, String)> {
     let c: Choice = read_json(&choice_file(paths, app_id))?;
@@ -212,6 +218,30 @@ pub fn avoid(paths: &Paths, app_id: &str) -> Vec<String> {
     read_json(&avoid_file(paths, app_id)).unwrap_or_default()
 }
 
+fn first_pick_file(paths: &Paths, app_id: &str) -> PathBuf {
+    paths
+        .data
+        .join("compat-tool-first-pick")
+        .join(format!("{app_id}.json"))
+}
+
+/// The Proton suggested for a game before its first start (see protonpick.rs). A game set to
+/// CachyPlay in Steam starts on it when it has no choice or earlier run of its own.
+pub fn set_first_pick(paths: &Paths, app_id: &str, tool: &str) -> Result<()> {
+    if first_pick(paths, app_id).as_deref() == Some(tool) {
+        return Ok(());
+    }
+    let f = first_pick_file(paths, app_id);
+    if let Some(d) = f.parent() {
+        fs::create_dir_all(d)?;
+    }
+    write_json(&f, &tool)
+}
+
+pub fn first_pick(paths: &Paths, app_id: &str) -> Option<String> {
+    read_json(&first_pick_file(paths, app_id))
+}
+
 /// The Proton a game set to CachyPlay runs on: its own choice, else the newest proton-cachyos,
 /// GE-Proton or Proton Experimental installed that it hasn't crashed on (any, if it crashed on all
 /// of them). Never CachyPlay itself.
@@ -232,6 +262,15 @@ pub fn resolve(paths: &Paths, app_id: &str, tools: &[Tool]) -> Option<Tool> {
         return Some(t);
     }
     let bad = avoid(paths, app_id);
+    // The suggestion worked out from the game's files and this PC, when there's no run yet.
+    if let Some(t) = first_pick(paths, app_id).and_then(|n| installed(&n)) {
+        let crashed = bad.iter().any(|b| {
+            crate::compat::friendly(b).eq_ignore_ascii_case(&crate::compat::friendly(&t.name))
+        });
+        if !crashed {
+            return Some(t);
+        }
+    }
     let same = |a: &str, b: &str| {
         crate::compat::friendly(a).eq_ignore_ascii_case(&crate::compat::friendly(b))
     };

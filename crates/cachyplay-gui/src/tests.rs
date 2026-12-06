@@ -34,6 +34,110 @@ fn own_colour(name: &str) -> (String, String) {
     (hex[0].clone(), hex[1].clone())
 }
 
+/// A colour as the window shows it in Breeze Dark or Light: CachyPlay's own value from Colors.qml,
+/// or Breeze's where Colors.qml takes Plasma's (the part after `dark ?` that isn't a "#…").
+fn shown_colour(name: &str, dark: bool) -> String {
+    let line = COLORS
+        .lines()
+        .find(|l| l.contains(&format!("property color {name}:")))
+        .unwrap_or_else(|| panic!("{name} in Colors.qml"));
+    let hex: Vec<&str> = line.split('"').filter(|p| p.starts_with('#')).collect();
+    // Breeze's own values for the theme colours Colors.qml can take.
+    let breeze = |what: &str| -> &'static str {
+        match (what, dark) {
+            ("positiveTextColor", true) => "#27AE60",
+            ("positiveTextColor", false) => "#27AE60",
+            ("negativeTextColor", true) => "#DA4453",
+            ("negativeTextColor", false) => "#DA4453",
+            ("linkColor", true) => "#1D99F3",
+            ("linkColor", false) => "#2980B9",
+            ("textColor", true) => "#FCFCFC",
+            ("textColor", false) => "#232629",
+            _ => panic!("no Breeze value for {what}"),
+        }
+    };
+    let theme_part = |l: &str| -> Option<&'static str> {
+        [
+            "positiveTextColor",
+            "negativeTextColor",
+            "linkColor",
+            "textColor",
+        ]
+        .into_iter()
+        .find(|w| l.contains(w))
+        .map(breeze)
+    };
+    match hex.len() {
+        2 => (if dark { hex[0] } else { hex[1] }).to_string(),
+        1 => {
+            // "dark ? Kirigami.Theme.x : "#…"" or "dark ? "#…" : Kirigami.Theme.x"
+            let (before, _) = line.split_once(hex[0]).unwrap();
+            let hex_is_dark = before.trim_end().ends_with('?');
+            if dark == hex_is_dark {
+                hex[0].to_string()
+            } else {
+                theme_part(line).unwrap().to_string()
+            }
+        }
+        _ => theme_part(line)
+            .unwrap_or_else(|| panic!("{name}: can't tell its colour"))
+            .to_string(),
+    }
+}
+
+fn blend(fg: &str, bg: &str, alpha: f64) -> String {
+    let ch = |h: &str, i: usize| u8::from_str_radix(&h[1 + 2 * i..3 + 2 * i], 16).unwrap() as f64;
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        (alpha * ch(fg, 0) + (1.0 - alpha) * ch(bg, 0)).round() as u8,
+        (alpha * ch(fg, 1) + (1.0 - alpha) * ch(bg, 1)).round() as u8,
+        (alpha * ch(fg, 2) + (1.0 - alpha) * ch(bg, 2)).round() as u8
+    )
+}
+
+/// Every colour used for text, on every Breeze background a card or the window has, in both
+/// themes; and the ink on every filled button. At least 4.5:1 (small text).
+#[test]
+fn contrast_of_every_text_colour() {
+    let backgrounds = [
+        (true, ["#202326", "#141618", "#26292D"]),
+        (false, ["#EFF0F1", "#FFFFFF", "#FDFEFF"]),
+    ];
+    let strength: f64 = COLORS
+        .lines()
+        .find_map(|l| {
+            l.split_once("property real mutedStrength:")
+                .map(|(_, v)| v.trim().parse().unwrap())
+        })
+        .expect("mutedStrength in Colors.qml");
+    let mut failures = Vec::new();
+    for (dark, bgs) in backgrounds {
+        let theme = if dark { "dark" } else { "light" };
+        for bg in bgs {
+            let text = shown_colour("text", dark);
+            let mut all: Vec<(&str, String)> = ["text", "accent", "good", "warn", "bad", "info"]
+                .iter()
+                .map(|n| (*n, shown_colour(n, dark)))
+                .collect();
+            all.push(("muted", blend(&text, bg, strength)));
+            for (name, fg) in all {
+                let r = ratio(&fg, bg);
+                if r < 4.5 {
+                    failures.push(format!("{theme}: {name} {fg} on {bg} is {r:.2}:1"));
+                }
+            }
+        }
+        for (ink, fill) in [("accentInk", "accent"), ("onDanger", "bad")] {
+            let (i, f) = (shown_colour(ink, dark), shown_colour(fill, dark));
+            let r = ratio(&i, &f);
+            if r < 4.5 {
+                failures.push(format!("{theme}: {ink} {i} on {fill} {f} is {r:.2}:1"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
+}
+
 fn luminance(hex: &str) -> f64 {
     let c: Vec<f64> = (0..3)
         .map(|i| u8::from_str_radix(&hex[1 + 2 * i..3 + 2 * i], 16).unwrap() as f64 / 255.0)
@@ -91,6 +195,22 @@ fn contrast_of_cachyplays_own_colours() {
     // A warning never reads as the accent: the amber is clearly apart from the orange.
     assert_ne!(warn_d, accent_d);
     assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
+}
+
+/// The renders were made with the accent Colors.qml has now: change the colour and the images must
+/// be rendered again (`sh assets/renders/render.sh`), or they'd show the old orange.
+#[test]
+fn renders_match_the_accent_colour() {
+    let made: serde_json::Value =
+        serde_json::from_str(include_str!("../../../assets/renders/out/renders.json")).unwrap();
+    let (dark, light) = own_colour("accent");
+    for (theme, want) in [("dark", dark), ("light", light)] {
+        let got = made[format!("accent_{theme}")].as_str().unwrap_or_default();
+        assert!(
+            got.eq_ignore_ascii_case(&want),
+            "the {theme} renders were made with {got}, but Colors.qml's accent is {want}: run sh assets/renders/render.sh"
+        );
+    }
 }
 
 /// A line with a #rgb/#rrggbb colour, a Qt.rgba/hsla/hsva made from numbers, or a named colour

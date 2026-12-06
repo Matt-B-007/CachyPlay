@@ -1,14 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Shared look for CachyPlay's rendered images: dark anodised metal and smoked glass, lit by one
-warm light in CachyPlay's aerospace orange (#FF7A45). Run through Blender (see render.sh); every
-scene takes `--theme dark|light` and `--out <file>` after `--`."""
+warm light in CachyPlay's accent orange. The orange is read from the window's own Colors.qml for
+each theme (no second copy here), so a colour change there carries into the renders. Run through
+Blender (see render.sh); every scene takes `--theme dark|light` and `--out <file>` after `--`."""
 
 import math
+import os
+import re
 import sys
 
 import bpy
 
-ORANGE = (1.0, 0.478, 0.271)  # #FF7A45, sRGB
+COLORS_QML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/cachyplay-gui/qml/Colors.qml")
+
+
+def accent_hex(theme):
+    """The accent for a theme, from `property color accent: dark ? "#…" : "#…"` in Colors.qml."""
+    with open(COLORS_QML, encoding="utf-8") as f:
+        for line in f:
+            if "property color accent:" in line:
+                dark, light = re.findall(r'"(#[0-9A-Fa-f]{6})"', line)[:2]
+                return dark if theme == "dark" else light
+    raise SystemExit("accent not found in Colors.qml")
+
+
+def hex_rgb(h):
+    return tuple(int(h[i : i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+# Set by reset(): the theme being rendered, so lights and glows use its accent.
+THEME = "dark"
+
+
+def orange():
+    return hex_rgb(accent_hex(THEME))
 THEMES = {
     # background, metal base colour, glass tint, world strength
     "dark": ((0.035, 0.042, 0.055), (0.10, 0.11, 0.13), (0.10, 0.11, 0.14), 0.9),
@@ -30,6 +55,8 @@ def srgb_to_linear(c):
 
 
 def reset(width, height, theme, samples=96, transparent=False, scale=100):
+    global THEME
+    THEME = theme
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     s.render.engine = "CYCLES"
@@ -97,14 +124,17 @@ def glass(theme, rough=0.18, name="Glass"):
 
 
 def glow(strength=6.0, name="Glow"):
-    """The orange light itself, as a surface."""
+    """The orange light itself, as a surface. The light theme's deeper orange gives off less
+    light, so it's made a little stronger to read the same."""
+    if THEME == "light":
+        strength *= 1.6
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     for n in list(nt.nodes):
         nt.nodes.remove(n)
     e = nt.nodes.new("ShaderNodeEmission")
-    e.inputs[0].default_value = (*srgb_to_linear(ORANGE), 1)
+    e.inputs[0].default_value = (*srgb_to_linear(orange()), 1)
     e.inputs[1].default_value = strength
     o = nt.nodes.new("ShaderNodeOutputMaterial")
     nt.links.new(e.outputs[0], o.inputs[0])
@@ -116,7 +146,7 @@ def area_light(loc, look_at, size, power, color=None):
     l = bpy.context.object
     l.data.size = size
     l.data.energy = power
-    l.data.color = srgb_to_linear(color or ORANGE)
+    l.data.color = srgb_to_linear(color or orange())
     l.rotation_euler = _look(tuple(look_at[i] - loc[i] for i in range(3)))
     return l
 

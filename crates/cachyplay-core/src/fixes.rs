@@ -64,6 +64,34 @@ pub fn load(paths: &Paths, app_id: &str) -> GameFixes {
     f
 }
 
+/// Names older versions saved for fixes that have a plain name now, so a start recorded before the
+/// rename shows the same name as the fix does today (one fix, one name).
+const OLD_LABELS: [(&str, &str); 5] = [
+    ("NVIDIA raw access chains off", "nvidia_raw_access_chains"),
+    ("Vulkan layers off", "disable_vulkan_layers"),
+    ("Detailed Proton log (temporary)", "capture_proton_log"),
+    ("Detailed Proton log", "capture_proton_log"),
+    (
+        "Capture the details of the next crash",
+        "capture_proton_log",
+    ),
+];
+
+/// Today's name for a fix as a start's record lists it ("Fix: NVIDIA raw access chains off" →
+/// "Fix: New NVIDIA graphics feature off"). Anything else is returned as it is.
+pub fn current_name(applied: &str) -> String {
+    let (prefix, label) = match applied.strip_prefix("Fix: ") {
+        Some(l) => ("Fix: ", l),
+        None => ("", applied),
+    };
+    OLD_LABELS
+        .iter()
+        .find(|(old, _)| *old == label)
+        .and_then(|(_, id)| plain_label(id))
+        .map(|new| format!("{prefix}{new}"))
+        .unwrap_or_else(|| applied.to_string())
+}
+
 /// Short names for fixes, by what they do rather than the technical name (that's in the fix's
 /// details). Older saved fixes are shown with these too.
 pub fn plain_label(id: &str) -> Option<&'static str> {
@@ -200,11 +228,21 @@ pub fn apply(paths: &Paths, app_id: &str, mut fix: Fix) -> Result<()> {
     {
         bail!("invalid game argument");
     }
-    fix.applied_at = now();
-    if !fix.temporary {
-        let _ = crate::tries::record_on(paths, app_id, &fix.id, &fix.label);
-    }
     let mut all = load(paths, app_id);
+    // Applying a fix that's already in place (Apply pressed again) isn't a new change: it keeps
+    // the time it first went on, so History doesn't say "Turned on" while it was on all along.
+    let already = all
+        .fixes
+        .iter()
+        .find(|f| f.id == fix.id)
+        .map(|f| f.applied_at.clone());
+    fix.applied_at = already
+        .clone()
+        .filter(|a| !a.is_empty())
+        .unwrap_or_else(now);
+    if !fix.temporary {
+        let _ = crate::tries::record_on_at(paths, app_id, &fix.id, &fix.label, &fix.applied_at);
+    }
     all.fixes.retain(|f| f.id != fix.id);
     // One graphics mode at a time: a fix asking for Direct3D 12 replaces one asking for Vulkan.
     // The one replaced isn't crossed off; it just isn't in place any more.
@@ -232,8 +270,26 @@ pub fn apply(paths: &Paths, app_id: &str, mut fix: Fix) -> Result<()> {
 }
 
 pub fn remove(paths: &Paths, app_id: &str, id: &str) -> Result<bool> {
-    let _ = crate::tries::record_off(paths, app_id, id, None);
     let mut all = load(paths, app_id);
+    // A fix put on by an older version may have no record of going on: add it now (with the time
+    // it went on), so taking it off always leaves a line in History.
+    if let Some(f) = all.fixes.iter().find(|f| f.id == id && !f.temporary) {
+        let applied = crate::clock::wall(&f.applied_at);
+        let tries = crate::tries::load(paths, app_id);
+        let covered = tries
+            .tries
+            .iter()
+            .rev()
+            .find(|t| t.id == id)
+            .is_some_and(|t| {
+                // Still open, or closed since this fix went on (its removal is already recorded).
+                t.off_at.is_none() || applied.is_none_or(|a| t.off().is_some_and(|o| o >= a))
+            });
+        if !covered {
+            let _ = crate::tries::record_on_at(paths, app_id, id, &f.label, &f.applied_at);
+        }
+    }
+    let _ = crate::tries::record_off(paths, app_id, id, None);
     let before = all.fixes.len();
     all.fixes.retain(|f| f.id != id);
     if all.fixes.is_empty() {
@@ -345,6 +401,39 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn one_fix_has_one_name_in_old_and_new_records() {
+        assert_eq!(
+            current_name("Fix: NVIDIA raw access chains off"),
+            "Fix: New NVIDIA graphics feature off"
+        );
+        assert_eq!(
+            current_name("Fix: New NVIDIA graphics feature off"),
+            "Fix: New NVIDIA graphics feature off"
+        );
+        assert_eq!(
+            current_name("Use the graphics card"),
+            "Use the graphics card"
+        );
+    }
+
+    #[test]
+    fn applying_a_fix_again_keeps_when_it_went_on() {
+        let t = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(t.path());
+        let f = Fix {
+            id: "x".into(),
+            label: "X".into(),
+            ..Default::default()
+        };
+        apply(&p, "1", f.clone()).unwrap();
+        let first = load(&p, "1").fixes[0].applied_at.clone();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        apply(&p, "1", f).unwrap();
+        assert_eq!(load(&p, "1").fixes[0].applied_at, first);
+        assert_eq!(crate::tries::load(&p, "1").tries.len(), 1);
+    }
 
     fn fix(id: &str, env: &[(&str, &str)]) -> Fix {
         Fix {

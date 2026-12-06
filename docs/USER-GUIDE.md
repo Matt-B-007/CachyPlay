@@ -109,6 +109,8 @@ versions, Steam's client build, and the settings the game actually received from
 Steam's launch options together), and the kernel's messages from 30 seconds before each crash to 30
 seconds after. It also has a short part written for each place: NVIDIA, CachyOS, the game's
 developer and CachyPlay on GitHub. After saving, **Copy the part for** copies one, ready to paste.
+It also lists CachyPlay's settings for the game, every idea it had, the PC check, and CachyPlay's
+own health and update history.
 [PRIVACY.md](PRIVACY.md) lists what is read and what is hidden.
 
 ## Heroic and Lutris games
@@ -240,6 +242,10 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
 
 ## Proton versions
 
+- **Before the first start**: a game that hasn't shown which Proton works gets a suggestion on its
+  Overview, with how sure it is and why (fixes for the game inside GE-Proton or proton-cachyos, its
+  anti-cheat, Direct3D 12, its launcher, old video files, similar games that ran well here). With no
+  evidence it says so. Nothing changes until you press **Use …**.
 - **Which one a game runs on**: CachyPlay doesn't switch a game's Proton by itself. A game stays on
   the Proton it last ran on until you switch it; **Undo** puts back the one it was on before.
 - **Which one CachyPlay suggests**: the newest build of each kind you have, proton-cachyos first,

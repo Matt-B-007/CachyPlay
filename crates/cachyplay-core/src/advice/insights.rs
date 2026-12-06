@@ -43,6 +43,9 @@ pub struct Insights {
     pub performance: PerfView,
     /// The game's engine, for the tag beside its name. `None` when it isn't recognised.
     pub engine: Option<EngineTag>,
+    /// The Proton to start on, with reasons (before the first start, and until a start shows
+    /// which works). Only a suggestion: nothing changes until the person presses the button.
+    pub proton_pick: Option<crate::protonpick::ProtonPick>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -384,13 +387,23 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             .fixes
             .fixes
             .iter()
-            .any(|f| Some(&f.id) == s.fix.as_ref().map(|x| &x.id));
-        if active {
-            let why = s
-                .why
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "It crashed again with this on.".into());
+            .find(|f| Some(&f.id) == s.fix.as_ref().map(|x| &x.id));
+        if let Some(f) = active {
+            // The outcome, not the reason it was suggested: when it crashed with it on.
+            let on = crate::clock::wall(&f.applied_at);
+            let crash = ev
+                .game_events()
+                .iter()
+                .map(|e| e.at)
+                .filter(|t| on.is_none_or(|o| *t > o))
+                .min();
+            let why = match crash {
+                Some(c) => format!(
+                    "The game crashed with it on ({}), so it didn't help.",
+                    c.strftime("%b %-d, %H:%M")
+                ),
+                None => "It crashed again with this on.".into(),
+            };
             let _ = crate::tries::rule_out(&ctx.paths, &game.app_id, &s.id, &s.title, &why);
         }
     }
@@ -573,6 +586,7 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
                 )
             }),
         shader_cache_aside: crate::shadercache::has_aside(game),
+        proton_pick: proton_pick(ctx, game, &ev),
         applied,
         changed_since_start,
         progress: crate::progress::progress(&ev, ev.now()),
@@ -580,6 +594,58 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
         summary,
         suggestions,
     }
+}
+
+/// The Proton suggestion for a game that hasn't shown which works yet: not played, or never run
+/// long and clean. Also kept as the first pick for games set to CachyPlay in Steam.
+fn proton_pick(
+    ctx: &crate::manage::Ctx,
+    game: &crate::steam::Game,
+    ev: &Evidence,
+) -> Option<crate::protonpick::ProtonPick> {
+    if ev.native_linux.is_some() {
+        return None;
+    }
+    let prog = crate::progress::progress(ev, ev.now());
+    let settled = prog.played
+        && matches!(
+            prog.stage,
+            crate::progress::Stage::RunsFine | crate::progress::Stage::WorksWithFix
+        );
+    if settled {
+        return None;
+    }
+    let engine = crate::engine::detect(&game.install_dir);
+    let similar: Vec<(String, i64, String)> = ev
+        .working
+        .iter()
+        .filter(|w| w.minutes >= 30)
+        .filter_map(|w| {
+            let tool = w.tool.clone()?;
+            let other = ctx.steam.find_game(&w.app_id)?;
+            (engine != crate::engine::Engine::default()
+                && crate::engine::detect(&other.install_dir) == engine)
+                .then(|| (w.name.clone(), w.minutes, tool))
+        })
+        .take(3)
+        .collect();
+    let mut avoid = crate::compattool::avoid(&ctx.paths, &game.app_id);
+    avoid.extend(super::proton::crashed_on(ev).into_iter().map(|(t, _)| t));
+    let settings = crate::update::Settings::load_read_only(&ctx.paths);
+    let pick = crate::protonpick::suggest(&crate::protonpick::Inputs {
+        app_id: &game.app_id,
+        install_dir: &game.install_dir,
+        tools: &ev.tools,
+        avoid: &avoid,
+        similar,
+        protondb: settings
+            .protondb
+            .then(|| crate::protondb::cached_rating(&ctx.paths, &game.app_id))
+            .flatten()
+            .map(|r| r.tier),
+    })?;
+    let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
+    Some(pick)
 }
 
 /// Apply a suggestion's one-click fix. CachyPlay must be on for the game (fixes are applied by its

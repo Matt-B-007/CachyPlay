@@ -6,8 +6,9 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
 // The top of a game: cover, name, status chip, what to do now, what it runs on, and the
-// CachyPlay switch (the one way to turn CachyPlay on or off for a game).
-RowLayout {
+// CachyPlay switch (the one way to turn CachyPlay on or off for a game). In a narrow window the
+// switch moves under the name, so the name, status and next step keep room to read.
+GridLayout {
     id: head
     property var d: null
     property var listed: null
@@ -21,9 +22,16 @@ RowLayout {
     readonly property string chipLight: label ? App.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
     readonly property int playing: { void App.rev; return App.livePlaying(appId) }
     readonly property bool testing: App.testingStage(p)
-    spacing: Kirigami.Units.gridUnit
+    // Cover (7) + switch (15) + at least 14 grid units for the name and status.
+    readonly property bool narrow: width < Kirigami.Units.gridUnit * 36
+    columns: narrow ? 2 : 3
+    columnSpacing: Kirigami.Units.gridUnit
+    rowSpacing: Kirigami.Units.gridUnit
 
     CoverArt {
+        Layout.row: 0
+        Layout.column: 0
+        Layout.rowSpan: head.narrow ? 2 : 1
         Layout.preferredWidth: Kirigami.Units.gridUnit * 7
         Layout.preferredHeight: Kirigami.Units.gridUnit * 10.5
         Layout.alignment: Qt.AlignTop
@@ -32,6 +40,8 @@ RowLayout {
     }
 
     ColumnLayout {
+        Layout.row: 0
+        Layout.column: 1
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignTop
         spacing: Kirigami.Units.largeSpacing
@@ -78,14 +88,18 @@ RowLayout {
             }
         }
 
-        RowLayout {
+        // The setup line, then the engine. The line takes the width its words need (up to the whole
+        // width, wrapping beyond that); the engine goes after it, or below when there's no room.
+        Flow {
+            id: facts
             visible: !!head.ins && !!head.d
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
+            Layout.preferredHeight: childrenRect.height
             Para {
                 muted: true
                 small: true
-                Layout.fillWidth: false
+                width: Math.min(implicitWidth, facts.width)
                 say: head.ins && head.d ? (App.setupLine(head.ins) || App.headFacts(head.d, head.ins)) : ""
             }
             // "Unity 6", "Godot 4.3": the engine found in the game's files. Click for what that
@@ -110,12 +124,14 @@ RowLayout {
                     }
                 }
             }
-            Item { Layout.fillWidth: true }
         }
     }
 
     SwitchCard {
         visible: !!head.d
+        Layout.row: head.narrow ? 1 : 0
+        Layout.column: head.narrow ? 1 : 2
+        Layout.fillWidth: head.narrow
         Layout.alignment: Qt.AlignTop
         d: head.d
     }

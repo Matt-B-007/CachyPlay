@@ -76,11 +76,25 @@ fn file(paths: &Paths, app_id: &str) -> PathBuf {
     paths.data.join("tries").join(format!("{app_id}.json"))
 }
 
+/// What the player's own answer means, in words. It always wins over what CachyPlay noted.
+fn answer_words(reason: &str) -> Option<&'static str> {
+    match reason {
+        "worse" => Some("You undid it because it made things worse."),
+        "didnt_help" => Some("You undid it because it didn't help."),
+        _ => None,
+    }
+}
+
 pub fn load(paths: &Paths, app_id: &str) -> Tries {
     let mut t: Tries = read_json(&file(paths, app_id)).unwrap_or_default();
     for x in &mut t.tries {
         if let Some(l) = crate::fixes::plain_label(&x.id) {
             x.label = l.into();
+        }
+        // Older versions could keep CachyPlay's note over the player's answer. (A cleared mark,
+        // after "Try again", stays cleared.)
+        if let (Some(_), Some(w)) = (&x.ruled_out, x.off_reason.as_deref().and_then(answer_words)) {
+            x.ruled_out = Some(w.into());
         }
     }
     t
@@ -92,6 +106,17 @@ fn save(paths: &Paths, app_id: &str, t: &Tries) -> Result<()> {
 
 /// A change went on. Trying something again starts a new, not-ruled-out try.
 pub fn record_on(paths: &Paths, app_id: &str, id: &str, label: &str) -> Result<()> {
+    record_on_at(paths, app_id, id, label, &crate::clock::now_rfc3339())
+}
+
+/// The same, with the time it went on (a fix's own `applied_at`). An empty or unreadable time
+/// means now.
+pub fn record_on_at(paths: &Paths, app_id: &str, id: &str, label: &str, at: &str) -> Result<()> {
+    let at = if crate::clock::wall(at).is_some() {
+        at.to_string()
+    } else {
+        crate::clock::now_rfc3339()
+    };
     let mut t = load(paths, app_id);
     if t.tries.iter().any(|x| x.id == id && x.off_at.is_none()) {
         return Ok(());
@@ -99,7 +124,7 @@ pub fn record_on(paths: &Paths, app_id: &str, id: &str, label: &str) -> Result<(
     t.tries.push(Try {
         id: id.into(),
         label: label.into(),
-        on_at: crate::clock::now_rfc3339(),
+        on_at: at,
         off_at: None,
         off_reason: None,
         ruled_out: None,
@@ -134,17 +159,15 @@ pub fn record_off_after(
         let crashed = x
             .on()
             .and_then(|on| crashes.iter().filter(|c| **c > on).min().copied());
-        if x.ruled_out.is_none() {
-            x.ruled_out = match reason {
-                Some("worse") => Some("You undid it because it made things worse.".into()),
-                Some("didnt_help") => Some("You undid it because it didn't help.".into()),
-                _ => crashed.map(|c| {
-                    format!(
-                        "The game crashed with it on ({}), so it didn't help.",
-                        c.strftime("%b %-d, %H:%M")
-                    )
-                }),
-            };
+        if let Some(w) = reason.and_then(answer_words) {
+            x.ruled_out = Some(w.into());
+        } else if x.ruled_out.is_none() {
+            x.ruled_out = crashed.map(|c| {
+                format!(
+                    "The game crashed with it on ({}), so it didn't help.",
+                    c.strftime("%b %-d, %H:%M")
+                )
+            });
         }
         save(paths, app_id, &t)?;
     }
@@ -206,6 +229,43 @@ mod crash_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fix put on before its going-on was recorded still leaves a line when it comes off, and
+    /// the player's own answer replaces a note CachyPlay saved earlier.
+    #[test]
+    fn every_removal_is_recorded_and_the_players_answer_wins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(tmp.path());
+        crate::manage::write_json(
+            &p.data.join("fixes").join("9.json"),
+            &serde_json::json!({"app_id":"9","fixes":[{"id":"shader_cache","label":"Fresh shader cache","env":{},"args":[],"applied_at":"2026-11-25T21:31:04-08:00"}]}),
+        )
+        .unwrap();
+        assert!(load(&p, "9").tries.is_empty(), "no record of it going on");
+        crate::fixes::remove(&p, "9", "shader_cache").unwrap();
+        let t = load(&p, "9");
+        assert_eq!(t.tries.len(), 1, "{:?}", t.tries);
+        assert_eq!(t.tries[0].on_at, "2026-11-25T21:31:04-08:00");
+        assert!(t.tries[0].off().is_some());
+        // CachyPlay noted a reason, then the player said it made things worse.
+        record_on(&p, "9", "nvidia_raw_access_chains", "x").unwrap();
+        rule_out(
+            &p,
+            "9",
+            "nvidia_raw_access_chains",
+            "x",
+            "This crash is an NVIDIA Xid 109 hang.",
+        )
+        .unwrap();
+        record_off(&p, "9", "nvidia_raw_access_chains", Some("worse")).unwrap();
+        let why = load(&p, "9")
+            .ruled_out("nvidia_raw_access_chains")
+            .unwrap()
+            .ruled_out
+            .clone()
+            .unwrap();
+        assert!(why.contains("made things worse"), "{why}");
+    }
 
     #[test]
     fn undone_fixes_stay_ruled_out_until_tried_again() {

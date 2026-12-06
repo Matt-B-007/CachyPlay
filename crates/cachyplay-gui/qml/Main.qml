@@ -131,10 +131,31 @@ Kirigami.ApplicationWindow {
             () => { shortcutsDialog.close(); tour.begin() },
             () => tour.move(1),
             () => tour.finish(),
-            () => { console.info("window check: done"); Qt.exit(0) }
+            () => {
+                // Layout problems fail the check, after every page has been seen.
+                if (layoutCheck.problems.length) {
+                    console.warn("window check: " + layoutCheck.problems.length + " layout problem(s)")
+                    Qt.exit(4)
+                } else {
+                    console.info("window check: done")
+                    Qt.exit(0)
+                }
+            }
         ]
-        onTriggered: steps[Math.min(step++, steps.length - 1)]()
+        readonly property var names: ["a game's Overview", "Fixes", "Setup", "History", "Overview", "another game",
+            "Library", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
+            "the tour", "the tour, step 2", "after the tour"]
+        onTriggered: {
+            const i = Math.min(step++, steps.length - 1)
+            steps[i]()
+            // Look at each page at three widths before moving on.
+            if (i < names.length) {
+                walk.stop()
+                layoutCheck.check(names[i], () => walk.start())
+            }
+        }
     }
+    LayoutCheck { id: layoutCheck; win: win }
 
     /* The popup on top (for the controller), or null. */
     function topPopup() {

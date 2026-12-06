@@ -29,7 +29,8 @@ QQC2.ScrollView {
                 anchors.fill: parent
                 source: "qrc:/cachyplay/renders/hero-" + (Colors.dark ? "dark" : "light") + ".jpg"
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: 1600
+                // At the size it's shown, times the screen's scale (sharp on wide and HiDPI screens).
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                 asynchronous: true
             }
             Rectangle {
@@ -75,7 +76,10 @@ QQC2.ScrollView {
                 Image {
                     Layout.alignment: Qt.AlignHCenter
                     source: "qrc:/cachyplay/renders/empty-" + (Colors.dark ? "dark" : "light") + ".png"
-                    sourceSize.width: Kirigami.Units.gridUnit * 12
+                    sourceSize.width: Math.ceil(Kirigami.Units.gridUnit * 12 * Screen.devicePixelRatio)
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+                    fillMode: Image.PreserveAspectFit
                 }
                 QQC2.Label {
                     Layout.alignment: Qt.AlignHCenter

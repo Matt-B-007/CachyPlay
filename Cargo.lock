@@ -270,7 +270,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "cachyplay"
-version = "0.1.0-beta.41"
+version = "0.1.0-beta.44"
 dependencies = [
  "anyhow",
  "cachyplay-core",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "cachyplay-core"
-version = "0.1.0-beta.41"
+version = "0.1.0-beta.44"
 dependencies = [
  "anyhow",
  "jiff",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "cachyplay-gui"
-version = "0.1.0-beta.41"
+version = "0.1.0-beta.44"
 dependencies = [
  "cachyplay-core",
  "cxx",

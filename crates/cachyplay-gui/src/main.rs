@@ -17,6 +17,7 @@ mod bridge;
 mod dispatch;
 mod pad;
 mod qtapp;
+mod restart;
 mod shell;
 mod single;
 mod tray;
@@ -213,9 +214,7 @@ fn main() {
         single::release();
     }
     if shell::RESTART.load(Ordering::Relaxed) {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).spawn();
-        }
+        restart::start_again();
     }
     std::process::exit(code);
 }

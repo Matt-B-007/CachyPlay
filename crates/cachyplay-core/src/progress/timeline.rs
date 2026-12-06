@@ -98,7 +98,14 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 text,
                 tool: s.session.tool.as_deref().map(crate::compat::friendly),
                 graphics: graphics_for(ev, s.session),
-                applied: launch.map(|l| l.applied.clone()).unwrap_or_default(),
+                applied: launch
+                    .map(|l| {
+                        l.applied
+                            .iter()
+                            .map(|a| crate::fixes::current_name(a))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 through_cachyplay: launch.is_some(),
                 fix_in_steam: used == FixUse::InSteam,
                 gpu: launch.and_then(|l| l.gpu.clone()),

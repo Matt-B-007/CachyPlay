@@ -872,6 +872,7 @@ fn install_from_files_with(
     manifest.version = tag.trim_start_matches('v').to_string();
     let _ = write_json(&paths.install_manifest(), &manifest);
     let _ = fs::remove_dir_all(archive.parent().unwrap_or(&unpack));
+    note_history(paths, &format!("updated {} → {tag}", crate::VERSION));
     Ok(format!("Updated to {tag}. Restart CachyPlay to use it."))
 }
 
@@ -917,7 +918,39 @@ pub fn roll_back(paths: &Paths) -> Result<String> {
     if !restored {
         bail!("There's no previous version to go back to.");
     }
+    note_history(
+        paths,
+        &format!("went back from {} to the previous version", crate::VERSION),
+    );
     Ok("Went back to the previous version. Restart CachyPlay to use it.".into())
+}
+
+fn history_file(paths: &Paths) -> PathBuf {
+    paths.data.join("update-history.log")
+}
+
+/// One line per update or rollback, kept short (the newest 50), for bug reports.
+fn note_history(paths: &Paths, what: &str) {
+    let mut lines = history(paths);
+    lines.push(format!("{} {what}", crate::clock::now_rfc3339_secs()));
+    let keep = lines.len().saturating_sub(50);
+    let _ = atomic_write(
+        &history_file(paths),
+        (lines[keep..].join("\n") + "\n").as_bytes(),
+    );
+}
+
+/// Updates and rollbacks, oldest first ("2026-12-06T10:30:00-08:00 updated 0.1.0-beta.40 →
+/// v0.1.0-beta.41").
+pub fn history(paths: &Paths) -> Vec<String> {
+    fs::read_to_string(history_file(paths))
+        .map(|t| {
+            t.lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn prev_files(paths: &Paths) -> Vec<PathBuf> {

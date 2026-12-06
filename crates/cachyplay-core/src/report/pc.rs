@@ -27,7 +27,11 @@ pub fn pc_section(paths: &Paths, ctx: Option<&Ctx>) -> String {
     let sys = crate::library::system_info(&crate::pccheck::Root::system());
     s.push_str(&format!(
         "- Graphics: {}{}\n",
-        sys.gpu.as_deref().unwrap_or("unknown card"),
+        // The model from the NVIDIA driver when it's known ("NVIDIA GeForce RTX 5090"), rather
+        // than the generic name the PCI list gives.
+        crate::report::details::nvidia_model(&crate::report::details::Sources::system(paths))
+            .or(sys.gpu.clone())
+            .unwrap_or_else(|| "unknown card".into()),
         sys.driver
             .as_deref()
             .map(|d| format!(", driver {d}"))

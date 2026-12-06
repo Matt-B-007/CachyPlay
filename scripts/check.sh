@@ -169,36 +169,61 @@ check_release_build() {
 # The window itself, with Plasma's real Kirigami: open it with the demo games, go through every
 # page and dialog, and fail on any QML error. Needs kirigami, qqc2-desktop-style and python3;
 # skipped (with a note) where they aren't installed, such as the Ubuntu CI.
-check_window() {
-    step "Open the window and go through every page (QML errors fail)"
-    if [ ! -d /usr/lib/qt6/qml/org/kde/kirigami ] || ! have python3; then
-        echo "skipped: Kirigami (kirigami, qqc2-desktop-style) or python3 isn't installed here"
-        return 0
-    fi
+# One walk through every page. $1 says how ("normal text", "text 1.5x larger"); the rest are
+# extra environment settings. Layout problems (overlaps, spills) and QML errors fail it.
+walk_window() {
+    how=$1
+    shift
     demo=$(mktemp -d)
     python3 scripts/demo/make-demo.py "$demo" >/dev/null || fail "couldn't make the demo games"
     rc=0
     # Warnings must show whatever the PC's own Qt logging settings say (QT_LOGGING_RULES wins
-    # over qtlogging.ini). The walk ends with exit code 0 only when it went through every page.
+    # over qtlogging.ini), and go to this log: Arch's Qt sends them to the system journal when
+    # they aren't going to a terminal, unless QT_FORCE_STDERR_LOGGING is set. The walk ends with
+    # exit code 0 only when it went through every page.
     env HOME="$demo" XDG_CONFIG_HOME="$demo/.config" XDG_DATA_HOME="$demo/.local/share" \
         XDG_STATE_HOME="$demo/.local/state" XDG_RUNTIME_DIR="$demo" \
         CACHYPLAY_KERNEL_LOG_FILE="$demo/kernel.log" CACHYPLAY_PROC_ROOT="$demo/proc" \
-        CACHYPLAY_NO_FIX_PACKS=1 QT_QPA_PLATFORM=offscreen QT_LOGGING_RULES="*.debug=false;*.warning=true" \
-        timeout 120 ./target/release/cachyplay-gui --check-window >"$demo/window.log" 2>&1 || rc=$?
+        CACHYPLAY_NO_FIX_PACKS=1 QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+        QT_LOGGING_RULES="*.debug=false;*.warning=true" \
+        "$@" timeout 300 ./target/release/cachyplay-gui --check-window >"$demo/window.log" 2>&1 || rc=$?
     grep "qrc:/qt/qml/CachyPlay/" "$demo/window.log" >&2 || true
-    errors=$(grep -E "qrc:/qt/qml/CachyPlay/.*(Error|is not a type|unavailable|is not defined|is not a function|Cannot (assign|read|call)|Unable to assign|Non-existent|failed)" "$demo/window.log" | sort | uniq -c | head -15 || true)
+    # The whole log is kept for reading: target/window-check-<how>.log.
+    keep="target/window-check-$(printf '%s' "$how" | tr -c 'A-Za-z0-9' '-').log"
+    cp "$demo/window.log" "$keep" 2>/dev/null || keep="(not saved)"
+    # StowLock and CI summaries keep only the first line of a failure, so every detail goes on that
+    # one line: each different problem once (the same item on several pages and widths is one),
+    # joined with " | ".
+    one_line() { awk 'NF' | sed 's/^ *//' | sort -u | head -n "$1" | paste -sd '|' - | sed 's/|/ | /g'; }
+    errors=$(grep -E "qrc:/qt/qml/CachyPlay/.*(Error|is not a type|unavailable|is not defined|is not a function|Cannot (assign|read|call)|Unable to assign|Non-existent|failed)" "$demo/window.log" | sed 's/^.*qrc:\/qt\/qml\/CachyPlay\///' | one_line 6 || true)
+    layout=$(grep -o "layout problem.*" "$demo/window.log" | sed 's/^layout problem ([^)]*): //' | one_line 6 || true)
+    pages=$(grep -o "layout problem ([^,]*" "$demo/window.log" | sed 's/^layout problem (//' | sort -u | paste -sd ',' - | sed 's/,/, /g' || true)
+    count=$(grep -o "layout problem.*" "$demo/window.log" | sed 's/^layout problem ([^)]*): //' | sort -u | wc -l | tr -d ' ')
     rm -rf "$demo"
-    if [ "$rc" != 0 ]; then
-        why="it didn't finish (exit $rc: 124 means it stopped part-way, 3 means it couldn't load)"
-        [ -z "$errors" ] || why="$why. QML errors:
-$errors"
-        fail "$why"
+    if [ "$rc" = 4 ] && [ -z "$layout" ]; then
+        layout="the details didn't reach the log; they're in: journalctl --user -n 300 -o cat | grep 'layout problem'"
     fi
-    # The errors go in the failure message itself, so a summary that keeps only the last lines
-    # (StowLock, CI) still shows them.
-    [ -z "$errors" ] || fail "the window printed QML errors:
-$errors"
-    echo "ok  every page opened"
+    if [ "$rc" = 4 ]; then
+        fail "with $how, $count part(s) of the window overlap or don't fit (on: $pages): $layout. Full log: $keep"
+    fi
+    if [ "$rc" != 0 ]; then
+        why="with $how, it didn't finish (exit $rc: 124 means it stopped part-way, 3 means it couldn't load)"
+        [ -z "$errors" ] || why="$why. QML errors: $errors"
+        fail "$why. Full log: $keep"
+    fi
+    [ -z "$errors" ] || fail "with $how, the window printed QML errors: $errors. Full log: $keep"
+}
+
+check_window() {
+    step "Open the window and go through every page at three widths (QML errors and overlaps fail)"
+    if [ ! -d /usr/lib/qt6/qml/org/kde/kirigami ] || ! have python3; then
+        echo "skipped: Kirigami (kirigami, qqc2-desktop-style) or python3 isn't installed here"
+        return 0
+    fi
+    walk_window "normal text"
+    # Text half as big again (as with a larger font setting): what fits only at one size shows up.
+    walk_window "text 1.5x larger" QT_FONT_DPI=144
+    echo "ok  every page opened, nothing overlaps, at normal and larger text"
 }
 
 case "$PART" in

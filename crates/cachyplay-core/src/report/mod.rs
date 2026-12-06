@@ -18,6 +18,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod coverage;
 pub mod details;
 mod pc;
 mod redact;
@@ -550,11 +551,23 @@ pub fn create_with(
                         | crate::progress::Stage::SeemsToWork
                         | crate::progress::Stage::WorksWithFix
                 ) {
-                    s.push_str(&format!(
-                        "- Clean runs since the last change: {} ({} needed to call it working)\n",
-                        p.clean_runs,
-                        crate::progress::RUNS_FOR_WORKS
-                    ));
+                    // Confirmed already (by runs, or by enough play in all): say how, so the
+                    // count doesn't read as "not yet".
+                    let enough = p.clean_runs >= crate::progress::RUNS_FOR_WORKS;
+                    s.push_str(&if p.stage == crate::progress::Stage::WorksWithFix && !enough {
+                        format!(
+                            "- Clean runs since the last change: {} (confirmed by play time: {} in all, more than {} clean runs would take)\n",
+                            p.clean_runs,
+                            crate::progress::mins_text(p.clean_secs),
+                            crate::progress::RUNS_FOR_WORKS
+                        )
+                    } else {
+                        format!(
+                            "- Clean runs since the last change: {} ({} needed to call it working)\n",
+                            p.clean_runs,
+                            crate::progress::RUNS_FOR_WORKS
+                        )
+                    });
                 }
                 if let Some(t) = driver_timeline(&ev) {
                     s.push_str(&format!("- {t}\n"));
@@ -637,7 +650,8 @@ pub fn create_with(
             crate::evidence::CRASH_HISTORY_DAYS
         ));
     }
-    for e in events.iter().take(10) {
+    // This game's crashes first; other programs' after, under their own heading.
+    let write_event = |s: &mut String, e: &crashmatch::CrashEvent| {
         let who = match &e.app_id {
             Some(id) => game_name(id),
             None => {
@@ -672,6 +686,24 @@ pub fn create_with(
             };
             s.push_str(&format!("  - {what}{when}\n"));
         }
+    };
+    let mine = |e: &&crashmatch::CrashEvent| {
+        game.is_none_or(|g| e.app_id.as_deref() == Some(g.app_id.as_str()))
+    };
+    for e in events.iter().filter(mine).take(10) {
+        write_event(&mut s, e);
+    }
+    if let Some(g) = game {
+        let others: Vec<_> = events.iter().filter(|e| !mine(e)).take(10).collect();
+        if !others.is_empty() {
+            if !events.iter().any(|e| mine(&e)) {
+                s.push_str(&format!("None for {}.\n", g.name));
+            }
+            s.push_str("\n### Other programs' GPU crashes (newest first)\n\n");
+            for e in others {
+                write_event(&mut s, e);
+            }
+        }
     }
     if !display_errors.is_empty() {
         s.push_str("\n## Display errors (newest first)\n\n");
@@ -691,7 +723,42 @@ pub fn create_with(
         }
     }
     if crashmatch::several_programs_near(&events, &sessions_all) {
-        s.push_str("\n**Several different games hit GPU driver errors.** That points to the graphics driver, a Vulkan add-on (layer) that every game loads, or GPU clocks/power, rather than one broken game. Check whether the NVIDIA driver updated around when the problems started (`grep -i 'upgraded nvidia' /var/log/pacman.log`).\n");
+        s.push_str("\n**Several different games hit GPU driver errors.** That points to the graphics driver, a Vulkan add-on (layer) that every game loads, or GPU clocks/power, rather than one broken game.");
+        // CachyPlay reads pacman's log itself: name the driver updates before the first of these
+        // crashes instead of asking the reader to look.
+        let first = events.iter().map(|e| e.at).min();
+        let before: Vec<String> = crate::evidence::read_driver_updates()
+            .into_iter()
+            .filter(|u| {
+                first.is_some_and(|f| {
+                    u.at <= f && crate::clock::between(u.at, f) <= crate::clock::days(14)
+                })
+            })
+            .filter(|u| {
+                u.package.contains("nvidia")
+                    || u.package.starts_with("linux")
+                    || u.package.contains("mesa")
+            })
+            .map(|u| {
+                format!(
+                    "{} {} → {} ({})",
+                    u.package,
+                    u.from,
+                    u.to,
+                    u.at.strftime("%b %-d %H:%M")
+                )
+            })
+            .collect();
+        if before.is_empty() {
+            s.push_str(
+                " No driver or kernel update in the two weeks before the first of these crashes.\n",
+            );
+        } else {
+            s.push_str(&format!(
+                " Driver and kernel updates in the two weeks before the first of these crashes: {}.\n",
+                before.join("; ")
+            ));
+        }
         // Which of them are already sorted out.
         if let Some(c) = ctx {
             let mut ids: Vec<&str> = events.iter().filter_map(|e| e.app_id.as_deref()).collect();
@@ -773,13 +840,20 @@ pub fn create_with(
             crate::progress::progress(&ev, ev.now()).stage,
             crate::progress::Stage::WorksWithFix | crate::progress::Stage::RunsFine
         );
+        // The ideas a working game doesn't need are listed at the end, not dropped: the report
+        // shows everything CachyPlay was suggesting.
+        let mut other_ideas: Vec<crate::advice::Suggestion> = Vec::new();
         let left_out = if works {
-            let before = suggestions.len();
-            suggestions.retain(|x| x.status != crate::advice::Status::New || x.in_steam);
-            before - suggestions.len()
+            let (keep, rest): (Vec<_>, Vec<_>) = suggestions
+                .into_iter()
+                .partition(|x| x.status != crate::advice::Status::New || x.in_steam);
+            suggestions = keep;
+            other_ideas = rest;
+            other_ideas.len()
         } else {
             0
         };
+        let prog = crate::progress::progress(&ev, ev.now());
         any_suggestions = !suggestions.is_empty() && !works;
         // A game that works: what's in place, then what was tried and undone, apart.
         let mut undone: Vec<crate::advice::Suggestion> = Vec::new();
@@ -803,11 +877,18 @@ pub fn create_with(
         if works && (left_out > 0 || !suggestions.is_empty() || !undone.is_empty()) {
             s.push_str("\n## Fixes in place\n\n");
             if suggestions.is_empty() {
-                s.push_str("None: the game runs without CachyPlay's fixes.\n\n");
+                // The fix may be a Proton chosen in Steam rather than one of CachyPlay's settings.
+                match (prog.fix_label.as_deref(), ev.forced_tool.as_deref()) {
+                    (Some(_), Some(t)) => s.push_str(&format!(
+                        "The Proton chosen in Steam for this game ({}). None of CachyPlay's settings are needed.\n\n",
+                        crate::compat::friendly(t)
+                    )),
+                    _ => s.push_str("None: the game runs without CachyPlay's fixes.\n\n"),
+                }
             }
             if left_out > 0 {
                 s.push_str(&format!(
-                    "The game works now, so CachyPlay's {left_out} other {} left out.\n\n",
+                    "The game works now, so CachyPlay's {left_out} other {} listed at the end, not in place.\n\n",
                     if left_out == 1 {
                         "idea is"
                     } else {
@@ -867,6 +948,21 @@ pub fn create_with(
                 }
             }
         }
+        if !other_ideas.is_empty() {
+            s.push_str("\n## Other ideas CachyPlay had (not needed while it works)\n\n");
+            for sg in &other_ideas {
+                let sure = match sg.confidence {
+                    crate::advice::Confidence::Likely => "likely",
+                    crate::advice::Confidence::Possible => "possible",
+                    crate::advice::Confidence::Unsure => "a guess",
+                };
+                s.push_str(&format!(
+                    "- **{}** ({sure}){}\n",
+                    sg.title,
+                    sg.why.first().map(|w| format!(": {w}")).unwrap_or_default()
+                ));
+            }
+        }
         if !undone.is_empty() {
             s.push_str("\n## Tried and undone\n\n");
             for sg in &undone {
@@ -892,7 +988,7 @@ pub fn create_with(
         }
     }
     if let Some(n) = &proton_note {
-        s.push_str(&format!("\n**Note:** {n} Turn on \"Detailed Proton log\" for the game and reproduce the problem once for a current one.\n"));
+        s.push_str(&format!("\n**Note:** {n} On the game's page, use \"Capture the details of the next crash\" and reproduce the problem once for a current one.\n"));
     }
     if proton_log.is_none() && game.is_some() && any_suggestions {
         s.push_str("\nNo Proton log found. For a fuller report: add `PROTON_LOG=1` at the start of the game's launch options in Steam, reproduce the problem once, then save a new report.\n");
@@ -955,7 +1051,17 @@ pub fn create_with(
         TOOL_TIMEOUT,
     );
     let (hardware, card) = details::hardware_section(&src, smi.as_deref());
-    let mut detail = hardware;
+    let mut detail = String::new();
+    // CachyPlay's own settings and records for the game, then CachyPlay itself and the PC check
+    // (see coverage.rs: everything the window shows has a place here).
+    if let (Some(g), Some(c)) = (game, ctx) {
+        let gd = crate::library::detail(c, g, &crate::recipes::Facts::detect());
+        let ins = crate::advice::insights(c, g);
+        detail.push_str(&coverage::game_settings_section(c, g, &gd, &ins));
+        detail.push_str(&pc_check_section(ctx));
+    }
+    detail.push_str(&coverage::cachyplay_section(paths));
+    detail.push_str(&hardware);
     let wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland");
     let screens = if wayland {
         capture("kscreen-doctor", &["-j"], TOOL_TIMEOUT)
@@ -1004,13 +1110,13 @@ pub fn create_with(
             software.push(format!("Proton in the last start: {name}"));
             proton_used = Some(name);
         }
-        if layers.is_empty() {
-            software.push(
-                "DXVK / VKD3D-Proton versions: not known (no Proton log from a recent start)"
-                    .into(),
-            );
-        } else {
-            software.push(format!("From the Proton log: {}", layers.join(", ")));
+        // Versions only from a log of the latest start: an older log may be another Proton's.
+        match (layers.is_empty(), proton_note.is_some()) {
+            (true, _) => software.push("DXVK / VKD3D-Proton versions: not known (no Proton log from a recent start)".into()),
+            (false, false) => software.push(format!("From the Proton log of this start: {}", layers.join(", "))),
+            (false, true) => software.push(
+                "DXVK / VKD3D-Proton versions for this start: not known (the only Proton log is from an earlier start, possibly another Proton)".into(),
+            ),
         }
         if let Some(v) = details::steam_client(&c.steam.root) {
             software.push(format!("Steam client build: {v}"));
@@ -1020,10 +1126,19 @@ pub fn create_with(
             .max_by(|a, b| a.started_at.cmp(&b.started_at))
         {
             if !l.settings.is_empty() {
-                software.push(format!(
-                    "What the game received in its last start (CachyPlay's settings and Steam's launch options together): `{}`",
-                    l.settings.join(" ")
-                ));
+                let opts = c.status(g).map(|st| st.user_options).unwrap_or_default();
+                let (steam, ours) = details::split_received(&l.settings, &opts);
+                software.push(if ours.is_empty() {
+                    "What the game received in its last start from CachyPlay and its launch options: nothing".to_string()
+                } else {
+                    format!("What the game received in its last start from CachyPlay and its launch options: `{}`", ours.join(" "))
+                });
+                if !steam.is_empty() {
+                    software.push(format!(
+                        "Set by Steam itself (every game gets these): `{}`",
+                        steam.join(" ")
+                    ));
+                }
             }
             if let Some(k) = &l.kernel {
                 software.push(format!("Kernel in that start: {k}"));
@@ -1064,7 +1179,45 @@ pub fn create_with(
         .into_iter()
         .flatten()
         .collect();
-    let window = details::crash_window(&log_texts, &crash_times);
+    let mut window = details::crash_window(&log_texts, &crash_times);
+    // Crashes from older boots aren't in those two logs: ask the journal for the minute around
+    // each one, whatever boot it was in (only when reading the real journal).
+    if std::env::var_os("CACHYPLAY_KERNEL_LOG_FILE").is_none() {
+        let mut extra: Vec<String> = Vec::new();
+        for c in &crash_times {
+            if !details::crash_window(&log_texts, std::slice::from_ref(c)).is_empty() {
+                continue;
+            }
+            let fmt = |t: crate::clock::DateTime| t.strftime("%Y-%m-%d %H:%M:%S").to_string();
+            let (from, to) = (
+                fmt(*c - crate::clock::secs(30)),
+                fmt(*c + crate::clock::secs(30)),
+            );
+            if let Some(t) = capture(
+                "journalctl",
+                &[
+                    "-k",
+                    "--since",
+                    &from,
+                    "--until",
+                    &to,
+                    "-o",
+                    "short-iso",
+                    "--no-pager",
+                ],
+                TOOL_TIMEOUT,
+            ) {
+                extra.push(crate::evidence::drop_noise(&t));
+            }
+        }
+        let extra_refs: Vec<&str> = extra.iter().map(String::as_str).collect();
+        for l in details::crash_window(&extra_refs, &crash_times) {
+            if !window.contains(&l) {
+                window.push(l);
+            }
+        }
+        window.sort_by_key(|l| l.split_whitespace().next().unwrap_or_default().to_string());
+    }
     let s = format!("{s}{detail}{}", details::crash_window_section(&window));
     files.push(("00-summary.md".into(), crate::possessives(&s)));
     // A short section for each place the report may go.

@@ -30,6 +30,13 @@ ColumnLayout {
         Para { muted: true; say: !tab.ins ? "Loading…" : (tab.ins.error || "CachyPlay couldn't read this game's history.") }
     }
 
+    // Which Proton to start on, before a start has shown which works.
+    ProtonPickCard {
+        appId: tab.appId
+        pick: tab.ins ? tab.ins.proton_pick || null : null
+        current: tab.ins && tab.ins.this_setup && tab.ins.this_setup.tool ? tab.ins.this_setup.tool : ""
+    }
+
     // "Did it help?" for each fix applied since the last start.
     Repeater {
         model: App.keep(parent, "OverviewTab.qml:35", tab.working ? [] : tab.list.filter(x => x.ask_verdict))

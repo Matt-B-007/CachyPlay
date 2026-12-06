@@ -2,6 +2,105 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.44]
+
+The layout check, made to say what it found and to test only sizes the window can really have; and
+the one real problem it found.
+
+### Fixed
+- **The layout check's findings never showed in StowLock.** StowLock keeps only the first line of a
+  failure, and the problems were on the lines after it. They're now on that one line (each different
+  problem once, with the pages it's on), and the whole log is kept in
+  `target/window-check-normal-text.log` (or `…-text-1-5x-larger.log`).
+- **It tested a width the window can't have.** The narrow pass used a fixed 900 px, below the
+  window's own minimum at larger text. It now uses the window's minimum width.
+- **At the window's narrowest, the game header squeezed the name and status** into about 90 px
+  between the cover and the On/Off card, so the status chip didn't fit. In a narrow window the
+  On/Off card now sits under the name instead of beside it.
+
+## [0.1.0-beta.43]
+
+A fix for the layout check added in beta.42; nothing else changes.
+
+### Fixed
+- **The layout check failed on a real Plasma PC without saying why.** Two causes: Arch's Qt sends
+  messages to the system journal when they aren't going to a terminal, so the check's list of
+  problems never reached its log (`check.sh` now sets `QT_FORCE_STDERR_LOGGING=1`, and says where to
+  look if it's ever empty); and the check judged the insides of buttons, check boxes and fields,
+  where Breeze draws frames and focus rings a little outside the control on purpose. It now looks
+  at a control's content, not its background, and still catches overlaps inside pages and cards.
+
+## [0.1.0-beta.42]
+
+Fixes found in beta.41's bug reports, a check that catches layout problems, Proton suggestions
+before a game's first start, and sharper renders.
+
+### Fixed
+- **CachyPlay didn't reopen after an update** (or after Undo update). The old copy restarted
+  "itself", but after the update swapped the program file Linux names that "…(deleted)", which
+  doesn't exist. It now starts the program at its real path, and if that ever fails it says so in
+  the log and a desktop notice instead of just closing. (beta.41 still has this bug, so updating
+  from beta.41 to beta.42 won't reopen by itself; from beta.42 on it does.)
+- **A fix could come off with no line in History.** Fixes put on by older versions had no record of
+  going on, so removing them left no trace. Now every removal is recorded, with the time it went on.
+- **One fix showed under two names** ("NVIDIA raw access chains off" in older starts, "New NVIDIA
+  graphics feature off" in newer ones). Old records are shown with today's name. Applying a fix
+  that's already on no longer shows a second "Turned on".
+- **"Tried and undone" showed why a fix was suggested instead of what happened**, and your own
+  "made things worse" couldn't replace it. It now saves the outcome (when it crashed with the fix
+  on), your answer always wins, and old records are repaired when read.
+- **Filled orange buttons with an icon were narrower than their label**, so the words ran past
+  the edges. The layout check below found it.
+- **The game page didn't fit a narrow window**: the line under the game's name couldn't wrap, which
+  held the page wider than the window. The labels under the clean-runs bar now sit under their own
+  part, and the key under the start boxes can't run into what's below it.
+- **Faint text.** The quieter grey was Plasma's "disabled" colour (2.3–3.7:1); it's now the text
+  colour slightly see-through (5.3:1 or more). Green, red and link blue use CachyPlay's own darker
+  shades where Breeze's are too light for small text, and dark ink goes on the red button in a dark
+  theme.
+- A start that crashed within seconds didn't say which graphics card it ran on (the check waited 20
+  seconds); it now looks after 3 seconds.
+
+### Changed
+- **Bug reports** now:
+  - list this game's crashes first and other programs' after, under their own heading;
+  - show the kernel's messages around crashes from earlier boots too (read from the journal for the
+    minute around each one);
+  - say plainly when the graphics card runs on fewer PCIe lanes than it supports, and what that
+    usually means (the idle-speed note is only for the speed);
+  - name the card model under "This PC", and integrated graphics as such, with which card drives
+    which screens;
+  - split "What the game received" into what Steam sets for every game and what comes from
+    CachyPlay and your launch options;
+  - say "not reported" for a screen's missing variable-refresh or HDR setting;
+  - give DXVK/VKD3D versions only from a Proton log of the latest start;
+  - name the driver and kernel updates before the crashes instead of suggesting a `grep`;
+  - say "The Proton chosen in Steam" when that's the fix, and agree with a status confirmed by
+    play time;
+  - use the current name "Capture the details of the next crash" in the Proton-log note.
+
+### Added
+- **Which Proton to start on, before the first start.** A game that hasn't shown which Proton works
+  gets a suggestion on its Overview, with how sure it is and why: fixes written for the game inside
+  GE-Proton or proton-cachyos (umu-protonfixes), its anti-cheat, Direct3D 12, the EA app or Ubisoft
+  Connect, old Windows Media video, a Linux version, similar games that ran well on this PC, and
+  ProtonDB's rating if that's on. With no evidence it says so and names the usual first choice.
+  Nothing changes until you press "Use …". Games set to CachyPlay in Steam start on it.
+- **Bug reports cover everything CachyPlay does**: a "CachyPlay's settings for this game" section
+  (launch options, Gamescope, OBS capture, recording, online-only, save backups, kept prefixes, the
+  Proton choice and what Undo goes back to, changes waiting for Steam, Vulkan add-ons, anti-cheat,
+  similar games, frame-time recordings), every idea CachyPlay had (not only those in place), the PC
+  check, and "CachyPlay itself" (fix files, self-test, its own crash traces, update and rollback
+  history). A test fails if the game page gets anything the report doesn't cover.
+- **A layout check.** The window walk-through (StowLock's `check.sh`) now looks at every page at
+  three window widths, with normal and 1.5× text, for parts that overlap, spill out of their row or
+  card, or text drawn past its box, and fails naming the page and item.
+- **Renders made for where they're shown**: a Library banner for its wide strip (3200×400), and the
+  About banner and empty-Library picture at twice the size, each loaded at the size it's shown times
+  the screen's scale. The light set uses the light theme's orange. The scripts read the orange from
+  Colors.qml and record what they used; a test fails if the colours change and the images don't.
+  `render.sh` stops with Blender's log when a scene fails, and uses `magick`.
+
 ## [0.1.0-beta.41]
 
 Fixes from testing beta.40 on a real PC, and much more detailed bug reports that still keep personal

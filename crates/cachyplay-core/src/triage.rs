@@ -185,7 +185,13 @@ fn earlier_tries(ev: &Evidence, label: &str) -> Option<String> {
     let with: Vec<_> = ev
         .launches
         .iter()
-        .filter(|l| l.app_id == ev.app_id && l.applied.contains(&want) && !l.running)
+        .filter(|l| {
+            l.app_id == ev.app_id
+                && !l.running
+                && l.applied
+                    .iter()
+                    .any(|a| crate::fixes::current_name(a) == crate::fixes::current_name(&want))
+        })
         .filter_map(|l| {
             let at = crate::clock::wall(&l.started_at)?;
             let run = runs

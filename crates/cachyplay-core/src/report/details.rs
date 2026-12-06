@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::clock::DateTime;
+use std::path::Path;
 
 /// Where the system files are read from (tests point these at a fake system).
 pub struct Sources {
@@ -231,6 +232,8 @@ pub fn pci_cards(src: &Sources) -> Vec<String> {
     let Ok(rd) = fs::read_dir(src.sys.join("class/drm")) else {
         return out;
     };
+    let root = crate::pccheck::Root(src.sys.parent().map(Path::to_path_buf).unwrap_or_default());
+    let known = crate::gpus::list(&root);
     let mut seen = Vec::new();
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -261,9 +264,20 @@ pub fn pci_cards(src: &Sources) -> Vec<String> {
             let width = read(&dev.join(format!("{what}_link_width")))?;
             Some(format!("{} x{}", speed.trim(), width.trim()))
         };
+        let g = known.iter().find(|g| g.card == name);
+        let what = if g.is_some_and(|g| g.integrated) {
+            format!("{vendor} integrated graphics, in the processor ({driver})")
+        } else {
+            format!("{vendor} card ({driver})")
+        };
+        let screens = match g.map(|g| g.displays.as_slice()) {
+            Some([]) => "; drives no screens".to_string(),
+            Some(d) => format!("; drives {}", d.join(", ")),
+            None => String::new(),
+        };
         out.push(match (link("current"), link("max")) {
-            (Some(now), Some(max)) => format!("{vendor} card ({driver}): link {now} (max {max})"),
-            _ => format!("{vendor} card ({driver})"),
+            (Some(now), Some(max)) => format!("{what}: link {now} (max {max}){screens}"),
+            _ => format!("{what}{screens}"),
         });
     }
     out.sort();
@@ -315,6 +329,32 @@ pub fn tuning_tools(src: &Sources) -> Vec<String> {
     out
 }
 
+/// "PCIe Gen 5 x8" → (5, 8).
+fn gen_width(link: &str) -> Option<(u32, u32)> {
+    let gen = link
+        .split("Gen ")
+        .nth(1)?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let width = link.rsplit('x').next()?.trim().parse().ok()?;
+    Some((gen, width))
+}
+
+/// The card's PCIe connection in words. The speed (Gen) drops when the card is idle; the number
+/// of lanes doesn't, so fewer lanes than the card supports is a real finding.
+pub fn link_line(now: &str, max: &str) -> String {
+    match (gen_width(now), gen_width(max)) {
+        (Some((g, w)), Some((_, wmax))) if w < wmax => format!(
+            "**Connection: {now}, but the card supports x{wmax}.** The number of lanes doesn't drop when the card is idle, so the slot is giving it fewer: usually an M.2 drive shares lanes with that slot, or the card is in a second slot (the motherboard's manual says which). Gen {g} x{w} has about the bandwidth of Gen {} x{wmax}, so it costs a little performance and doesn't cause crashes.",
+            g.saturating_sub(1)
+        ),
+        _ if now == max => format!("Connection: {now}"),
+        _ => format!("Connection: {now} right now (up to {max}; the speed drops when the card is idle)"),
+    }
+}
+
 pub fn hardware_section(src: &Sources, smi: Option<&str>) -> (String, Option<Card>) {
     let card = smi.and_then(parse_nvidia_smi);
     let mut lines: Vec<String> = Vec::new();
@@ -335,11 +375,7 @@ pub fn hardware_section(src: &Sources, smi: Option<&str>) -> (String, Option<Car
             }
         }
         if let (Some(now), Some(max)) = (&c.link_now, &c.link_max) {
-            lines.push(if now == max {
-                format!("Connection: {now}")
-            } else {
-                format!("Connection: {now} right now (up to {max}; cards slow it down when idle)")
-            });
+            lines.push(link_line(now, max));
         }
     }
     lines.extend(nvidia_driver(src));
@@ -469,12 +505,15 @@ pub fn screens_section(screens: &[Screen], desktop: &[String], with_models: bool
         ));
         for sc in screens {
             let mut bits = vec![sc.mode.clone()];
-            if let Some(v) = &sc.vrr {
-                bits.push(format!("variable refresh {v}"));
-            }
-            if let Some(h) = sc.hdr {
-                bits.push(if h { "HDR on".into() } else { "HDR off".into() });
-            }
+            bits.push(match &sc.vrr {
+                Some(v) => format!("variable refresh {v}"),
+                None => "variable refresh not reported".into(),
+            });
+            bits.push(match sc.hdr {
+                Some(true) => "HDR on".into(),
+                Some(false) => "HDR off".into(),
+                None => "HDR not reported".into(),
+            });
             if let Some(sc) = sc.scale.filter(|x| (*x - 1.0).abs() > 0.01) {
                 bits.push(format!("scale {sc}"));
             }
@@ -539,6 +578,34 @@ pub fn steam_client(steam_root: &Path) -> Option<String> {
         .find(|l| l.trim_start().starts_with("\"version\""))
         .and_then(|l| l.split('"').nth(3))
         .map(str::to_string)
+}
+
+/// Settings Steam itself gives every game (shader caches, its overlay and Fossilize layers, crash
+/// reports), as opposed to those from CachyPlay or the game's launch options.
+const STEAM_OWN: [&str; 10] = [
+    "MESA_",
+    "__GL_SHADER_DISK_CACHE",
+    "DXVK_STATE_CACHE_PATH",
+    "ENABLE_VK_LAYER_VALVE_",
+    "PROTON_CRASH_REPORT_DIR",
+    "SDL_JOYSTICK_HIDAPI_STEAMXBOX",
+    "STEAM_",
+    "SteamGameId",
+    "SteamAppId",
+    "VKD3D_SHADER_CACHE_PATH",
+];
+
+/// Split what a start received into (set by Steam itself, from CachyPlay and the launch options).
+/// A name the person wrote in the game's launch options is theirs, whatever it is.
+pub fn split_received(settings: &[String], launch_options: &str) -> (Vec<String>, Vec<String>) {
+    let mine: Vec<&str> = launch_options
+        .split_whitespace()
+        .filter_map(|w| w.split_once('=').map(|(k, _)| k))
+        .collect();
+    settings.iter().cloned().partition(|kv| {
+        let name = kv.split_once('=').map_or(kv.as_str(), |(k, _)| k);
+        !mine.contains(&name) && STEAM_OWN.iter().any(|p| name.starts_with(p))
+    })
 }
 
 /* ---------- the driver's own messages around a crash ---------- */
@@ -951,6 +1018,55 @@ mod tests {
                 && d[0].1.contains("DP-5")
         );
         assert!(d[2].1.contains("Steam AppID: 1240440") && d[2].1.contains("Game build: 20718213"));
+    }
+
+    #[test]
+    fn fewer_pcie_lanes_is_a_finding_and_idle_speed_is_not() {
+        let narrow = link_line("PCIe Gen 5 x8", "PCIe Gen 5 x16");
+        assert!(
+            narrow.contains("supports x16") && narrow.contains("M.2"),
+            "{narrow}"
+        );
+        assert!(narrow.contains("Gen 4 x16"), "{narrow}");
+        let idle = link_line("PCIe Gen 1 x16", "PCIe Gen 5 x16");
+        assert!(
+            idle.contains("speed drops when the card is idle") && !idle.contains("M.2"),
+            "{idle}"
+        );
+        assert_eq!(
+            link_line("PCIe Gen 5 x16", "PCIe Gen 5 x16"),
+            "Connection: PCIe Gen 5 x16"
+        );
+    }
+
+    #[test]
+    fn steams_own_settings_are_listed_apart() {
+        let got: Vec<String> = [
+            "MESA_SHADER_CACHE_MAX_SIZE=5G",
+            "__NV_PRIME_RENDER_OFFLOAD=1",
+            "DXVK_STATE_CACHE_PATH=/x",
+            "ENABLE_VK_LAYER_VALVE_steam_overlay_1=1",
+            "MESA_LOADER_DRIVER_OVERRIDE=zink",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let (steam, ours) = split_received(&got, "MESA_LOADER_DRIVER_OVERRIDE=zink %command%");
+        assert_eq!(
+            steam,
+            [
+                "MESA_SHADER_CACHE_MAX_SIZE=5G",
+                "DXVK_STATE_CACHE_PATH=/x",
+                "ENABLE_VK_LAYER_VALVE_steam_overlay_1=1"
+            ]
+        );
+        assert_eq!(
+            ours,
+            [
+                "__NV_PRIME_RENDER_OFFLOAD=1",
+                "MESA_LOADER_DRIVER_OVERRIDE=zink"
+            ]
+        );
     }
 
     #[test]

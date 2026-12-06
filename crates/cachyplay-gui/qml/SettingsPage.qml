@@ -372,7 +372,8 @@ Item {
                 Layout.preferredHeight: width / 5
                 source: "qrc:/cachyplay/renders/about-" + (Colors.dark ? "dark" : "light") + ".jpg"
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: 1200
+                Layout.preferredWidth: 0
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
             }
             GridLayout {
                 columns: 2

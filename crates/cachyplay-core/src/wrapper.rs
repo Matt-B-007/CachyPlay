@@ -217,7 +217,7 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
             plan.env.push((
                 "PROTON_LOG_DIR".into(),
                 dir.to_string_lossy().into_owned(),
-                "Detailed Proton log".into(),
+                "Capture crash details".into(),
             ));
         }
     }
@@ -544,8 +544,11 @@ fn watch_chip(pid: u32, out: std::sync::Arc<std::sync::Mutex<Option<crate::gpus:
             if !crate::gpus::has_both(&gpus) {
                 return;
             }
-            std::thread::sleep(std::time::Duration::from_secs(20));
-            for _ in 0..8 {
+            // Look early too: a game that crashes within seconds should still say which card it
+            // ran on. Then keep looking for a while (a game can move to the card after its
+            // launcher), stopping once it's on the card.
+            for wait in [3, 4, 5, 8, 20, 40, 40, 40, 40, 40, 40] {
+                std::thread::sleep(std::time::Duration::from_secs(wait));
                 if let Some(g) = crate::gpus::chip_in_use(&root, pid, &gpus) {
                     let card = !g.integrated;
                     if let Ok(mut slot) = out.lock() {
@@ -555,7 +558,6 @@ fn watch_chip(pid: u32, out: std::sync::Arc<std::sync::Mutex<Option<crate::gpus:
                         return;
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_secs(40));
             }
         });
 }

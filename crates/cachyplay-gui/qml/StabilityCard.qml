@@ -66,13 +66,17 @@ Card {
                 }
             }
         }
+        // The same three equal columns as the bar, so each label sits under its own part.
         RowLayout {
             Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
             Repeater {
                 model: 3
                 QQC2.Label {
                     required property int index
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    elide: Text.ElideRight
                     text: index < card.done ? "Done" : index === card.done ? (card.live ? "This run" : "Next run") : "To go"
                     color: Colors.muted
                     font.pointSize: Kirigami.Theme.smallFont.pointSize

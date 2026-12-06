@@ -10,7 +10,8 @@ To work out why a game crashes or stutters, CachyPlay reads, on your PC only:
 - **Steam's files**: which games are installed, their launch options and Proton settings, and
   Steam's console logs (when each game started and stopped, and with which options).
 - **The kernel log** (`journalctl -k`): graphics driver errors, such as NVIDIA's Xid messages,
-  and when they happened.
+  and when they happened. For a bug report, also the minute around each remembered crash from an
+  earlier boot.
 - **Games' own logs**: Proton's log when you turn it on, and Unity's Player.log (which graphics
   mode a game really ran in).
 - **Frame-time recordings**, only for games you choose to record: MangoHud writes them while the
@@ -41,7 +42,8 @@ with its box. Nothing is sent: you choose where the report goes.
 
 - Its own settings and records, in `~/.config/cachyplay`, `~/.local/share/cachyplay` and
   `~/.local/state/cachyplay`: the fixes you applied, when each game was started through
-  CachyPlay, your answers to "What happened?", and recordings with their summaries.
+  CachyPlay, your answers to "What happened?", the Proton suggested for each game, a short list of
+  its own updates and rollbacks (for bug reports), and recordings with their summaries.
 - **Steam's launch options**, only for games you turn on, and only when Steam is closed. It keeps
   a backup first, and Undo, turning a game off, "Restore all games" or uninstalling puts them back.
 - Bug reports, only when you ask for one: a zip file on your Desktop.

@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Fix pack
+
+# Publishes the fix files in recipes/ as a signed fix pack between app releases, as a release
+# tagged fixes-N (N from recipes/VERSION; raise it first). CachyPlay picks it up with its daily
+# update check (see crates/cachyplay-core/src/fixpacks.rs). A pack marked as a pre-release only
+# reaches the Beta channel.
+on:
+  workflow_dispatch:
+    inputs:
+      beta_only:
+        description: Beta channel only (pre-release)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fix-pack
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Build, sign and publish the fix pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check every fix file (the app's own quick self-test parses them)
+        run: |
+          cargo build --release --locked -p cachyplay
+          ./target/release/cachyplay --self-test --quick
+
+      - name: Pack and checksum
+        id: pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(tr -d '[:space:]' < recipes/VERSION)
+          case "$n" in ''|*[!0-9]*) echo "recipes/VERSION must be a number"; exit 1 ;; esac
+          tag="fixes-$n"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists: raise the number in recipes/VERSION first."; exit 1
+          fi
+          mkdir -p dist
+          (cd recipes && zip -X -q ../dist/cachyplay-fixes.zip ./*.toml VERSION)
+          (cd dist && sha256sum cachyplay-fixes.zip > SHA256SUMS)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Sign SHA256SUMS (minisign) and check it against both public keys
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          sudo apt-get install -y minisign
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
+          minisign -S -s "$key" -m dist/SHA256SUMS -t "CachyPlay ${{ steps.pack.outputs.tag }}" < /dev/null
+          for k in $(grep -v '^untrusted comment:' packaging/minisign.pub); do
+            minisign -V -P "$k" -m dist/SHA256SUMS -q && ok=1 && break
+          done
+          [ "${ok:-}" = 1 ] || { echo "The signature doesn't match either public key in packaging/minisign.pub."; exit 1; }
+
+      # Draft first, then upload, then publish, as for app releases.
+      - name: Publish (create draft, upload files, publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.pack.outputs.tag }}"
+          pre=""; [ "${{ inputs.beta_only }}" = true ] && pre="--prerelease"
+          gh release create "$tag" --target "$GITHUB_SHA" --draft $pre --latest=false \
+            --title "Fix files $tag" --notes "Fix files only: CachyPlay installs them with its daily update check."
+          gh release upload "$tag" --clobber dist/cachyplay-fixes.zip dist/SHA256SUMS dist/SHA256SUMS.minisig
+          gh release edit "$tag" --draft=false --latest=false

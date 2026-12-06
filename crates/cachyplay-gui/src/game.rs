@@ -3,14 +3,12 @@
 
 use super::*;
 
-#[tauri::command(async)]
 pub(super) fn overview() -> CmdResult<Overview> {
     let p = paths()?;
     let c = ctx(&p);
     Ok(library::overview(&p, c.as_ref().map_err(Clone::clone)))
 }
 
-#[tauri::command(async)]
 pub(super) fn game_detail(app_id: String) -> CmdResult<GameDetail> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -23,7 +21,6 @@ pub(super) fn game_detail(app_id: String) -> CmdResult<GameDetail> {
 
 /// OBS game capture for one game. Turning it on also turns CachyPlay on for the game, since
 /// CachyPlay's launch helper is what starts the game through obs-gamecapture.
-#[tauri::command(async)]
 pub(super) fn set_obs_capture(app_id: String, on: bool) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -59,7 +56,6 @@ pub(super) fn set_obs_capture(app_id: String, on: bool) -> CmdResult<String> {
 }
 
 /// "What happened?" for one start, and/or whether it was online.
-#[tauri::command(async)]
 pub(super) fn set_run_note(
     app_id: String,
     start: String,
@@ -72,20 +68,17 @@ pub(super) fn set_run_note(
 }
 
 /// Record frame times: "next" (the next start only), "every" (every start) or "off".
-#[tauri::command(async)]
 pub(super) fn set_recording(app_id: String, mode: String) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::perf::set_mode(&p, &app_id, &mode).map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command(async)]
 pub(super) fn set_online_only(app_id: String, on: bool) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::notes::set_online_only(&p, &app_id, on).map_err(|e| format!("{e:#}"))
 }
 
 /// "Use the graphics card" for one game (PCs with two graphics chips).
-#[tauri::command(async)]
 pub(super) fn set_prefer_card(app_id: String, on: bool) -> CmdResult<String> {
     let p = paths()?;
     cachyplay_core::gpus::set_prefer_card(&p, &app_id, on).map_err(|e| format!("{e:#}"))?;
@@ -96,7 +89,6 @@ pub(super) fn set_prefer_card(app_id: String, on: bool) -> CmdResult<String> {
     })
 }
 
-#[tauri::command(async)]
 pub(super) fn set_obs_all(on: bool) -> CmdResult<String> {
     let p = paths()?;
     cachyplay_core::obs::set_all(&p, on).map_err(|e| format!("{e:#}"))?;
@@ -108,7 +100,55 @@ pub(super) fn set_obs_all(on: bool) -> CmdResult<String> {
     })
 }
 
-#[tauri::command(async)]
+/// "Back up now" on the game's save backups.
+pub(super) fn backup_saves(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = super::fixes::game_of(&c, &app_id)?;
+    let prefix = cachyplay_core::savebackup::prefix_of(&c, &g)
+        .ok_or("This game has no Windows files yet, so there are no saves to back up.")?;
+    match cachyplay_core::savebackup::backup(&p, &app_id, &prefix, "Backed up by hand")
+        .map_err(|e| format!("{e:#}"))?
+    {
+        Some(b) => Ok(format!(
+            "Backed up {} {} ({}).",
+            b.files,
+            if b.files == 1 { "file" } else { "files" },
+            cachyplay_core::oldlogs::size_text(b.bytes)
+        )),
+        None => Ok("No saves found in the game's Windows user folders.".into()),
+    }
+}
+
+/// "Restore" on one of the game's save backups (what's there now is backed up first).
+pub(super) fn restore_saves(app_id: String, file: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = super::fixes::game_of(&c, &app_id)?;
+    let prefix = cachyplay_core::savebackup::prefix_of(&c, &g)
+        .ok_or("The game has no Windows files to put the saves into yet. Start it once first.")?;
+    let n = cachyplay_core::savebackup::restore(&p, &app_id, &prefix, &file)
+        .map_err(|e| format!("{e:#}"))?;
+    Ok(format!(
+        "Restored {n} {}. What was there before is backed up too.",
+        if n == 1 { "file" } else { "files" }
+    ))
+}
+
+/// A game's Gamescope and upscaler settings, used from its next start.
+pub(super) fn set_display(
+    app_id: String,
+    display: cachyplay_core::gamescope::Display,
+) -> CmdResult<String> {
+    let p = paths()?;
+    cachyplay_core::gamescope::save(&p, &app_id, &display).map_err(|e| format!("{e:#}"))?;
+    Ok(if display.is_default() {
+        "Display settings off. The game starts as it did before.".into()
+    } else {
+        "Saved. It's used from the game's next start.".into()
+    })
+}
+
 pub(super) fn obs_settings() -> CmdResult<serde_json::Value> {
     let p = paths()?;
     let s = cachyplay_core::obs::load(&p);
@@ -120,7 +160,6 @@ pub(super) fn obs_settings() -> CmdResult<serde_json::Value> {
 }
 
 /// Force a game to use another compatibility tool (Proton version). Needs Steam closed.
-#[tauri::command(async)]
 pub(super) fn switch_compat_tool(app_id: String, name: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -140,7 +179,6 @@ pub(super) fn switch_compat_tool(app_id: String, name: String) -> CmdResult<Stri
     ))
 }
 
-#[tauri::command(async)]
 pub(super) fn undo_compat_tool(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -161,7 +199,6 @@ pub(super) struct Live {
     pub(super) ran: Vec<String>,
 }
 
-#[tauri::command(async)]
 pub(super) fn live_status() -> CmdResult<Live> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -174,7 +211,6 @@ pub(super) fn live_status() -> CmdResult<Live> {
 }
 
 /// "Keep this fix in Steam": write the fix into Steam's launch options, CachyPlay off for the game.
-#[tauri::command(async)]
 pub(super) fn keep_in_steam(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -186,7 +222,6 @@ pub(super) fn keep_in_steam(app_id: String) -> CmdResult<String> {
     cachyplay_core::keep::keep_in_steam_here(&c, &g).map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command(async)]
 pub(super) fn undo_keep_in_steam(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -199,7 +234,6 @@ pub(super) fn undo_keep_in_steam(app_id: String) -> CmdResult<String> {
 }
 
 /// "Turn CachyPlay on for new games": names of the games it was just turned on for.
-#[tauri::command(async)]
 pub(super) fn auto_enable_new() -> CmdResult<Vec<String>> {
     let p = paths()?;
     if !update::Settings::load(&p).auto_on_new {
@@ -210,13 +244,11 @@ pub(super) fn auto_enable_new() -> CmdResult<Vec<String>> {
 }
 
 /// A desktop notification (used when a test run reaches its clean-run length).
-#[tauri::command(async)]
 pub(super) fn desktop_notice(title: String, body: String) {
     tray::notify(&title, &body);
 }
 
 /// Save a change to run once Steam closes.
-#[tauri::command(async)]
 pub(super) fn queue_action(action: cachyplay_core::live::Action) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -232,14 +264,12 @@ pub(super) fn queue_action(action: cachyplay_core::live::Action) -> CmdResult<St
     ))
 }
 
-#[tauri::command(async)]
 pub(super) fn cancel_waiting(app_id: String) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::live::cancel(&p, &app_id).map_err(|e| format!("{e:#}"))
 }
 
 /// Ask Steam to quit properly (the same as Steam → Exit).
-#[tauri::command(async)]
 pub(super) fn close_steam() -> CmdResult<String> {
     std::process::Command::new("steam")
         .arg("-shutdown")
@@ -252,7 +282,6 @@ pub(super) fn close_steam() -> CmdResult<String> {
 }
 
 /// Before "Apply now": a game that would be cut off, or downloads that would pause.
-#[tauri::command(async)]
 pub(super) fn steam_busy() -> CmdResult<cachyplay_core::live::SteamBusy> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -261,7 +290,6 @@ pub(super) fn steam_busy() -> CmdResult<cachyplay_core::live::SteamBusy> {
 
 /// "Apply now (restarts Steam)": close Steam, let the waiting changes run (the watcher does that
 /// when Steam closes), then open Steam again.
-#[tauri::command(async)]
 pub(super) fn apply_now() -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -278,7 +306,6 @@ pub(super) fn apply_now() -> CmdResult<String> {
     Ok("Restarting Steam: closing it, making the waiting changes, then opening it again.".into())
 }
 
-#[tauri::command(async)]
 pub(super) fn open_steam() -> CmdResult<String> {
     let started = std::process::Command::new("setsid")
         .args(["-f", "steam"])
@@ -297,7 +324,6 @@ pub(super) fn open_steam() -> CmdResult<String> {
     Ok("Starting Steam.".into())
 }
 
-#[tauri::command(async)]
 pub(super) fn reset_shader_cache(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -315,7 +341,6 @@ pub(super) fn reset_shader_cache(app_id: String) -> CmdResult<String> {
     Ok(format!("Moved {}'s shader cache aside. Steam rebuilds it on the next start (expect a little stutter at first). Undo puts the old one back.", g.name))
 }
 
-#[tauri::command(async)]
 pub(super) fn undo_shader_cache(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -326,7 +351,6 @@ pub(super) fn undo_shader_cache(app_id: String) -> CmdResult<String> {
 }
 
 /// "Try these settings" for one game.
-#[tauri::command(async)]
 pub(super) fn set_your_settings(app_id: String, text: String) -> CmdResult<String> {
     let p = paths()?;
     Ok(match cachyplay_core::fixes::set_your_settings(&p, &app_id, &text).map_err(|e| format!("{e:#}"))? {
@@ -335,7 +359,6 @@ pub(super) fn set_your_settings(app_id: String, text: String) -> CmdResult<Strin
     })
 }
 
-#[tauri::command(async)]
 pub(super) fn set_enabled(app_id: String, enabled: bool) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -350,8 +373,13 @@ pub(super) fn set_enabled(app_id: String, enabled: bool) -> CmdResult<String> {
         match c.apply(&g, &bin).map_err(|e| format!("{e:#}"))? {
             Outcome::AlreadyApplied => Ok(format!("CachyPlay was already on for {}.", g.name)),
             _ => Ok(format!(
-                "CachyPlay is on for {}. Start it from Steam as usual.",
-                g.name
+                "CachyPlay is on for {}. Start it from {} as usual.",
+                g.name,
+                match cachyplay_core::launchers::store_of(&app_id) {
+                    cachyplay_core::launchers::Store::Heroic => "Heroic",
+                    cachyplay_core::launchers::Store::Lutris => "Lutris",
+                    cachyplay_core::launchers::Store::Steam => "Steam",
+                }
             )),
         }
     } else {
@@ -369,6 +397,10 @@ pub(super) fn set_enabled(app_id: String, enabled: bool) -> CmdResult<String> {
                     g.name
                 )
             }
+            Outcome::Restored if cachyplay_core::launchers::is_other(&app_id) => format!(
+                "CachyPlay is off for {}. Your own settings in the launcher were kept.",
+                g.name
+            ),
             Outcome::Restored => format!(
                 "CachyPlay is off for {}. Original launch options restored.",
                 g.name

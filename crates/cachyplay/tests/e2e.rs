@@ -642,6 +642,12 @@ fn switches_a_games_proton_version_and_back() {
         "\"compatibilitytools\"\n{\n\t\"compat_tools\"\n\t{\n\t\t\"GE-Proton11-12\"\n\t\t{\n\t\t\t\"display_name\" \"GE-Proton11-12\"\n\t\t}\n\t}\n}\n",
     )
     .unwrap();
+    // A save in the game's Windows files: switching backs it up first.
+    let save = f.steam_root().join(
+        "steamapps/compatdata/1240440/pfx/drive_c/users/steamuser/Saved Games/Halo/slot1.sav",
+    );
+    fs::create_dir_all(save.parent().unwrap()).unwrap();
+    fs::write(&save, "progress").unwrap();
     let list = ok(cmd(&f, &["proton", "1240440"]).output().unwrap());
     assert!(
         list.contains("Steam's default") && list.contains("GE-Proton11-12"),
@@ -651,6 +657,12 @@ fn switches_a_games_proton_version_and_back() {
         .output()
         .unwrap());
     assert!(o.contains("now uses GE-Proton11-12"), "{o}");
+    let backups: Vec<_> =
+        fs::read_dir(f.home().join(".local/share/cachyplay/save-backups/1240440"))
+            .expect("a save backup was made before switching")
+            .flatten()
+            .collect();
+    assert_eq!(backups.len(), 1);
     let cfg = fs::read_to_string(f.steam_root().join("config/config.vdf")).unwrap();
     assert!(
         cfg.contains("\"CompatToolMapping\"") && cfg.contains("\"GE-Proton11-12\""),
@@ -904,4 +916,89 @@ fn compat_run_starts_the_chosen_proton_through_its_runtime() {
         .map(|e| fs::read_to_string(e.path()).unwrap())
         .expect("launch record");
     assert!(rec.contains("\"tool\": \"GE-Proton11-12\""), "{rec}");
+}
+
+/// Heroic and Lutris put `cachyplay run --app <id> --` in front of the game: the start is recorded
+/// under that game, with the Proton from the command.
+#[test]
+fn heroic_and_lutris_starts_are_recorded_under_their_game() {
+    let _t = shared_turn();
+    let f = FakeSteam::new();
+    let proton = f.home().join("tools/GE-Proton11-16");
+    fs::create_dir_all(&proton).unwrap();
+    let script = proton.join("proton");
+    fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let o = cmd(
+        &f,
+        &[
+            "run",
+            "--app",
+            "heroic-Sugar",
+            "--",
+            script.to_str().unwrap(),
+            "waitforexitandrun",
+            "Hades.exe",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let dir = f.home().join(".local/state/cachyplay/launches");
+    let recs: Vec<_> = fs::read_dir(&dir).unwrap().flatten().collect();
+    assert_eq!(recs.len(), 1);
+    let name = recs[0].file_name().to_string_lossy().into_owned();
+    assert!(name.starts_with("heroic-Sugar-"), "{name}");
+    let text = fs::read_to_string(recs[0].path()).unwrap();
+    assert!(text.contains("\"tool\": \"GE-Proton11-16\""), "{text}");
+}
+
+/// Gamescope from the game's display settings: the game starts inside it, with its options, and
+/// the upscaler switches go into the game's environment.
+#[test]
+fn display_settings_start_the_game_inside_gamescope() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    ok(cmd(&f, &["apply", "1240440"])
+        .env("CACHYPLAY_DEV", "1")
+        .output()
+        .unwrap());
+    let lo = launch_options(&f);
+    let game = fake_game(f.home());
+    let tools = f.home().join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", tools.join("sh")).unwrap();
+    let bin = f.home().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let gs = bin.join("gamescope");
+    // A stand-in that writes down its options (up to "--") and runs the game.
+    fs::write(
+        &gs,
+        "#!/bin/sh\nopts=\"\"\nwhile [ \"$1\" != \"--\" ]; do opts=\"$opts $1\"; shift; done\nshift\necho \"$opts\" > \"$OUT.gamescope\"\nexec \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&gs, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), tools.display());
+    let display = f.home().join(".config/cachyplay/display");
+    fs::create_dir_all(&display).unwrap();
+    fs::write(
+        display.join("1240440.json"),
+        r#"{"gamescope":true,"screen_width":2560,"screen_height":1440,"render_percent":50,"upscale":"nis","fps_limit":60,"dlss_upgrade":true}"#,
+    )
+    .unwrap();
+    let (code, out) = steam_launch(&f, &lo, &game, &[("PATH", &path)]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("args:-nosplash"),
+        "the game still got its options: {out}"
+    );
+    assert!(out.contains("nvapi:1"), "Newest DLSS turns NVAPI on: {out}");
+    let opts = fs::read_to_string(f.home().join("game-output.gamescope"))
+        .expect("started inside gamescope");
+    assert_eq!(opts.trim(), "-W 2560 -H 1440 -w 1280 -h 720 -F nis -r 60");
 }

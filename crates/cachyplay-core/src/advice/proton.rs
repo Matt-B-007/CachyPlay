@@ -106,6 +106,21 @@ pub(crate) fn compat_suggestion(
     // How to switch. A game set to CachyPlay in Steam switches from its next start, with Steam
     // open; picking another Proton in Steam would take it off CachyPlay, so that isn't offered.
     let switch_steps = |display: &str| -> Vec<String> {
+        match crate::launchers::store_of(&ev.app_id) {
+            crate::launchers::Store::Heroic => {
+                return vec![
+                    format!("Press Switch below: CachyPlay sets {display} in Heroic's settings for the game, from its next start. Undo puts the previous one back."),
+                    format!("Or in Heroic: open {}'s Settings → Wine → Wine version → pick {display}.", ev.game_name),
+                ];
+            }
+            crate::launchers::Store::Lutris => {
+                return vec![format!(
+                    "In Lutris: right-click {} → Configure → Runner options → Wine version → pick {display} (Lutris lists the Protons in Steam's compatibility tools folder).",
+                    ev.game_name
+                )];
+            }
+            crate::launchers::Store::Steam => {}
+        }
         if ev.on_compat_tool {
             return vec![format!(
                 "Press Switch below. {} is set to CachyPlay in Steam, so it starts on {display} next time, with Steam open. Undo puts it back.",
@@ -316,7 +331,10 @@ pub(crate) fn compat_suggestion(
             why,
             steps: switch_steps(&next.display),
             priority: if long_shot { 55 } else { 22 },
-            switch_tool: Some((*next).clone()),
+            // Lutris's Wine version is changed in Lutris: no Switch button there.
+            switch_tool: (!crate::launchers::is_other(&ev.app_id)
+                || crate::launchers::can_switch(&ev.app_id))
+            .then(|| (*next).clone()),
             ..Default::default()
         })
     } else if failed.len() >= 2 {

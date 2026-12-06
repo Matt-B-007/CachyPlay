@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! CachyPlay desktop app. A thin Tauri shell: every command calls into `cachyplay-core`.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! CachyPlay desktop app. A Qt/Kirigami window over a thin Rust layer: every command calls into
+//! `cachyplay-core`, through `bridge` (the one object QML talks to) and `dispatch`.
 
 use cachyplay_core::library::{self, GameDetail, Overview};
 use cachyplay_core::manage::{touched_accounts, Ctx, Outcome};
@@ -12,8 +12,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::Emitter;
 
+mod bridge;
+mod dispatch;
+mod pad;
+mod qtapp;
+mod shell;
+mod single;
 mod tray;
 
 mod app;
@@ -59,12 +64,10 @@ fn facts() -> &'static Facts {
 
 static LAST_CRASH: Mutex<Option<cachyplay_core::crash::LastCrash>> = Mutex::new(None);
 
-#[tauri::command]
 fn last_crash() -> Option<cachyplay_core::crash::LastCrash> {
     LAST_CRASH.lock().ok().and_then(|c| c.clone())
 }
 
-#[tauri::command]
 fn dismiss_crash() {
     if let Ok(mut c) = LAST_CRASH.lock() {
         *c = None;
@@ -72,7 +75,6 @@ fn dismiss_crash() {
 }
 
 /// Errors in the window itself (window.onerror) go into CachyPlay's log.
-#[tauri::command(async)]
 fn log_ui_error(message: String) {
     if let Ok(p) = paths() {
         let msg: String = message.chars().take(2000).collect();
@@ -80,48 +82,11 @@ fn log_ui_error(message: String) {
     }
 }
 
-/// The window's files, all built into the program (checked by `--self-test --quick`).
-const WINDOW_FILES: [&str; 17] = [
-    "index.html",
-    "tokens.css",
-    "style.css",
-    "js/core.js",
-    "js/rail.js",
-    "js/game.js",
-    "js/overview.js",
-    "js/perf.js",
-    "js/home.js",
-    "js/fixes.js",
-    "js/actions.js",
-    "js/live.js",
-    "js/report.js",
-    "js/updates.js",
-    "js/settings.js",
-    "js/menus.js",
-    "js/main.js",
-];
-
-/// The window's scripts (ui/js), in the order index.html loads them, for the tests.
-#[cfg(test)]
-const SCRIPTS: [(&str, &str); 14] = [
-    ("js/core.js", include_str!("../ui/js/core.js")),
-    ("js/rail.js", include_str!("../ui/js/rail.js")),
-    ("js/game.js", include_str!("../ui/js/game.js")),
-    ("js/overview.js", include_str!("../ui/js/overview.js")),
-    ("js/perf.js", include_str!("../ui/js/perf.js")),
-    ("js/home.js", include_str!("../ui/js/home.js")),
-    ("js/fixes.js", include_str!("../ui/js/fixes.js")),
-    ("js/actions.js", include_str!("../ui/js/actions.js")),
-    ("js/live.js", include_str!("../ui/js/live.js")),
-    ("js/report.js", include_str!("../ui/js/report.js")),
-    ("js/updates.js", include_str!("../ui/js/updates.js")),
-    ("js/settings.js", include_str!("../ui/js/settings.js")),
-    ("js/menus.js", include_str!("../ui/js/menus.js")),
-    ("js/main.js", include_str!("../ui/js/main.js")),
-];
+/// The window's QML files, all built into the program (checked by `--self-test --quick`).
+const WINDOW_FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/window_files.rs"));
 
 /// `cachyplay-gui --version`, `--self-test [--quick]`: answered without opening a window.
-fn answer_flags(context: &tauri::Context) -> Option<i32> {
+fn answer_flags() -> Option<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version") {
         println!("cachyplay-gui {}", cachyplay_core::VERSION);
@@ -144,15 +109,9 @@ fn answer_flags(context: &tauri::Context) -> Option<i32> {
             return Some(1);
         }
     };
-    for page in WINDOW_FILES {
-        if context
-            .assets()
-            .get(&tauri::utils::assets::AssetKey::from(page))
-            .is_none()
-        {
-            eprintln!("[FAIL] the window's {page} is missing from this build");
-            return Some(1);
-        }
+    if let Some(f) = qtapp::missing_window_files().first() {
+        eprintln!("[FAIL] the window's {f} is missing from this build");
+        return Some(1);
     }
     lines.push("Window files built in".into());
     for l in lines {
@@ -169,7 +128,7 @@ fn answer_flags(context: &tauri::Context) -> Option<i32> {
 
 /// Logging out, shutting down or `kill` send SIGTERM/SIGHUP/SIGINT: close normally (removing the
 /// running marker) instead of being cut off, so the next start doesn't say it closed unexpectedly.
-fn close_on_signals(app: tauri::AppHandle) {
+fn close_on_signals() {
     use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
     let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGHUP, SIGINT]) else {
         return;
@@ -181,15 +140,28 @@ fn close_on_signals(app: tauri::AppHandle) {
                 if let Ok(p) = paths() {
                     cachyplay_core::crash::clean_exit(&p);
                 }
-                app.exit(0);
+                single::release();
+                shell::quit();
+                // The window normally closes at once; don't hang on if it can't.
+                std::thread::sleep(Duration::from_secs(3));
+                std::process::exit(0);
             }
         });
 }
 
+/// `--check-window`: open the window, go through every page once, and close (scripts/check.sh
+/// runs it with the demo games and fails on any QML error it prints).
+static WINDOW_CHECK: AtomicBool = AtomicBool::new(false);
+
 fn main() {
-    let context = tauri::generate_context!();
-    if let Some(code) = answer_flags(&context) {
+    if let Some(code) = answer_flags() {
         std::process::exit(code);
+    }
+    let checking = std::env::args().any(|a| a == "--check-window");
+    WINDOW_CHECK.store(checking, Ordering::Relaxed);
+    // A second start brings the open window to the front instead.
+    if !checking && single::hand_over() {
+        return;
     }
     if let Ok(p) = Paths::from_env() {
         // Before anything writes to the settings folder: a new install has none yet.
@@ -207,123 +179,43 @@ fn main() {
         }
         cachyplay_core::housekeeping::protect_settings(&p);
         cachyplay_core::install::refresh_menu_entries(&p);
-    }
-    let app = tauri::Builder::default()
-        // Must be first: a second launch hands over to this window and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            tray::show_window(app);
-        }))
-        .register_asynchronous_uri_scheme_protocol("cover", |_ctx, request, responder| {
-            let path = request.uri().path().to_string();
-            std::thread::spawn(move || responder.respond(cover_response(&path)));
-        })
-        .setup(|app| {
-            // By now a second launch has handed over and exited, so this is the copy that stays.
-            if let Ok(p) = paths() {
-                cachyplay_core::crash::claim(&p, std::path::Path::new("/proc"));
-            }
-            close_on_signals(app.handle().clone());
-            if let Ok(p) = paths() {
-                if update::Settings::load_read_only(&p).tray {
-                    if let Err(e) = tray::apply(app.handle(), true) {
-                        cachyplay_core::logging::write(&p, &format!("tray: {e}"));
-                    }
-                }
-            }
-            let handle = app.handle().clone();
-            std::thread::Builder::new()
-                .name("watcher".into())
-                .spawn(move || watch(handle))?;
-            Ok(())
-        })
-        .on_window_event(|_w, event| {
-            if let tauri::WindowEvent::Focused(f) = event {
-                FOCUSED.store(*f, Ordering::Relaxed);
-                if *f {
-                    CHECK_NOW.store(true, Ordering::Relaxed);
-                }
-            }
-        })
-        .invoke_handler(tauri::generate_handler![
-            report_header,
-            report_folders,
-            whats_new,
-            app_info,
-            skip_version,
-            quit_app,
-            set_visible,
-            last_crash,
-            dismiss_crash,
-            log_ui_error,
-            overview,
-            game_detail,
-            set_enabled,
-            set_prefer_card,
-            live_status,
-            queue_action,
-            keep_in_steam,
-            undo_keep_in_steam,
-            auto_enable_new,
-            desktop_notice,
-            cancel_waiting,
-            close_steam,
-            steam_busy,
-            apply_now,
-            open_steam,
-            set_your_settings,
-            reset_shader_cache,
-            undo_change,
-            try_again,
-            undo_shader_cache,
-            set_run_note,
-            set_online_only,
-            set_recording,
-            switch_compat_tool,
-            undo_compat_tool,
-            set_obs_capture,
-            set_obs_all,
-            obs_settings,
-            create_report,
-            open_folder,
-            restore_all,
-            uninstall,
-            install_self,
-            update_status,
-            set_channel,
-            dismiss_notice,
-            show_dismissed_notices,
-            compat_tool_state,
-            set_compat_tool,
-            install_update,
-            roll_back,
-            restart_app,
-            saved_reports,
-            game_insights,
-            fix_it,
-            set_verdict,
-            pc_check,
-            delete_proton_logs,
-            self_test,
-            reset_prefix,
-            undo_prefix_reset,
-            delete_kept_prefixes,
-            protondb_rating,
-            app_settings,
-            set_app_setting,
-            desktop_theme,
-            tray_library,
-            open_url,
-            apply_fix,
-            game_settings_all,
-            export_settings
-        ])
-        .build(context)
-        .expect("error while starting CachyPlay");
-    app.run(|_app, event| {
-        if let tauri::RunEvent::Exit = event {
-            if let Ok(p) = Paths::from_env() {
-                cachyplay_core::crash::clean_exit(&p);
+        cachyplay_core::crash::claim(&p, std::path::Path::new("/proc"));
+        let settings = update::Settings::load_read_only(&p);
+        // Big-screen mode: everything one and a half times the size (read when Qt starts).
+        if settings.big_screen && std::env::var_os("QT_SCALE_FACTOR").is_none() {
+            std::env::set_var("QT_SCALE_FACTOR", "1.5");
+        }
+        if settings.tray && !checking {
+            if let Err(e) = tray::apply(true) {
+                cachyplay_core::logging::write(&p, &format!("tray: {e}"));
             }
         }
-    });
+    }
+    if !checking {
+        single::listen();
+    }
+    close_on_signals();
+    let _ = std::thread::Builder::new()
+        .name("watcher".into())
+        .spawn(watch);
+    pad::start();
+    let code = qtapp::ffi::run_window();
+    if let Ok(p) = Paths::from_env() {
+        cachyplay_core::crash::clean_exit(&p);
+        if code == 3 {
+            cachyplay_core::logging::write(
+                &p,
+                "the window couldn't be loaded (is Kirigami installed?)",
+            );
+        }
+    }
+    if !checking {
+        single::release();
+    }
+    if shell::RESTART.load(Ordering::Relaxed) {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).spawn();
+        }
+    }
+    std::process::exit(code);
 }

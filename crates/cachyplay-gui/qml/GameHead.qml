@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import CachyPlay
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+
+// The top of a game: cover, name, status chip, what to do now, what it runs on, and the
+// CachyPlay switch (the one way to turn CachyPlay on or off for a game).
+RowLayout {
+    id: head
+    property var d: null
+    property var listed: null
+    property var ins: null
+    readonly property var s: d ? d.summary : listed
+    readonly property string appId: listed ? listed.app_id : ""
+    readonly property var sum: ins ? ins.summary : null
+    readonly property var p: ins ? ins.progress : null
+    readonly property var rating: { void App.rev; return App.protondb[appId] || null }
+    readonly property string label: { void App.rev; return d ? App.stageLabel(appId) : "" }
+    readonly property string chipLight: label ? App.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
+    readonly property int playing: { void App.rev; return App.livePlaying(appId) }
+    readonly property bool testing: App.testingStage(p)
+    spacing: Kirigami.Units.gridUnit
+
+    CoverArt {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 7
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 10.5
+        Layout.alignment: Qt.AlignTop
+        appId: head.appId
+        name: head.s ? head.s.name : ""
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignTop
+        spacing: Kirigami.Units.largeSpacing
+        Kirigami.Heading {
+            text: head.s ? Words.possessives(head.s.name) : ""
+            level: 1
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            Pill {
+                tint: Colors.light(head.chipLight)
+                strong: true
+                text: head.label || (head.listed ? Words.statusText(head.listed) : "")
+            }
+            Pill { visible: Words.storeTag(head.appId) !== ""; text: Words.storeTag(head.appId) }
+            Pill { visible: head.playing >= 0; tint: Colors.good; text: "Playing now" }
+            CButton {
+                visible: !!head.rating
+                flat: true
+                text: head.rating ? "ProtonDB: " + head.rating.tier : ""
+                tip: head.rating ? head.rating.meaning + " (" + head.rating.reports + " reports on ProtonDB)" : ""
+                run: () => App.openUrl(head.rating.url)
+            }
+        }
+
+        // The one sentence under the title: what to do now.
+        ColumnLayout {
+            visible: !!head.ins && !!head.d && !!head.sum
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            Para { say: head.nextText(); visible: say !== "" }
+            WhyNote {
+                visible: head.testing && head.playing < 0
+                summary: head.p ? "Why " + Words.duration(head.p.needed_secs) + "?" : ""
+                body: head.p ? (head.p.needed_why || "A clean run is " + head.p.needed_text + ".") : ""
+            }
+            CButton {
+                visible: head.offerTurnOn()
+                text: "Turn on CachyPlay"
+                run: () => App.setEnabled(head.appId, true)
+            }
+        }
+
+        RowLayout {
+            visible: !!head.ins && !!head.d
+            spacing: Kirigami.Units.largeSpacing
+            Layout.fillWidth: true
+            Para {
+                muted: true
+                small: true
+                Layout.fillWidth: false
+                say: head.ins && head.d ? (App.setupLine(head.ins) || App.headFacts(head.d, head.ins)) : ""
+            }
+            // "Unity 6", "Godot 4.3": the engine found in the game's files. Click for what that
+            // means for launch options.
+            QQC2.ToolButton {
+                id: engine
+                readonly property var e: head.ins ? head.ins.engine : null
+                visible: !!e
+                icon.name: "cpu"
+                text: e ? (e.version ? e.name + " " + e.version : e.name) : ""
+                display: QQC2.AbstractButton.TextBesideIcon
+                Accessible.name: "Engine: " + text
+                onClicked: enginePop.open()
+                QQC2.Popup {
+                    id: enginePop
+                    y: engine.height
+                    width: Kirigami.Units.gridUnit * 20
+                    padding: Kirigami.Units.largeSpacing
+                    contentItem: ColumnLayout {
+                        Para { say: engine.e ? engine.e.about : "" }
+                        Para { say: "Found from the game's files."; muted: true }
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true }
+        }
+    }
+
+    SwitchCard {
+        visible: !!head.d
+        Layout.alignment: Qt.AlignTop
+        d: head.d
+    }
+
+    function offerTurnOn() {
+        if (!d || !sum || playing >= 0 || testing) return false
+        if (p && p.stage === "works_with_fix") return false
+        if (d.summary.enabled || ["grey", "green"].indexOf(sum.light) < 0) return false
+        const canTurnOn = !App.editBlocked() || (App.overview.steam && App.overview.steam.can_queue)
+        return canTurnOn && !!App.overview.installed_cli
+    }
+
+    function nextText() {
+        if (!d || !sum) return ""
+        const sm = d.summary
+        if (playing >= 0) {
+            const mins = Math.max(0, Math.round(playing / 60))
+            if (testing && !p.playing_counts) return "Playing now, " + mins + " min in. " + Words.notCountingText(sm) + "."
+            if (testing) {
+                return playing >= p.needed_secs
+                    ? "Playing now, " + mins + " min in. This run is clean: it counts once you quit."
+                    : "Playing now, " + mins + " min in. Keep playing: " + Math.ceil((p.needed_secs - playing) / 60) + " more min and this run counts."
+            }
+            return "Playing now, " + mins + " min in."
+        }
+        if (testing) {
+            const left = Math.max(1, 3 - p.clean_runs)
+            const dur = Words.duration(p.needed_secs)
+            return "Play " + dur + " without a crash" + (left === 1 ? " once more" : ", " + left + " more times (about " + Words.duration(left * p.needed_secs) + " of play)") + ", and the fix is confirmed."
+        }
+        if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place."
+        if (!sm.enabled && ["grey", "green"].indexOf(sum.light) >= 0)
+            return offerTurnOn() ? "Turn it on and CachyPlay watches every start for crashes." : "Nothing to do."
+        if (["grey", "green"].indexOf(sum.light) >= 0) return "Nothing to do. CachyPlay checks every start."
+        return sum.todo || sum.what
+    }
+}

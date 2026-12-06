@@ -3,7 +3,6 @@ target/
 *.tar.zst
 packaging/*/src/
 packaging/*/pkg/
-crates/cachyplay-gui/gen/
 
 # Secrets: never commit these (added by StowLock)
 .env

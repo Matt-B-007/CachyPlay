@@ -102,7 +102,8 @@ pub struct Manifest {
     pub files: Vec<PathBuf>,
 }
 
-/// The app's ID (tauri.conf.json "identifier"): the name Wayland knows the window by.
+/// The app's ID (the window's desktop file name, set in cpp/app.cpp): the name Wayland knows the
+/// window by.
 pub const APP_ID: &str = "io.github.matt-b-007.cachyplay";
 
 pub fn desktop_entry(gui: &Path) -> String {

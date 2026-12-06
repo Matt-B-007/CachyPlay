@@ -72,7 +72,7 @@ fn newest_in(dir: &Path) -> (u128, usize) {
 }
 
 fn sessions_fingerprint(ctx: &Ctx) -> u128 {
-    let sessions = ctx.steam.sessions();
+    let sessions = ctx.sessions();
     let mut h: u128 = sessions.len() as u128;
     for s in sessions.iter().rev().take(5) {
         h = h

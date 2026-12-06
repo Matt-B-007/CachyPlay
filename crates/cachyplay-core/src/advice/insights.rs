@@ -608,11 +608,16 @@ pub fn apply_suggestion(
     let label = fix.label.clone();
     crate::fixes::apply(&ctx.paths, &game.app_id, fix)?;
     Ok(if turned_on {
-        format!("Turned CachyPlay on for {} and applied \"{label}\". Start the game from Steam to try it.", game.name)
+        format!(
+            "Turned CachyPlay on for {} and applied \"{label}\". Start the game from {} to try it.",
+            game.name,
+            crate::launchers::launcher_name(&game.app_id)
+        )
     } else {
         format!(
-            "Applied \"{label}\" to {}. Start the game from Steam to try it.",
-            game.name
+            "Applied \"{label}\" to {}. Start the game from {} to try it.",
+            game.name,
+            crate::launchers::launcher_name(&game.app_id)
         )
     })
 }

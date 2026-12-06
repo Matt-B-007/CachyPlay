@@ -205,15 +205,9 @@ build_from_source() {
     missing=""
     have cargo || missing="$missing rust"
     have cc || missing="$missing base-devel"
-    have pkg-config || missing="$missing pkgconf"
-    if have pkg-config; then
-        pkg-config --exists webkit2gtk-4.1 2>/dev/null || missing="$missing webkit2gtk-4.1"
-        pkg-config --exists librsvg-2.0 2>/dev/null || missing="$missing librsvg"
-        pkg-config --exists openssl 2>/dev/null || missing="$missing openssl"
-    else
-        missing="$missing webkit2gtk-4.1 librsvg openssl"
-    fi
-    have xdotool || missing="$missing xdotool"
+    # The window is built against Qt 6 (qmake6 finds it; qmlcachegen compiles the screens).
+    { have qmake6 || [ -x /usr/lib/qt6/bin/qmake ]; } || missing="$missing qt6-base"
+    [ -x /usr/lib/qt6/qmlcachegen ] || [ -x /usr/lib/qt6/bin/qmlcachegen ] || have qmlcachegen || missing="$missing qt6-declarative"
     if [ -n "$missing" ]; then
         say "These build tools are needed:$missing"
         have pacman || die "Install them with your package manager, then run this again."
@@ -228,13 +222,34 @@ build_from_source() {
         # rustup is installed but has no toolchain yet.
         { have rustup && rustup default stable >&2; } || die "Rust isn't set up. Run: rustup default stable"
     fi
+    [ -n "${QMAKE:-}" ] || { have qmake6 && export QMAKE=qmake6; } || export QMAKE=/usr/lib/qt6/bin/qmake
     (cd "$src" && cargo build --release --locked -p cachyplay -p cachyplay-gui >&2) ||
         die "The build failed. Save the output above and report it on GitHub."
     echo "$src/target/release"
 }
 
+# The window needs Qt Quick, KDE's Kirigami and Plasma's control style (Breeze). Plasma has
+# them already; other desktops may not.
+window_libs() {
+    need=""
+    qml=/usr/lib/qt6/qml
+    [ -d "$qml/QtQuick/Controls" ] || need="$need qt6-declarative"
+    [ -d "$qml/org/kde/kirigami" ] || need="$need kirigami"
+    [ -d "$qml/org/kde/desktop" ] || need="$need qqc2-desktop-style"
+    [ -e /usr/lib/qt6/plugins/imageformats/libqsvg.so ] || need="$need qt6-svg"
+    [ -n "$need" ] || return 0
+    say "The CachyPlay window needs:$need"
+    if have pacman && ask "Install them now with pacman? (asks for your password)"; then
+        # shellcheck disable=SC2086
+        sudo pacman -S --needed $need >&2 || warn "pacman couldn't install them. The window won't open until they're installed: sudo pacman -S --needed$need"
+    else
+        warn "The window won't open until they're installed: sudo pacman -S --needed$need (the cachyplay command works without them)."
+    fi
+}
+
 finish() {
     from="$1"
+    window_libs
     say "Installing"
     # Keep the "installed to" line; drop the tips meant for running `cachyplay install` by hand.
     "$from/cachyplay" install | grep -v -e "delete the downloaded file" -e "^Tip:" >&2

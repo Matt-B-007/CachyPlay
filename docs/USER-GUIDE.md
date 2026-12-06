@@ -97,6 +97,67 @@ or the game's server.
 personal details taken out. Attach it wherever you ask for help: the game's Steam discussions, the
 developer's Discord, or NVIDIA's Linux forum.
 
+## Heroic and Lutris games
+
+Games installed with Heroic (Epic, GOG, Amazon and games you added) and Lutris show in the game
+list with a **Heroic** or **Lutris** tag, next to your Steam games.
+
+- **Turning CachyPlay on** puts it in front of the game the way each launcher allows: Heroic's
+  wrapper setting for the game, Lutris's command prefix
+  (Configure → System options). Wrappers or a prefix you had stay, after CachyPlay. Nothing waits
+  for Steam. In Heroic, open the game's settings once first, so Heroic writes them.
+- **Starts and crashes** are recorded by CachyPlay itself (there's no Steam log for these games),
+  with the Wine or Proton they ran on, so the status, crash matching, fixes and bug reports work as
+  for Steam games.
+- **Switching Proton**: for Heroic games, **Switch** sets it in Heroic's settings for the game, with
+  Undo. For Lutris, the suggestion says where to pick it in Lutris.
+- Start the game from its launcher as usual.
+
+## Gamescope and upscaling
+
+The game's Setup tab has **Gamescope and upscaling**:
+
+- **Gamescope** runs the game in its own window. It can draw the game smaller (77%, 67% or 50% of
+  your screen) and upscale it with FSR, NIS, sharp pixels or smooth scaling, cap the frame rate,
+  turn on HDR, and go fullscreen. It needs `gamescope` (`sudo pacman -S --needed gamescope`); until
+  it's installed the game starts without it, and the PC check says so.
+- **Upscaling through Proton**: FSR for games without an upscaler of their own (set a lower
+  resolution in the game, fullscreen; GE-Proton or proton-cachyos), the newest DLSS on NVIDIA, and
+  FSR 4 on AMD Radeon RX 9000.
+
+Each is used from the next start and can be turned off the same way. Start the game while
+CachyPlay is on for it.
+
+## Using a controller
+
+Whenever a controller is connected, it moves around the whole window: the D-pad or left stick moves
+to the nearest button in that direction, **A** chooses, **B** goes back or closes what's open. Inside
+a dialog, a menu, Notices or Settings it stays there.
+
+| Button | Does |
+| --- | --- |
+| A / B | Choose / back or close |
+| X / Y | Library / report a problem |
+| LB / RB | Previous / next game |
+| LT / RT | Previous / next tab on a game |
+| Start / Back | Settings / Notices |
+
+Turn it off in Settings › Appearance. Big-screen mode there makes everything larger, for a TV (it takes effect when CachyPlay restarts).
+
+## Save backups
+
+The game's Setup tab lists **Save backups**: copies of the saves in the game's Windows files
+(Documents, Saved Games, AppData; caches left out). CachyPlay makes one before resetting the game's
+Windows files and before switching its Proton, and **Back up now** makes one any time. **Restore**
+puts one back after backing up what's there now. The newest five per game are kept.
+
+## Fix-file updates
+
+Fix files can be updated between CachyPlay versions: with the daily update check, CachyPlay
+downloads a newer signed fix pack from GitHub and checks its signature and checksum before using it.
+An app update with newer fix files always wins over a downloaded pack. Settings › Updates shows
+which fix files are in use.
+
 ## PC check
 
 Settings › PC check looks for the things that most often stop games on Linux, with a command to
@@ -115,10 +176,9 @@ Use the graphics card and OBS game capture work the same.
 
 ## Tray icon
 
-Settings › General › tray shows CachyPlay's status in the system tray. It needs
-libayatana-appindicator; if that isn't installed, Settings says so under the checkbox with a **Copy
-command** button (`sudo pacman -S libayatana-appindicator`), and the icon appears by itself once
-it's installed. Until then CachyPlay uses desktop notifications.
+Settings › General › tray shows CachyPlay's status in the system tray. It uses Plasma's own
+tray (StatusNotifierItem), so nothing extra needs installing. If no tray is running, CachyPlay uses
+desktop notifications instead.
 
 ## Notices
 

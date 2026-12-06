@@ -35,7 +35,7 @@ That's it. It downloads the newest ready-made build from GitHub Releases, checks
 
 **From the zip instead:** on GitHub click **Code → Download ZIP**, extract it, right-click inside the folder → **Open Terminal Here**, and run `sh install.sh`. If no ready-made build of that version is on GitHub yet, it builds CachyPlay on your PC (after asking to install the build tools with pacman). Then you can delete the folder.
 
-Installer options: `--beta`, `--version X`, `--from-source`, `--no-launch`, `--uninstall`. The desktop app needs WebKitGTK (`webkit2gtk-4.1`), which CachyOS installs with most desktops.
+Installer options: `--beta`, `--version X`, `--from-source`, `--no-launch`, `--uninstall`. The desktop app is a Qt/Kirigami window: it needs `qt6-declarative`, `kirigami`, `qqc2-desktop-style` and `qt6-svg`, which KDE Plasma already has (the installer offers to install them on other desktops).
 
 ## Use
 
@@ -61,7 +61,7 @@ At the top right: the update button (only when there's an update), **Help (?)** 
 
 **Keyboard:** Ctrl+K searches everything (games, fixes, settings and actions), Ctrl+, opens Settings, **?** lists the shortcuts, F1 opens Help, **/** searches games, Esc goes back, Ctrl+Q quits.
 
-**Tray icon (optional):** turn it on in Settings › General. It's lit while a game runs, has a red badge when CachyPlay is off for the game you're playing, an amber dot while a fix is being tested, a change waits for Steam or an update is ready, a red dot after a crash, and is grey when Steam isn't found. It needs `libayatana-appindicator` (`sudo pacman -S libayatana-appindicator`). With the tray off, a crash while CachyPlay is in the background shows a desktop notification.
+**Tray icon (optional):** turn it on in Settings › General. It's lit while a game runs, has a red badge when CachyPlay is off for the game you're playing, an amber dot while a fix is being tested, a change waits for Steam or an update is ready, a red dot after a crash, and is grey when Steam isn't found. It uses Plasma's own tray, so nothing extra is needed. With the tray off, a crash while CachyPlay is in the background shows a desktop notification.
 
 From a terminal: `cachyplay doctor` or `cachyplay --self-test` (PC check and self-test; `--self-test --quick` only checks CachyPlay itself starts), `cachyplay --report`, `cachyplay --update`, `cachyplay --rollback`, `cachyplay --uninstall`, `cachyplay try <appid> "SETTINGS"`, `cachyplay suggest <appid>`, `cachyplay fix <appid> <fix>`, `cachyplay reset-prefix <appid> [--undo | --delete-kept]`, `cachyplay card <appid> on|off`, `cachyplay report <appid>`.
 
@@ -202,7 +202,7 @@ Still to check once per release on a real PC:
 ## Build from source
 
 ```bash
-sudo pacman -S --needed rust webkit2gtk-4.1   # build dependencies on CachyOS / Arch
+sudo pacman -S --needed rust qt6-base qt6-declarative kirigami qqc2-desktop-style qt6-svg   # build dependencies on CachyOS / Arch
 cargo test --workspace
 cargo build --workspace --release             # target/release/cachyplay and cachyplay-gui
 ```
@@ -211,7 +211,7 @@ cargo build --workspace --release             # target/release/cachyplay and cac
 | --- | --- |
 | `crates/cachyplay-core` | All logic: Steam files, snapshots, fix files, launch wrapper, bug reports |
 | `crates/cachyplay` | Command-line tool and the launch wrapper Steam calls |
-| `crates/cachyplay-gui` | Desktop app (Tauri 2, plain HTML/CSS/JS in `ui/`) |
+| `crates/cachyplay-gui` | Desktop app: a Qt 6 / Kirigami window (QML in `qml/`) over a cxx-qt bridge to the core |
 
 **Releasing:** bump `version` in `Cargo.toml` and push to `main`. GitHub runs the tests and, if they pass, tags and publishes the release by itself. See [RELEASING.md](RELEASING.md).
 
@@ -221,13 +221,13 @@ The desktop app is a separate program on purpose: the launch wrapper runs before
 
 | Version | Focus |
 | --- | --- |
-| **v0.1.0** | Desktop app, command-line tool, core engine; 5 tested fix files |
-| v0.2.0 | Signed fix-file updates, one-click crash fixes, Proton manager, save backups |
-| v0.3.0 | Hardware-aware fixes, driver-vs-game crash triage, pre-flight checks |
-| v1.0.0 | Heroic and Lutris, gamepad navigation, Gamescope and upscaler options |
+| **v0.1.0 betas** | Desktop app, command-line tool, core engine; one-click crash fixes; Proton handling; driver-vs-game crash triage; PC check |
+| **v0.1.0-beta.38** | Everything planned for 1.0, in one beta to test: Heroic and Lutris, Gamescope and upscalers, controller navigation, signed fix-file updates, save backups |
+| **v0.1.0-beta.39** | The desktop app moves to Qt/Kirigami (Plasma's own toolkit, orange accent), with a transparent logo and Blender-rendered artwork |
+| v1.0.0 | The same, once it's been tested on real PCs (more than one GPU vendor) and the fix files are tested |
 
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). Releases up to and including v0.1.0-beta.18 were MIT and stay MIT. Every source file carries an `SPDX-License-Identifier: GPL-3.0-or-later` line.
 
-Bundled third-party files keep their own licences: the Inter and JetBrains Mono fonts are under the SIL Open Font License (`crates/cachyplay-gui/ui/fonts/OFL-*.txt`), and the Lucide icons under the ISC licence (`crates/cachyplay-gui/ui/icons-license/LICENSE-Lucide.txt`). All Rust dependencies are checked to be GPL-3.0-compatible with `cargo deny check licenses` (part of `scripts/check.sh`).
+The window uses the desktop's own fonts and Breeze icons, so no third-party fonts or icons are bundled. The artwork (covers for games without one, the Library banner, the About strip) is rendered in Blender from the scenes in `assets/renders/` and is part of CachyPlay (GPL-3.0-or-later). All Rust dependencies are checked to be GPL-3.0-compatible with `cargo deny check licenses` (part of `scripts/check.sh`).

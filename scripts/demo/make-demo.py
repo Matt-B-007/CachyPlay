@@ -20,6 +20,7 @@ Then start the window with the command it prints. The games, matching the design
   The Witcher 3       not set up; played for 70 hours last spring, before Steam's log (Working).
   Stardew Valley      not set up; opened once for 4 minutes (Started, not sure yet).
   DOOM Eternal, Hades: not set up, never played (Other games).
+  Hades (Heroic, Epic) and Celeste (Lutris, Linux version): from the other launchers, not played.
 """
 
 import json
@@ -209,6 +210,14 @@ def main():
         for a in GAMES
     )
     write(STEAM / f"userdata/{ACCOUNT}/config/localconfig.vdf", '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n' + apps + "\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n")
+
+    # A Heroic game (Epic, through Legendary) with its own settings, and a Lutris game.
+    heroic = HOME / ".config/heroic"
+    jwrite(heroic / "legendaryConfig/legendary/installed.json", {"Sugar": {"app_name": "Sugar", "title": "Hades", "install_path": str(HOME / "Games/Heroic/Hades"), "platform": "Windows"}})
+    jwrite(heroic / "GamesConfig/Sugar.json", {"Sugar": {"wrapperOptions": [], "winePrefix": str(HOME / "Games/Heroic/Prefixes/Hades"), "wineVersion": {"bin": str(STEAM / "compatibilitytools.d/GE-Proton11-12-x86_64/proton"), "name": "Proton - GE-Proton11-12", "type": "proton"}}, "version": "v0", "explicit": True})
+    write(HOME / "Games/Heroic/Hades/x64/Hades.exe", "")
+    write(HOME / ".local/share/lutris/games/celeste-1712345678.yml", f"game:\n  exe: {HOME}/Games/celeste/Celeste\n  working_dir: {HOME}/Games/celeste\n")
+    write(HOME / "Games/celeste/Celeste", "")
 
     # Steam's console log: every start and stop, oldest first.
     events = []

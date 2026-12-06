@@ -90,6 +90,8 @@ pub enum InstallKind {
 pub struct Steam {
     pub root: PathBuf,
     pub kind: InstallKind,
+    /// The home folder Steam was found in: Heroic and Lutris games are found there too.
+    pub home: PathBuf,
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +145,7 @@ impl Steam {
                 return Ok(Steam {
                     root,
                     kind: InstallKind::Native,
+                    home: home.to_path_buf(),
                 });
             }
         }
@@ -151,6 +154,7 @@ impl Steam {
             return Ok(Steam {
                 root: flatpak,
                 kind: InstallKind::Flatpak,
+                home: home.to_path_buf(),
             });
         }
         bail!("Steam was not found in {}", home.display())
@@ -272,7 +276,15 @@ impl Steam {
         out
     }
 
+    /// Every installed game: Steam's, then Heroic's and Lutris's.
     pub fn games(&self) -> Vec<Game> {
+        let mut games = self.steam_games();
+        games.extend(crate::launchers::games(&self.home));
+        games
+    }
+
+    /// Steam's own installed games.
+    pub fn steam_games(&self) -> Vec<Game> {
         let mut games = Vec::new();
         for lib in self.library_folders() {
             let Ok(rd) = fs::read_dir(lib.join("steamapps")) else {
@@ -309,6 +321,11 @@ impl Steam {
     /// The compatibility tool chosen for a game in Steam (e.g. "proton_experimental"),
     /// or None when Steam's default is used.
     pub fn compat_tool(&self, app_id: &str) -> Option<String> {
+        // Heroic and Lutris games: the Wine or Proton their launcher runs them with.
+        if crate::launchers::is_other(app_id) {
+            return crate::launchers::find(&self.home, app_id)
+                .and_then(|o| crate::launchers::tool(&o));
+        }
         self.compat_mapping().get(app_id).cloned()
     }
 
@@ -395,6 +412,19 @@ impl Steam {
 
     /// The game's Proton prefix, if it runs through Proton.
     pub fn compatdata(&self, game: &Game) -> Option<PathBuf> {
+        if crate::launchers::is_other(&game.app_id) {
+            // Heroic and Lutris keep the Wine prefix itself; Steam's compatdata holds it in pfx/.
+            return crate::launchers::find(&self.home, &game.app_id)
+                .and_then(|o| crate::launchers::prefix(&o))
+                .map(|p| {
+                    if p.ends_with("pfx") {
+                        p.parent().map(Path::to_path_buf).unwrap_or(p)
+                    } else {
+                        p
+                    }
+                })
+                .filter(|p| p.is_dir());
+        }
         let p = game.library.join("steamapps/compatdata").join(&game.app_id);
         p.is_dir().then_some(p)
     }
@@ -426,7 +456,10 @@ impl Steam {
     }
 
     pub fn find_game(&self, app_id: &str) -> Option<Game> {
-        self.games().into_iter().find(|g| g.app_id == app_id)
+        if crate::launchers::is_other(app_id) {
+            return crate::launchers::find(&self.home, app_id).map(|o| o.game);
+        }
+        self.steam_games().into_iter().find(|g| g.app_id == app_id)
     }
 }
 
@@ -516,6 +549,7 @@ mod tests {
         let steam = Steam {
             root: dir.clone(),
             kind: InstallKind::Native,
+            home: dir.clone(),
         };
         let log = dir.join("logs/console-linux.txt");
         let add = "[2026-11-25 19:20:06] Game process added : AppID 5335510 \"/x/proton\" waitforexitandrun\n";

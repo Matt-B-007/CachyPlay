@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import CachyPlay
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+
+// A game's page: the header with the CachyPlay switch, the progress track, and the tabs.
+QQC2.ScrollView {
+    id: view
+    objectName: "gameView"
+    contentWidth: availableWidth
+    readonly property var d: { void App.rev; return App.detail }
+    readonly property var listed: { void App.rev; return App.gameById(App.selected) }
+    readonly property var ins: { void App.rev; return App.insightsFor(App.selected) }
+    readonly property bool ready: !!d && !!d.summary
+    readonly property var notices: { void App.rev; return App.banners().filter(b => !b.noticeOnly) }
+    readonly property var tabs: [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]]
+
+    function nextTab(step) {
+        const i = tabs.findIndex(t => t[0] === App.tab)
+        App.tab = tabs[(i + step + tabs.length) % tabs.length][0]
+        App.touch()
+    }
+
+    // Opening another game starts at the top.
+    Connections {
+        target: App
+        function onSelectedChanged() { view.contentItem.contentY = 0 }
+    }
+
+    ColumnLayout {
+        width: view.availableWidth
+        spacing: Kirigami.Units.gridUnit
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.gridUnit
+            spacing: Kirigami.Units.gridUnit
+
+            Repeater {
+                model: view.notices
+                Banner { required property var modelData; notice: modelData }
+            }
+
+            Para {
+                visible: !!view.d && !!view.d.error
+                say: view.d && view.d.error ? view.d.error : ""
+            }
+
+            GameHead {
+                id: head
+                visible: !!view.listed
+                Layout.fillWidth: true
+                d: view.ready ? view.d : null
+                listed: view.listed
+                ins: view.ins
+            }
+
+            TrackView {
+                visible: view.ready && !!view.ins
+                Layout.fillWidth: true
+                d: view.ready ? view.d : null
+                ins: view.ins
+            }
+
+            QQC2.TabBar {
+                id: tabBar
+                visible: view.ready
+                objectName: "tabs"
+                Layout.fillWidth: true
+                currentIndex: Math.max(0, view.tabs.findIndex(t => t[0] === App.tab))
+                Repeater {
+                    model: view.tabs
+                    QQC2.TabButton {
+                        required property var modelData
+                        objectName: "tab-" + modelData[0]
+                        readonly property var list: { void App.rev; return App.suggestionsFor(App.selected) }
+                        text: modelData[1] + (modelData[0] === "fixes" && list && list.length && App.needsFixing(App.selected) ? "  " + list.length : "")
+                        onClicked: { App.tab = modelData[0]; App.touch() }
+                    }
+                }
+                Keys.onLeftPressed: view.nextTab(-1)
+                Keys.onRightPressed: view.nextTab(1)
+            }
+
+            Loader {
+                visible: view.ready
+                Layout.fillWidth: true
+                active: view.ready
+                sourceComponent: App.tab === "fixes" ? fixesTab : App.tab === "settings" ? setupTab : App.tab === "history" ? historyTab : overviewTab
+            }
+
+            // Loading: the outlines of what's coming.
+            Repeater {
+                model: view.ready ? 0 : 2
+                Card { Layout.preferredHeight: Kirigami.Units.gridUnit * 6; QQC2.BusyIndicator { running: true } }
+            }
+        }
+    }
+
+    Component { id: overviewTab; OverviewTab { d: view.d; ins: view.ins } }
+    Component { id: fixesTab; FixesTab { d: view.d; ins: view.ins } }
+    Component { id: setupTab; SetupTab { d: view.d; ins: view.ins } }
+    Component { id: historyTab; HistoryTab { d: view.d; ins: view.ins } }
+}

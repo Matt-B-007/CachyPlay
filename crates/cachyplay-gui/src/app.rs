@@ -8,7 +8,6 @@ pub(super) static NEW_INSTALL: AtomicBool = AtomicBool::new(false);
 /// Set once at start: the version used before this one, if CachyPlay was just updated.
 pub(super) static UPDATED_FROM: OnceLock<Option<String>> = OnceLock::new();
 
-#[tauri::command]
 pub(super) fn app_info() -> serde_json::Value {
     serde_json::json!({
         "new_install": NEW_INSTALL.load(Ordering::Relaxed),
@@ -18,11 +17,11 @@ pub(super) fn app_info() -> serde_json::Value {
         "repo_private": true,
         // The window writes times the way the core does: 12- or 24-hour from the system's language.
         "hour12": cachyplay_core::clock::uses_12_hour(),
+        "window_check": WINDOW_CHECK.load(Ordering::Relaxed),
     })
 }
 
 /// "What's new" in this version, from the changelog built into the app.
-#[tauri::command]
 pub(super) fn whats_new() -> String {
     update::whats_new(
         include_str!("../../../CHANGELOG.md"),
@@ -31,7 +30,6 @@ pub(super) fn whats_new() -> String {
 }
 
 /// "Skip this version" (or None to stop skipping).
-#[tauri::command(async)]
 pub(super) fn skip_version(tag: Option<String>) -> CmdResult<()> {
     let p = paths()?;
     let mut s = update::Settings::load(&p);
@@ -40,13 +38,11 @@ pub(super) fn skip_version(tag: Option<String>) -> CmdResult<()> {
 }
 
 /// Ctrl+Q: close normally.
-#[tauri::command]
-pub(super) fn quit_app(app: tauri::AppHandle) {
-    app.exit(0);
+pub(super) fn quit_app() {
+    crate::shell::quit();
 }
 
 /// Open a folder in the file manager.
-#[tauri::command(async)]
 pub(super) fn open_folder(path: String) -> CmdResult<()> {
     let p = PathBuf::from(&path);
     let dir = if p.is_dir() {
@@ -115,18 +111,15 @@ pub(super) fn has_compat_switches(p: &Paths) -> bool {
     std::fs::read_dir(p.data.join("compat-tool")).is_ok_and(|mut d| d.next().is_some())
 }
 
-#[tauri::command(async)]
 pub(super) fn restore_all() -> CmdResult<Vec<String>> {
     restore_everything(&paths()?)
 }
 
-#[tauri::command(async)]
 pub(super) fn game_settings_all() -> CmdResult<Vec<cachyplay_core::keep::GameSettings>> {
     let p = paths()?;
     Ok(cachyplay_core::keep::all(&ctx(&p)?))
 }
 
-#[tauri::command(async)]
 pub(super) fn export_settings() -> CmdResult<String> {
     let p = paths()?;
     let games = cachyplay_core::keep::all(&ctx(&p)?);
@@ -139,7 +132,6 @@ pub(super) fn export_settings() -> CmdResult<String> {
     Ok(file.display().to_string())
 }
 
-#[tauri::command(async)]
 pub(super) fn uninstall(
     remove_backups: bool,
     keep_settings: bool,
@@ -219,7 +211,6 @@ pub(super) fn uninstall(
 }
 
 /// Install a downloaded copy (this GUI + the `cachyplay` command next to it) into ~/.local/bin.
-#[tauri::command(async)]
 pub(super) fn install_self() -> CmdResult<String> {
     let p = paths()?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;

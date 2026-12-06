@@ -195,6 +195,11 @@ pub fn in_runtime(tool: &Tool) -> bool {
 
 /// Force `app_id` to use `tool`. Remembers what it was before, for undo.
 pub fn switch(ctx: &Ctx, app_id: &str, tool: &Tool) -> Result<()> {
+    // A different Proton can upgrade the game's Windows files in ways the old one can't read
+    // back: back up the saves first.
+    if let Some(g) = ctx.steam.find_game(app_id) {
+        crate::savebackup::before_change(ctx, &g, &format!("Before switching to {}", tool.display));
+    }
     if via_cachyplay(ctx, app_id) {
         crate::compattool::choose(&ctx.paths, app_id, &tool.name)?;
         let _ = crate::tries::record_on(
@@ -205,12 +210,20 @@ pub fn switch(ctx: &Ctx, app_id: &str, tool: &Tool) -> Result<()> {
         );
         return Ok(());
     }
-    ctx.require_editable()?;
-    let previous = ctx.steam.compat_tool(app_id);
-    write_mapping(ctx, app_id, &tool.name)?;
+    // Heroic: its own setting for the game, saved whole for Undo; no Steam restart involved.
+    let previous = if crate::launchers::is_other(app_id) {
+        let o = crate::launchers::find(&ctx.steam.home, app_id)
+            .context("That game isn't installed any more")?;
+        Some(format!("json:{}", crate::launchers::set_tool(&o, tool)?))
+    } else {
+        ctx.require_editable()?;
+        let previous = ctx.steam.compat_tool(app_id);
+        write_mapping(ctx, app_id, &tool.name)?;
+        previous
+    };
     let p = undo_path(ctx, app_id);
     let mut rec: UndoRecord = read_json(&p).unwrap_or(UndoRecord {
-        previous,
+        previous: previous.clone(),
         set: String::new(),
         at: None,
     });
@@ -252,11 +265,22 @@ pub fn undo(ctx: &Ctx, app_id: &str) -> Result<()> {
         let _ = crate::tries::record_off(&ctx.paths, app_id, &format!("proton:{}", had.0), None);
         return Ok(());
     }
-    ctx.require_editable()?;
     let p = undo_path(ctx, app_id);
     let rec: UndoRecord =
         read_json(&p).context("CachyPlay hasn't changed this game's compatibility tool")?;
-    write_mapping(ctx, app_id, rec.previous.as_deref().unwrap_or(""))?;
+    if crate::launchers::is_other(app_id) {
+        let o = crate::launchers::find(&ctx.steam.home, app_id)
+            .context("That game isn't installed any more")?;
+        let prev = rec
+            .previous
+            .as_deref()
+            .and_then(|x| x.strip_prefix("json:"))
+            .unwrap_or("null");
+        crate::launchers::restore_tool(&o, prev)?;
+    } else {
+        ctx.require_editable()?;
+        write_mapping(ctx, app_id, rec.previous.as_deref().unwrap_or(""))?;
+    }
     fs::remove_file(&p)?;
     let _ = crate::tries::record_off(&ctx.paths, app_id, &format!("proton:{}", rec.set), None);
     Ok(())

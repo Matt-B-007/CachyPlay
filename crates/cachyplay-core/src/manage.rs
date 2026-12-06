@@ -134,6 +134,19 @@ impl Ctx {
         self.steam.localconfig_path(&self.account.account_id)
     }
 
+    /// Game starts: Steam's log, plus CachyPlay's own records of Heroic and Lutris starts (Steam
+    /// doesn't see those).
+    pub fn sessions(&self) -> Vec<crate::crashmatch::Session> {
+        let mut s = self.steam.sessions();
+        s.extend(
+            crate::crashmatch::sessions_from_launches(&crate::evidence::all_launches(&self.paths))
+                .into_iter()
+                .filter(|x| crate::launchers::is_other(&x.app_id)),
+        );
+        s.sort_by_key(|x| x.start);
+        s
+    }
+
     pub(crate) fn require_editable(&self) -> Result<()> {
         if self.steam.kind == steam::InstallKind::Flatpak {
             bail!("Flatpak Steam isn't supported yet in CachyPlay 0.1.0. Nothing was changed.");
@@ -220,6 +233,16 @@ impl Ctx {
 
     /// Add the CachyPlay launch wrapper to a game.
     pub fn apply(&self, game: &Game, bin: &Path) -> Result<Outcome> {
+        // Heroic and Lutris: their own wrapper setting, no need for Steam to be closed.
+        if crate::launchers::is_other(&game.app_id) {
+            let o = crate::launchers::find(&self.steam.home, &game.app_id)
+                .with_context(|| format!("{} isn't installed", game.name))?;
+            return Ok(if crate::launchers::turn_on(&o, bin)? {
+                Outcome::Applied
+            } else {
+                Outcome::AlreadyApplied
+            });
+        }
         self.require_editable()?;
         let current = self.launch_options(&game.app_id)?;
         let current_str = current.clone().unwrap_or_default();
@@ -258,6 +281,15 @@ impl Ctx {
 
     /// Remove CachyPlay from a game, restoring the original launch options when possible.
     pub fn undo(&self, app_id: &str) -> Result<Outcome> {
+        if crate::launchers::is_other(app_id) {
+            let o = crate::launchers::find(&self.steam.home, app_id)
+                .context("That game isn't installed any more")?;
+            return Ok(if crate::launchers::turn_off(&o)? {
+                Outcome::Restored
+            } else {
+                Outcome::NothingToUndo
+            });
+        }
         self.require_editable()?;
         let current = self.launch_options(app_id)?.unwrap_or_default();
         let log = self.change_log(app_id);
@@ -345,6 +377,19 @@ impl Ctx {
     }
 
     pub fn status(&self, game: &Game) -> Result<Status> {
+        if crate::launchers::is_other(&game.app_id) {
+            let on = crate::launchers::find(&self.steam.home, &game.app_id)
+                .is_some_and(|o| crate::launchers::is_on(&o));
+            return Ok(Status {
+                app_id: game.app_id.clone(),
+                applied: on,
+                via_compat_tool: false,
+                user_options: String::new(),
+                edited_since: false,
+                tweaks: detect_file_tweaks(&game.install_dir),
+                launch_options: String::new(),
+            });
+        }
         let lo = self.launch_options(&game.app_id)?.unwrap_or_default();
         let ours = self
             .change_log(&game.app_id)

@@ -147,7 +147,13 @@ impl Recipe {
 /// Find the recipe for a game: a local override in `~/.config/cachyplay/recipes/` wins,
 /// then downloaded recipes, then the ones bundled in the binary.
 pub fn find(app_id: &str, config_dir: &Path, data_recipes: &Path) -> Result<Option<Recipe>> {
-    for dir in [config_dir.join("recipes"), data_recipes.to_path_buf()] {
+    // Your own fix files first; then a downloaded fix pack, only while it's newer than the fix
+    // files built in (an app update with newer ones wins); then the built-in ones.
+    let mut dirs = vec![config_dir.join("recipes")];
+    if crate::fixpacks::downloaded_in_use(data_recipes) {
+        dirs.push(data_recipes.to_path_buf());
+    }
+    for dir in dirs {
         let p = dir.join(format!("{app_id}.toml"));
         if p.is_file() {
             let text = fs::read_to_string(&p)?;
@@ -301,6 +307,8 @@ pub struct Plan {
     pub game_performance: bool,
     /// Start the game through obs-gamecapture (set by the wrapper from your OBS setting, not by fix files).
     pub obs_capture: bool,
+    /// Start the game inside Gamescope with these options (from the game's display settings).
+    pub gamescope: Vec<String>,
     pub applied: Vec<String>,
     pub skipped: Vec<String>,
     pub min_runtime_secs: u64,

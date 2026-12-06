@@ -269,7 +269,7 @@ pub fn sessions_from_launches(records: &[LaunchRecord]) -> Vec<Session> {
                 start,
                 end,
                 source: "CachyPlay",
-                tool: None,
+                tool: r.tool.clone(),
                 settings: vec![],
                 args: vec![],
             })

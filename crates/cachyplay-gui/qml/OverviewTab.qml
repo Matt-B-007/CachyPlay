@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import CachyPlay
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+
+// The Overview tab: questions first, then Stability and Performance (every game has both), then
+// the latest starts. A broken game also gets the brief with "Fix it", and Up next / Ruled out; a
+// working game keeps "Keep in Steam". Nothing is said twice.
+ColumnLayout {
+    id: tab
+    property var d: null
+    property var ins: null
+    readonly property var s: d.summary
+    readonly property string appId: s.app_id
+    readonly property var list: ins ? ins.suggestions || [] : []
+    readonly property var p: ins ? ins.progress : null
+    readonly property bool hasSummary: !!ins && !!ins.summary
+    readonly property bool broken: hasSummary && App.needsAction(ins)
+    readonly property bool working: { void App.rev; return App.isWorking(appId) }
+    readonly property var pv: (ins && ins.performance) || { available: false, mode: "off", recordings: [] }
+    // While a crash is being dealt with, performance waits: one line instead of a card.
+    readonly property bool slimPerf: !!p && ["testing", "seems_to_work", "not_working"].indexOf(p.stage) >= 0
+                                     && !(pv.recordings || []).length && pv.mode === "off"
+    spacing: Kirigami.Units.gridUnit
+
+    Card {
+        visible: !tab.hasSummary
+        Para { muted: true; say: !tab.ins ? "Loading…" : (tab.ins.error || "CachyPlay couldn't read this game's history.") }
+    }
+
+    // "Did it help?" for each fix applied since the last start.
+    Repeater {
+        model: tab.working ? [] : tab.list.filter(x => x.ask_verdict)
+        Card {
+            required property var modelData
+            lead: true
+            title: "Did \"" + modelData.title + "\" help?"
+            Para { muted: true; say: "You've played " + tab.s.name + " since you applied it." }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                CButton { kind: "primary"; text: "Yes, it works now"; run: () => App.setVerdict(tab.appId, modelData.id, true) }
+                CButton { text: "No, still broken"; run: () => App.setVerdict(tab.appId, modelData.id, false) }
+            }
+        }
+    }
+
+    // Heads-up fixes CachyPlay offers before anything goes wrong.
+    Repeater {
+        model: tab.list.filter(x => x.heads_up && x.status === "new")
+        Card {
+            required property var modelData
+            lead: true
+            title: modelData.title
+            Repeater { model: modelData.why; Para { required property var modelData; muted: true; say: modelData } }
+            Para { visible: !tab.s.enabled; say: "The CachyPlay switch for this game must be on for it to be used." }
+            RowLayout {
+                CButton { kind: "primary"; text: "Turn on Direct3D 12"; enabled: !App.busy; run: () => App.applyFix(tab.appId, modelData.id) }
+                Para { muted: true; small: true; say: "You can undo it on the Fixes tab." }
+            }
+        }
+    }
+
+    // A short start right after a change: was it the change, or did you just close it?
+    Card {
+        id: askCard
+        readonly property var ask: tab.p ? tab.p.ask : null
+        visible: !!ask
+        lead: true
+        title: ask ? tab.s.name + " closed after " + Words.duration(ask.secs) + ". What happened?" : ""
+        Para { muted: true; say: askCard.ask ? askCard.ask.when + ", right after \"" + askCard.ask.after + "\" went on. Your answer decides whether this start counts against that change. Older starts can be answered in History." : "" }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            CButton { text: "It crashed"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "crash") }
+            CButton { text: "The screen stayed black"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "black_screen") }
+            CButton { text: "I closed it myself"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "quit") }
+            CButton { text: "Something else"; run: () => { App.openRuns[tab.p.ask.start] = true; App.tab = "history"; App.touch() } }
+        }
+    }
+
+    // "CachyPlay changed 2 things for this game. See or undo."
+    RowLayout {
+        id: changedLine
+        readonly property var items: tab.ins ? (tab.ins.applied || []).filter(it => !it.temporary) : []
+        visible: items.length > 0
+        spacing: Kirigami.Units.largeSpacing
+        Kirigami.Icon { source: "checkmark"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth; color: Colors.good }
+        QQC2.Label { text: "CachyPlay changed " + (changedLine.items.length === 1 ? "1 thing" : changedLine.items.length + " things") + " for this game." }
+        NavLink { text: "See or undo"; run: () => { App.tab = "fixes"; App.touch() } }
+    }
+
+    BriefCard { visible: tab.broken; d: tab.d; ins: tab.ins }
+
+    GridLayout {
+        visible: tab.broken && (upNext.visible || ruledOut.visible)
+        Layout.fillWidth: true
+        columns: width > Kirigami.Units.gridUnit * 40 ? 2 : 1
+        columnSpacing: Kirigami.Units.gridUnit
+        rowSpacing: Kirigami.Units.gridUnit
+        UpNextCard { id: upNext; d: tab.d; ins: tab.ins; Layout.alignment: Qt.AlignTop }
+        RuledOutCard { id: ruledOut; ins: tab.ins; Layout.alignment: Qt.AlignTop }
+    }
+
+    GridLayout {
+        visible: tab.hasSummary
+        Layout.fillWidth: true
+        columns: !tab.slimPerf && width > Kirigami.Units.gridUnit * 40 ? 2 : 1
+        columnSpacing: Kirigami.Units.gridUnit
+        rowSpacing: Kirigami.Units.gridUnit
+        StabilityCard { d: tab.d; ins: tab.ins; Layout.fillHeight: true; Layout.alignment: Qt.AlignTop }
+        PerformanceCard { visible: !tab.slimPerf; d: tab.d; ins: tab.ins; Layout.fillHeight: true; Layout.alignment: Qt.AlignTop }
+    }
+
+    // "Stutters? Record the next start" while a crash is being dealt with.
+    RowLayout {
+        visible: tab.hasSummary && tab.slimPerf
+        spacing: Kirigami.Units.smallSpacing
+        Kirigami.Icon { source: "office-chart-line"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
+        QQC2.Label { text: "Stutters?" }
+        NavLink { visible: tab.pv.available; text: "Record the next start"; run: () => App.setRecording(tab.appId, "next") }
+        QQC2.Label { visible: !tab.pv.available; color: Colors.muted; text: "Install MangoHud to record a start:" }
+        CodeText { visible: !tab.pv.available; text: "sudo pacman -S mangohud"; Layout.fillWidth: false; implicitWidth: Kirigami.Units.gridUnit * 13 }
+    }
+
+    // "Keep in Steam" for a game that works with a fix CachyPlay adds.
+    Card {
+        id: keepCard
+        readonly property var home: tab.p && tab.p.stage === "works_with_fix" ? App.fixHome(tab.d, tab.ins) : null
+        visible: !!home
+        lead: true
+        GridLayout {
+            Layout.fillWidth: true
+            columns: width > Kirigami.Units.gridUnit * 30 ? 2 : 1
+            columnSpacing: Kirigami.Units.gridUnit
+            FixHomeBlock { d: tab.d; home: keepCard.home || ({}); Layout.alignment: Qt.AlignTop }
+            KeepBlock { d: tab.d; home: keepCard.home || ({}); Layout.alignment: Qt.AlignTop }
+        }
+    }
+
+    // The latest starts.
+    Card {
+        id: recent
+        visible: tab.hasSummary
+        readonly property var items: tab.ins ? (tab.ins.timeline || []).slice(0, 4) : []
+        RowLayout {
+            Layout.fillWidth: true
+            Kirigami.Heading { text: "Recent starts"; level: 3; Layout.fillWidth: true }
+            NavLink { text: "All starts in History"; run: () => { App.tab = "history"; App.touch() } }
+        }
+        Repeater {
+            model: recent.items
+            RowLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.largeSpacing
+                QQC2.Label { text: Words.when(modelData.kind === "run" ? modelData.start : modelData.at); color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+                Para { say: modelData.text }
+                Para {
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                    muted: true
+                    say: modelData.kind === "run" ? Words.recentDetail(modelData) : modelData.what === "fix" ? "Applied by CachyPlay" : ""
+                }
+            }
+        }
+        Para { visible: recent.items.length === 0; muted: true; say: "No starts yet." }
+    }
+
+    // This game next to games that run fine on the same PC.
+    CompareCard {
+        visible: tab.broken && !!tab.ins && !!tab.ins.working && tab.ins.working.length > 0 && tab.ins.summary.light === "red"
+        ins: tab.ins
+    }
+}

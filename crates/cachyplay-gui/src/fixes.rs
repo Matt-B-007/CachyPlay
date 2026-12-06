@@ -5,26 +5,20 @@ use super::*;
 
 /* ---------- suggested fixes ---------- */
 
-#[tauri::command]
-pub(super) async fn apply_fix(app_id: String, id: String) -> CmdResult<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = paths()?;
-        let c = ctx(&p)?;
-        let g = c
-            .steam
-            .find_game(&app_id)
-            .ok_or_else(|| format!("Game {app_id} is not installed"))?;
-        let bin = library::installed_cli(&p);
-        cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
-            .map_err(|e| format!("{e:#}"))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(super) fn apply_fix(app_id: String, id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = c
+        .steam
+        .find_game(&app_id)
+        .ok_or_else(|| format!("Game {app_id} is not installed"))?;
+    let bin = library::installed_cli(&p);
+    cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
+        .map_err(|e| format!("{e:#}"))
 }
 
 /// Undo one applied change, saying why: "worse" or "didnt_help" rule it out for this game,
 /// "testing" doesn't.
-#[tauri::command(async)]
 pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -85,7 +79,6 @@ pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResu
 }
 
 /// "Try again": offer a ruled-out change once more.
-#[tauri::command(async)]
 pub(super) fn try_again(app_id: String, id: String) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::tries::try_again(&p, &app_id, &id).map_err(|e| format!("{e:#}"))
@@ -99,45 +92,43 @@ pub(super) fn game_of(c: &Ctx, app_id: &str) -> CmdResult<cachyplay_core::steam:
         .ok_or_else(|| format!("Game {app_id} is not installed"))
 }
 
-#[tauri::command]
-pub(super) async fn game_insights(app_id: String) -> CmdResult<cachyplay_core::advice::Insights> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = paths()?;
-        let c = ctx(&p)?;
-        let g = game_of(&c, &app_id)?;
-        Ok(cachyplay_core::advice::insights(&c, &g))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(super) fn game_insights(app_id: String) -> CmdResult<cachyplay_core::advice::Insights> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = game_of(&c, &app_id)?;
+    Ok(cachyplay_core::advice::insights(&c, &g))
 }
 
 /// "Fix it": apply the suggestion the summary picked (a fix or a Proton switch).
-#[tauri::command]
-pub(super) async fn fix_it(app_id: String) -> CmdResult<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = paths()?;
-        let c = ctx(&p)?;
-        let g = game_of(&c, &app_id)?;
-        let ins = cachyplay_core::advice::insights(&c, &g);
-        let Some(id) = ins.summary.fix_id.clone() else {
-            return Err("There's nothing CachyPlay can change with one click for this game right now.".into());
-        };
-        let s = ins.suggestions.iter().find(|s| s.id == id).ok_or("That suggestion is gone; refresh and try again.")?;
-        if let Some(tool) = &s.switch_tool {
-            cachyplay_core::compat::switch(&c, &app_id, tool).map_err(|e| format!("{e:#}"))?;
-            return Ok(format!("Switched {} to {}. Start it from Steam to try it; CachyPlay will ask if it worked.", g.name, tool.display));
-        }
-        let bin = library::installed_cli(&p);
-        cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
-            .map(|m| format!("{m} CachyPlay will ask if it worked after you play."))
-            .map_err(|e| format!("{e:#}"))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(super) fn fix_it(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = game_of(&c, &app_id)?;
+    let ins = cachyplay_core::advice::insights(&c, &g);
+    let Some(id) = ins.summary.fix_id.clone() else {
+        return Err(
+            "There's nothing CachyPlay can change with one click for this game right now.".into(),
+        );
+    };
+    let s = ins
+        .suggestions
+        .iter()
+        .find(|s| s.id == id)
+        .ok_or("That suggestion is gone; refresh and try again.")?;
+    if let Some(tool) = &s.switch_tool {
+        cachyplay_core::compat::switch(&c, &app_id, tool).map_err(|e| format!("{e:#}"))?;
+        return Ok(format!(
+            "Switched {} to {}. Start it from Steam to try it; CachyPlay will ask if it worked.",
+            g.name, tool.display
+        ));
+    }
+    let bin = library::installed_cli(&p);
+    cachyplay_core::advice::apply_suggestion(&c, &g, &id, bin.as_deref())
+        .map(|m| format!("{m} CachyPlay will ask if it worked after you play."))
+        .map_err(|e| format!("{e:#}"))
 }
 
 /// The answer to "Did it work?".
-#[tauri::command(async)]
 pub(super) fn set_verdict(app_id: String, id: String, worked: bool) -> CmdResult<String> {
     let p = paths()?;
     cachyplay_core::fixes::set_verdict(&p, &app_id, &id, worked).map_err(|e| format!("{e:#}"))?;
@@ -148,7 +139,6 @@ pub(super) fn set_verdict(app_id: String, id: String, worked: bool) -> CmdResult
     })
 }
 
-#[tauri::command(async)]
 pub(super) fn pc_check() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
     let p = paths()?;
     let libraries = ctx(&p)
@@ -157,11 +147,14 @@ pub(super) fn pc_check() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
     let mut checks =
         cachyplay_core::pccheck::pc_checks(&cachyplay_core::pccheck::Root::system(), &libraries);
     checks.extend(cachyplay_core::oldlogs::check(&p.home));
+    checks.extend(cachyplay_core::gamescope::check(
+        &p,
+        cachyplay_core::gamescope::installed(),
+    ));
     Ok(checks)
 }
 
 /// "Delete them" on the PC check's old Proton logs (the window asks first).
-#[tauri::command(async)]
 pub(super) fn delete_proton_logs() -> CmdResult<String> {
     let p = paths()?;
     let (freed, failed) = cachyplay_core::oldlogs::delete(&p.home);
@@ -175,12 +168,10 @@ pub(super) fn delete_proton_logs() -> CmdResult<String> {
     }
 }
 
-#[tauri::command(async)]
 pub(super) fn self_test() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
     Ok(cachyplay_core::pccheck::self_test(&paths()?))
 }
 
-#[tauri::command(async)]
 pub(super) fn reset_prefix(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -189,7 +180,6 @@ pub(super) fn reset_prefix(app_id: String) -> CmdResult<String> {
     Ok(format!("{}'s Windows files were set aside. Steam makes fresh ones the next time you start it. Undo puts the old ones back.", g.name))
 }
 
-#[tauri::command(async)]
 pub(super) fn undo_prefix_reset(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -198,7 +188,6 @@ pub(super) fn undo_prefix_reset(app_id: String) -> CmdResult<String> {
     Ok(format!("Put {}'s earlier Windows files back.", g.name))
 }
 
-#[tauri::command(async)]
 pub(super) fn delete_kept_prefixes(app_id: String) -> CmdResult<String> {
     let p = paths()?;
     let c = ctx(&p)?;
@@ -211,18 +200,13 @@ pub(super) fn delete_kept_prefixes(app_id: String) -> CmdResult<String> {
     ))
 }
 
-#[tauri::command]
-pub(super) async fn protondb_rating(app_id: String) -> CmdResult<Option<serde_json::Value>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = paths()?;
-        if !update::Settings::load(&p).protondb {
-            return Ok(None);
-        }
-        Ok(cachyplay_core::protondb::rating(&p, &app_id).map(|r| {
+pub(super) fn protondb_rating(app_id: String) -> CmdResult<Option<serde_json::Value>> {
+    let p = paths()?;
+    if !update::Settings::load(&p).protondb {
+        return Ok(None);
+    }
+    Ok(cachyplay_core::protondb::rating(&p, &app_id).map(|r| {
             serde_json::json!({"tier": r.tier, "trending": r.trending, "reports": r.reports, "meaning": r.meaning(),
                 "url": format!("https://www.protondb.com/app/{app_id}")})
         }))
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }

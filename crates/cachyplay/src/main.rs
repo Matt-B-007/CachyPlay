@@ -171,11 +171,13 @@ fn main() -> ExitCode {
         return ExitCode::from(code.clamp(0, 255) as u8);
     }
     if args.get(1).is_some_and(|a| a == "run") {
-        let rest: Vec<OsString> = args[2..]
-            .iter()
-            .skip_while(|a| *a == "--")
-            .cloned()
-            .collect();
+        let mut rest: &[OsString] = &args[2..];
+        // Heroic and Lutris say which game: `cachyplay run --app heroic-Sugar -- <command>`.
+        if rest.first().is_some_and(|a| a == "--app") && rest.len() >= 2 {
+            std::env::set_var(cachyplay_core::wrapper::APP_ENV, &rest[1]);
+            rest = &rest[2..];
+        }
+        let rest: Vec<OsString> = rest.iter().skip_while(|a| *a == "--").cloned().collect();
         return run_wrapper(rest);
     }
     match real_main(standard_flags(args)) {

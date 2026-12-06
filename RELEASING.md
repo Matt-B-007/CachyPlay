@@ -54,10 +54,8 @@ don't fail it, and are checked again whenever dependencies are updated:
 
 | Library | Warning | Comes from | What we'd do |
 |---|---|---|---|
-| chrono | unmaintained (RUSTSEC-2026-0543) | Listed in Cargo.lock only, as an optional dependency of serde_with (via Tauri). Never compiled: `cargo tree -i chrono --target all` prints nothing. CachyPlay moved to jiff in beta.20 | Nothing to do; it goes when Tauri's serde_with drops it |
-| zbus_names, zvariant, zvariant_derive | unmaintained (RUSTSEC-2026-0370/0371/0372) | tauri-plugin-single-instance (via zbus 5) | Update the plugin when it moves off them |
-| glib | unsound iterator (RUSTSEC-2024-0429) | GTK 0.18, used by Tauri | Fixed when Tauri moves to newer GTK bindings; CachyPlay doesn't use that iterator |
-| proc-macro-error | unmaintained (RUSTSEC-2024-0370) | GTK 0.18 build macros, used by Tauri | Same as glib (build time only) |
+| zbus_names, zvariant, zvariant_derive | unmaintained (RUSTSEC-2026-0370/0371/0372) | ksni, the tray icon (StatusNotifierItem over D-Bus, via zbus 5) | Update ksni when it moves off them |
+| pin-project-lite | yanked version | an async helper inside zbus | Goes with the next zbus update |
 
 ## Staged releases
 
@@ -87,3 +85,19 @@ Every release is signed with minisign; the Release workflow refuses to publish w
 - If signing fails with a password prompt, the secret key has a password: make it again with `-W`.
 
 Build provenance attestations are added automatically once the repository is public.
+
+## Fix packs (fix files between app releases)
+
+The fix files in `recipes/` reach players two ways: built into each app release, and as a signed
+**fix pack** (`cachyplay-fixes.zip`) that CachyPlay downloads with its daily update check.
+
+- **Every app release** carries a fix pack too, listed in its `SHA256SUMS` (so the same signature
+  covers it).
+- **Between releases:** change the fix files, raise the number in `recipes/VERSION`, merge, then
+  run the **Fix pack** workflow (Actions → Fix pack → Run). It checks every fix file, signs the
+  checksum with the same key, and publishes a `fixes-N` release (draft → upload → publish). Leave
+  **Beta channel only** ticked to try it on Beta first; run it again unticked (after raising the
+  number) for Stable.
+- **Which one is used:** a downloaded pack only while its number is higher than the fix files
+  built into the installed app. An app update with newer fix files always wins.
+- Settings › Updates shows the fix files in use.

@@ -3,6 +3,8 @@
 //! notifications for the same news. House Standard states: Idle (plain) · Active (lit) · Muted on
 //! purpose (red badge) · Needs attention (amber dot) · Problem (red dot) · Disconnected (grey).
 //! A state is held at least 400 ms and the icon is only redrawn when the state changes.
+//!
+//! The icon is a StatusNotifierItem (KDE's tray, over D-Bus), so no extra library is needed.
 
 use cachyplay_core::library::{self, Overview};
 use cachyplay_core::live::{self, SteamState};
@@ -11,7 +13,6 @@ use cachyplay_core::paths::Paths;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::Manager;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -64,7 +65,7 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
         }
     };
     let ov: Overview = library::overview(p, Ok(ctx));
-    let sessions = ctx.steam.sessions();
+    let sessions = ctx.sessions();
     let steam_open = live::steam_state(&ctx.proc_root) != SteamState::Closed;
     let name = |id: &str| {
         ov.games
@@ -137,72 +138,113 @@ struct Shown {
 static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 const HOLD: Duration = Duration::from_millis(400);
 
-/// Whether the tray library this desktop needs is installed (it's loaded when the tray is made;
-/// without it, creating a tray would fail).
-pub fn supported() -> bool {
-    cachyplay_core::library::tray_library_installed()
+/// The tray item KDE's panel shows.
+struct Item {
+    status: Status,
 }
 
-/// Show or remove the tray icon to match the setting. Runs on the main thread.
-pub fn apply(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
-    let existing = app.tray_by_id("main");
+/// A PNG as the ARGB32 picture StatusNotifierItem wants.
+fn pixmap(png_bytes: &[u8]) -> Option<ksni::Icon> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png_bytes))
+        .read_info()
+        .ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => buf[..info.buffer_size()].to_vec(),
+        png::ColorType::Rgb => buf[..info.buffer_size()]
+            .chunks(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        _ => return None,
+    };
+    let data = rgba
+        .chunks(4)
+        .flat_map(|p| [p[3], p[0], p[1], p[2]])
+        .collect();
+    Some(ksni::Icon {
+        width: info.width as i32,
+        height: info.height as i32,
+        data,
+    })
+}
+
+impl ksni::Tray for Item {
+    fn id(&self) -> String {
+        "cachyplay".into()
+    }
+    fn title(&self) -> String {
+        "CachyPlay".into()
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        pixmap(self.status.state.png()).into_iter().collect()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: self.status.tooltip.clone(),
+            ..Default::default()
+        }
+    }
+    fn activate(&mut self, _x: i32, _y: i32) {
+        crate::shell::show_window();
+    }
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use ksni::menu::StandardItem;
+        vec![
+            StandardItem {
+                label: "Open CachyPlay".into(),
+                activate: Box::new(|_: &mut Self| crate::shell::show_window()),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: "Quit".into(),
+                activate: Box::new(|_: &mut Self| crate::shell::quit()),
+                ..Default::default()
+            }
+            .into(),
+        ]
+    }
+}
+
+static TRAY: Mutex<Option<ksni::blocking::Handle<Item>>> = Mutex::new(None);
+
+/// Show or remove the tray icon to match the setting.
+pub fn apply(on: bool) -> Result<(), String> {
+    use ksni::blocking::TrayMethods;
+    let Ok(mut tray) = TRAY.lock() else {
+        return Err("tray lock".into());
+    };
     if !on {
-        if existing.is_some() {
-            let _ = app.remove_tray_by_id("main");
+        if let Some(t) = tray.take() {
+            t.shutdown();
         }
         if let Ok(mut s) = SHOWN.lock() {
             *s = None;
         }
         return Ok(());
     }
-    if existing.is_some() {
+    if tray.is_some() {
         return Ok(());
     }
-    if !supported() {
-        return Err(format!("The tray icon needs libayatana-appindicator. Install it with: {}. Until then, CachyPlay uses desktop notifications.", cachyplay_core::library::TRAY_INSTALL));
-    }
-    use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-    let open = MenuItem::with_id(app, "open", "Open CachyPlay", true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let quit =
-        MenuItem::with_id(app, "quit", "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
-    let menu = Menu::with_items(app, &[&open, &quit]).map_err(|e| e.to_string())?;
-    let icon = tauri::image::Image::from_bytes(State::Idle.png()).map_err(|e| e.to_string())?;
-    TrayIconBuilder::with_id("main")
-        .icon(icon)
-        .tooltip("CachyPlay")
-        .menu(&menu)
-        .on_menu_event(|app, e| match e.id().as_ref() {
-            "open" => show_window(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, e| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                ..
-            } = e
-            {
-                show_window(tray.app_handle());
-            }
-        })
-        .build(app)
-        .map_err(|e| e.to_string())?;
+    let item = Item {
+        status: Status {
+            state: State::Idle,
+            tooltip: "CachyPlay".into(),
+        },
+    };
+    let handle = item.spawn().map_err(|e| {
+        format!(
+            "The tray icon couldn't be shown ({e}). CachyPlay uses desktop notifications instead."
+        )
+    })?;
+    *tray = Some(handle);
     Ok(())
-}
-
-pub fn show_window(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
 }
 
 /// Redraw the tray if the status changed (and the last state has been shown for 400 ms).
 /// Returns true when the status changed.
-pub fn update(app: &tauri::AppHandle, status: &Status) -> bool {
+pub fn update(status: &Status) -> bool {
     let Ok(mut shown) = SHOWN.lock() else {
         return false;
     };
@@ -215,15 +257,11 @@ pub fn update(app: &tauri::AppHandle, status: &Status) -> bool {
         status: status.clone(),
         since: Instant::now(),
     });
-    if let Some(tray) = app.tray_by_id("main") {
-        let png = status.state.png();
-        let tip = status.tooltip.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Ok(img) = tauri::image::Image::from_bytes(png) {
-                let _ = tray.set_icon(Some(img));
-            }
-            let _ = tray.set_tooltip(Some(tip));
-        });
+    if let Ok(tray) = TRAY.lock() {
+        if let Some(t) = tray.as_ref() {
+            let status = status.clone();
+            t.update(move |item| item.status = status);
+        }
     }
     true
 }
@@ -257,7 +295,9 @@ mod tests {
             State::Problem,
             State::Disconnected,
         ] {
-            tauri::image::Image::from_bytes(s.png()).expect("valid PNG");
+            assert!(
+                pixmap(s.png()).is_some_and(|i| i.data.len() == (i.width * i.height * 4) as usize)
+            );
         }
     }
 

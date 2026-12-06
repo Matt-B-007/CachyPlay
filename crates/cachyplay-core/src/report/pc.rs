@@ -94,11 +94,7 @@ pub fn pc_section(paths: &Paths, ctx: Option<&Ctx>) -> String {
     s.push_str(&format!(
         "- CachyPlay settings: daily update check {}; tray {}; turn on for new games {}; Steam compatibility tool (experimental) {}; ProtonDB {}\n",
         on_off(settings.daily_check),
-        if settings.tray && !crate::library::tray_library_installed() {
-            "on, but libayatana-appindicator isn't installed (using desktop notifications instead)"
-        } else {
-            on_off(settings.tray)
-        },
+        on_off(settings.tray),
         on_off(settings.auto_on_new),
         on_off(settings.compat_tool),
         on_off(settings.protondb),

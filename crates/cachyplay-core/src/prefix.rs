@@ -112,6 +112,8 @@ pub fn reset(ctx: &Ctx, game: &Game) -> Result<PathBuf> {
             game.name
         );
     };
+    // The fresh prefix starts without the game's saves: a backup lets them be put back.
+    crate::savebackup::before_change(ctx, game, "Before resetting Windows files");
     let stamp = crate::clock::stamp();
     let target = current.with_file_name(format!("{}{KEPT}{stamp}", game.app_id));
     fs::rename(&current, &target)?;

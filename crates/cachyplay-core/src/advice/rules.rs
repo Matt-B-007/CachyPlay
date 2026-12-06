@@ -236,7 +236,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                 why,
                 steps: vec![
                     format!("Restart, and pick {} in the boot menu.", k.package),
-                    "Start the game from Steam and play past a clean run's length.".into(),
+                    format!("Start the game from {} and play past a clean run's length.", crate::launchers::launcher_name(&ev.app_id)),
                     format!("If it holds, the newer kernel or its NVIDIA module is the cause: keep using {} for now and report it to CachyOS (and NVIDIA) with a CachyPlay bug report. If it crashes the same way, the kernel isn't the cause.", k.package),
                 ],
                 priority: 15,

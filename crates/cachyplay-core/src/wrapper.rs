@@ -60,6 +60,22 @@ fn compat_tool_env() -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
+/// The Proton or Wine build in the game's command, by folder: ".../GE-Proton11-16/proton" →
+/// "GE-Proton11-16", ".../wine-ge-8-26-x86_64/bin/wine" → "wine-ge-8-26-x86_64". Heroic and Lutris
+/// starts have no Steam log line to say it.
+pub fn tool_in_args(command: &[OsString]) -> Option<String> {
+    command.iter().find_map(|a| {
+        let p = std::path::Path::new(a);
+        let name = p.file_name()?.to_str()?;
+        let dir = match name {
+            "proton" => p.parent()?,
+            "wine" | "wine64" if p.parent()?.file_name()? == "bin" => p.parent()?.parent()?,
+            _ => return None,
+        };
+        dir.file_name().map(|n| n.to_string_lossy().into_owned())
+    })
+}
+
 /// A launch still marked running after this long didn't close normally.
 pub const STALE_RUNNING_SECS: i64 = 6 * 3600;
 
@@ -79,7 +95,16 @@ impl LaunchRecord {
     }
 }
 
+/// Set by `cachyplay run --app <id> --` (how Heroic and Lutris start a game through CachyPlay).
+pub const APP_ENV: &str = "CACHYPLAY_APP_ID";
+
 pub fn app_id_from_env() -> Option<String> {
+    if let Some(id) = std::env::var(APP_ENV)
+        .ok()
+        .filter(|v| crate::launchers::is_other(v))
+    {
+        return Some(id);
+    }
     ["SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID"]
         .iter()
         .filter_map(|k| std::env::var(k).ok())
@@ -173,6 +198,44 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
             plan.applied.push("Use the graphics card".into());
         }
     }
+    // Display settings: Gamescope and the upscalers Proton can add. Settings you set yourself win.
+    let display = crate::gamescope::load(paths, app_id);
+    let mut upscalers = false;
+    for (k, v, why) in crate::gamescope::env(&display) {
+        if std::env::var_os(&k).is_some() || plan.env.iter().any(|(n, _, _)| *n == k) {
+            continue;
+        }
+        plan.env.push((k, v, why));
+        upscalers = true;
+    }
+    if upscalers {
+        let mut names = Vec::new();
+        if display.proton_fsr {
+            names.push("FSR from Proton");
+        }
+        if display.dlss_upgrade {
+            names.push("newest DLSS");
+        }
+        if display.fsr4_upgrade {
+            names.push("FSR 4");
+        }
+        plan.applied
+            .push(format!("Upscaling: {}", names.join(", ")));
+    }
+    if display.gamescope {
+        if crate::gamescope::already_inside() {
+            // Already in Gamescope (a Gamescope session, or your own launch options).
+        } else if crate::gamescope::installed() {
+            let screen = crate::gamescope::screen_size(&crate::pccheck::Root::system());
+            plan.gamescope = crate::gamescope::args(&display, screen);
+            if let Some(d) = crate::gamescope::describe(&display, screen) {
+                plan.applied.push(d);
+            }
+        } else {
+            plan.skipped
+                .push("Gamescope (gamescope isn't installed)".into());
+        }
+    }
     if crate::obs::enabled_for(paths, app_id) {
         if std::env::var("OBS_VKCAPTURE").is_ok_and(|v| v == "1") {
             // Already started through obs-gamecapture (e.g. in your own launch options).
@@ -195,6 +258,7 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
     }
     let app_id = app_id_from_env();
     let started_at = now();
+    let launch_tool = compat_tool_env().or_else(|| tool_in_args(&command));
     // Panics are caught below; send their message to our log instead of Steam's console.
     let log_paths = paths.clone();
     std::panic::set_hook(Box::new(move |info| {
@@ -237,7 +301,7 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                 skipped: plan.skipped.clone(),
                 prep_error: prep_error.clone(),
                 running: true,
-                tool: compat_tool_env(),
+                tool: launch_tool.clone(),
                 ..Default::default()
             };
             let _ = write_json(path, &rec);
@@ -356,7 +420,7 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                     .lock()
                     .ok()
                     .and_then(|g| g.as_ref().map(|g| g.integrated)),
-                tool: compat_tool_env(),
+                tool: launch_tool.clone(),
             };
             if let Some(path) = &record_path {
                 let _ = write_json(path, &rec);
@@ -448,7 +512,11 @@ fn notify_failure(paths: &Paths, app_id: &str, runtime: f64) {
 }
 
 fn plan_is_empty(p: &Plan) -> bool {
-    p.env.is_empty() && p.extra_args.is_empty() && !p.game_performance && !p.obs_capture
+    p.env.is_empty()
+        && p.extra_args.is_empty()
+        && !p.game_performance
+        && !p.obs_capture
+        && p.gamescope.is_empty()
 }
 
 fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
@@ -458,6 +526,14 @@ fn build(command: &[OsString], plan: &Plan, passthrough: bool) -> Command {
         return c;
     }
     let mut argv: Vec<OsString> = Vec::new();
+    // Gamescope outermost: everything else runs inside it.
+    if !plan.gamescope.is_empty() {
+        if let Some(gs) = sys::which(crate::gamescope::TOOL) {
+            argv.push(gs.into_os_string());
+            argv.extend(plan.gamescope.iter().map(OsString::from));
+            argv.push("--".into());
+        }
+    }
     if plan.obs_capture {
         if let Some(obs) = sys::which(crate::obs::TOOL) {
             argv.push(obs.into_os_string());
@@ -522,6 +598,30 @@ pub fn recent_launches(paths: &Paths, app_id: &str, max: usize) -> Vec<LaunchRec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_proton_or_wine_in_a_heroic_or_lutris_command_is_named() {
+        let a = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        assert_eq!(
+            tool_in_args(&a(&[
+                "/home/u/.steam/root/compatibilitytools.d/GE-Proton11-16/proton",
+                "waitforexitandrun",
+                "/g/Hades.exe"
+            ]))
+            .as_deref(),
+            Some("GE-Proton11-16")
+        );
+        assert_eq!(
+            tool_in_args(&a(&[
+                "gamemoderun",
+                "/home/u/.local/share/lutris/runners/wine/wine-ge-8-26-x86_64/bin/wine",
+                "hk.exe"
+            ]))
+            .as_deref(),
+            Some("wine-ge-8-26-x86_64")
+        );
+        assert_eq!(tool_in_args(&a(&["/g/Celeste"])), None);
+    }
 
     #[test]
     fn a_fix_already_in_steams_options_is_not_added_twice() {

@@ -27,7 +27,7 @@ pub fn has_aside(game: &Game) -> bool {
 }
 
 fn game_running(ctx: &Ctx, game: &Game) -> bool {
-    ctx.steam.sessions().iter().any(|s| {
+    ctx.sessions().iter().any(|s| {
         s.app_id == game.app_id
             && s.end.is_none()
             && crate::clock::between(s.start, crate::clock::now_local()) < crate::clock::hours(12)

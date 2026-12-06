@@ -2,6 +2,89 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.40]
+
+A fix for the window check added in beta.39; nothing else changes.
+
+### Fixed
+- **The window check failed on a PC with Plasma's real Kirigami.** The All / Working / CachyPlay on
+  filters on Library were tabs without a tab bar, which Plasma's tab style doesn't expect; they're
+  now in a tab bar (they look and work the same).
+- **The window check is more dependable and says what went wrong.** It finishes by the window's
+  exit code rather than by finding a line in its output (which a PC's Qt logging settings could
+  hide), shows Qt's warnings whatever those settings are, and puts any QML errors in its failure
+  message, so a summary that keeps only the last lines still shows them.
+
+## [0.1.0-beta.39]
+
+The desktop app is rebuilt on Qt and KDE's Kirigami. The core, the launch wrapper, the command-line
+tool and the fix files (still TOML) are unchanged; only the window is new.
+
+### Changed
+- **A Qt/Kirigami window replaces the Tauri one.** It looks and behaves like the rest of Plasma
+  (Breeze controls, fonts, icons and colour scheme, including the desktop's light or dark setting),
+  with CachyPlay's orange accent on switches, selections, focus rings and main buttons. Every screen
+  is there as before: the game list and Library, each game's Overview, Fixes, Setup and History,
+  Notices, Settings, bug reports, updates, the tour, Ctrl+K search, keyboard shortcuts and
+  controller navigation. The Tauri window is gone in this beta. The program is still
+  `cachyplay-gui`, and it talks to the core through a small Rust–Qt bridge (cxx-qt) that runs the
+  same commands as before.
+- **Transparent logo.** The black rounded square behind the shield is gone, in the top bar, the app
+  menu and the taskbar, and the shield is drawn larger in the space it left.
+- **The tray icon uses Plasma's own tray** (StatusNotifierItem), so libayatana-appindicator is no
+  longer needed and the "tray library missing" note in Settings is gone.
+- **Controllers are read directly** (Qt has no gamepad support), the same buttons as before.
+- **Big-screen mode** takes effect when CachyPlay restarts (Settings offers to restart).
+- **Light/Dark in Settings › Appearance** switches to Breeze Light or Breeze Dark for CachyPlay's
+  window; System follows Plasma.
+- Packages: the window needs `qt6-declarative`, `kirigami`, `qqc2-desktop-style` and `qt6-svg`
+  (Plasma has them) instead of WebKitGTK. The installer offers to install any that are missing.
+
+### Added
+- **Blender-rendered artwork**: six covers (dark and light) for games without cover art, each game
+  always getting the same one; a banner behind the Library heading; a picture for an empty library;
+  and a strip in About. The scenes are in `assets/renders/` (`sh assets/renders/render.sh` renders
+  them again); the pictures are built into the app.
+- **A window check** in `scripts/check.sh`: where Kirigami is installed (your PC, the Arch CI job),
+  it opens the window with the demo games, goes through every page and dialog, and fails on any QML
+  error. `cachyplay-gui --check-window` runs it by hand.
+
+## [0.1.0-beta.38]
+
+Everything the roadmap planned for 1.0, in one beta so it can all be tested before a 1.0 release.
+
+### Added
+- **Heroic and Lutris games**, next to Steam's, with a Heroic or Lutris tag. CachyPlay finds Epic,
+  GOG, Amazon and added games in Heroic (including the Flatpak) and games in Lutris, turns on
+  through Heroic's wrapper setting or Lutris's command prefix (keeping any you had), records their
+  starts and the Wine or Proton they ran on, matches GPU crashes to them, and gives the same status,
+  fixes and bug reports as for Steam games. For Heroic games, **Switch** changes the game's Proton
+  in Heroic's settings, with Undo; for Lutris the suggestion says where to change it. Nothing waits
+  for Steam.
+- **Gamescope and upscaling** on each game's Setup tab: Gamescope with the game drawn at 77, 67 or
+  50% of the screen and upscaled with FSR, NIS, sharp pixels or smooth scaling, a frame limit, HDR
+  and fullscreen; and Proton's upscalers (FSR for games without their own, the newest DLSS on
+  NVIDIA, FSR 4 on AMD Radeon RX 9000). Used from the next start; the PC check says when Gamescope
+  is on for a game but isn't installed.
+- **Controller navigation everywhere**, whenever a controller is connected (not only in big-screen
+  mode): the D-pad or stick moves to the nearest control in that direction, held directions repeat,
+  and dialogs, menus, Notices and Settings keep the focus inside them. B closes what's open or goes
+  back; LT/RT change tabs; Start opens Settings; Back opens Notices. A clear focus ring shows where
+  you are. Settings › Appearance can turn it off.
+- **Signed fix-file updates**: newer fix files come as a signed fix pack between app releases,
+  downloaded with the daily update check and used only after the signature and checksum match.
+  Every app release carries one too, and a new **Fix pack** workflow publishes fix-only packs. An
+  app update with newer fix files always wins. Settings › Updates shows which fix files are in use.
+- **Save backups**: before resetting a game's Windows files and before switching its Proton,
+  CachyPlay backs up the saves in its Windows files (Documents, Saved Games, AppData, without
+  caches). The Setup tab lists them with **Restore** (which backs up what's there first) and **Back
+  up now**. The newest five per game are kept.
+
+### Changed
+- "Start the game from Steam" now names the game's own launcher (Heroic or Lutris) where it isn't
+  Steam.
+- Starts recorded by CachyPlay's launch helper now note the Proton or Wine in the game's command.
+
 ## [0.1.0-beta.37]
 
 From the Quadrillion Carrots report: games that run their Linux version, a cleaner report, and a

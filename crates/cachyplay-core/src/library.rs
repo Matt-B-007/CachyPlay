@@ -71,6 +71,8 @@ pub struct GameSummary {
     pub waiting: Option<String>,
     /// Status words for the list: "Testing a fix · 1 of 3", "Works with a fix"…
     pub stage: Option<String>,
+    /// Which launcher the game is from: steam, heroic or lutris.
+    pub store: crate::launchers::Store,
     /// Started at least once (Steam's log or its own record). Grey games that have are "Started,
     /// not sure yet"; those that haven't are "Other games".
     pub played: bool,
@@ -112,23 +114,6 @@ pub struct SystemInfo {
     /// "CachyOS"
     pub distro: Option<String>,
 }
-
-/// Whether the library the tray icon needs (libayatana-appindicator, or the older
-/// libappindicator) is installed. Without it the tray can't be shown.
-pub fn tray_library_installed() -> bool {
-    [
-        "/usr/lib/libayatana-appindicator3.so.1",
-        "/usr/lib64/libayatana-appindicator3.so.1",
-        "/usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1",
-        "/usr/lib/libappindicator3.so.1",
-        "/usr/lib/x86_64-linux-gnu/libappindicator3.so.1",
-    ]
-    .iter()
-    .any(|p| Path::new(p).exists())
-}
-
-/// The command that installs it.
-pub const TRAY_INSTALL: &str = "sudo pacman -S libayatana-appindicator";
 
 /// What this PC runs, read from system files (no programs are started).
 pub fn system_info(root: &crate::pccheck::Root) -> SystemInfo {
@@ -221,6 +206,10 @@ pub struct GameDetail {
     pub crashes: Vec<CrashInfo>,
     /// OBS game capture for this game.
     pub obs: crate::obs::ObsInfo,
+    /// Gamescope and upscaler settings for this game.
+    pub display: crate::gamescope::DisplayInfo,
+    /// Save backups CachyPlay made for this game.
+    pub saves: crate::savebackup::SavesInfo,
     /// "Use the graphics card", on PCs with a card and a built-in chip (None otherwise).
     pub graphics_card: Option<CardInfo>,
     /// "Try these settings" for this game, as typed.
@@ -421,6 +410,7 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
             .find(|a| a.app_id() == game.app_id)
             .map(|a| a.describe(&game.name)),
         stage: None,
+        store: crate::launchers::store_of(&game.app_id),
         played: false,
         last_played: None,
         installed_at: fs::metadata(&game.install_dir)
@@ -437,7 +427,7 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
 fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
     use crate::advice::Light;
     use crate::progress::Stage;
-    let mut sessions = ctx.steam.sessions();
+    let mut sessions = ctx.sessions();
     let now = crate::clock::now_local();
     // CachyPlay's launch records and the installed Proton builds: the game page's status uses
     // them to tell what made the difference, so the list has to as well.
@@ -767,6 +757,8 @@ pub fn detail(ctx: &Ctx, game: &Game, facts: &Facts) -> GameDetail {
             .unwrap_or_default(),
         user_options,
         obs,
+        display: crate::gamescope::info(&ctx.paths, &game.app_id),
+        saves: crate::savebackup::info(ctx, game),
         graphics_card,
         your_settings: crate::fixes::load(&ctx.paths, &game.app_id)
             .fixes

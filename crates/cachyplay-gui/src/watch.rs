@@ -51,10 +51,17 @@ pub(super) fn watch_interval(visible: bool, focused: bool, waiting: bool) -> Dur
 }
 
 /// The window tells the watcher when it's hidden (minimized, another workspace) or shown again.
-#[tauri::command]
 pub(super) fn set_visible(visible: bool) {
     VISIBLE.store(visible, Ordering::Relaxed);
     if visible {
+        CHECK_NOW.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The window has focus (looks every 3 s) or not (every 10 s); coming back looks at once.
+pub(super) fn set_focused(focused: bool) {
+    FOCUSED.store(focused, Ordering::Relaxed);
+    if focused {
         CHECK_NOW.store(true, Ordering::Relaxed);
     }
 }
@@ -63,7 +70,7 @@ pub(super) fn set_visible(visible: bool) {
 /// "live") only when something changed: Steam opened or closed, a game started, ended or crashed,
 /// or a change waiting for Steam ran. Linux has no simple signal for "a game started", so this is
 /// a cheap look every few seconds on this thread, never on the window's thread.
-pub(super) fn watch(app: tauri::AppHandle) {
+pub(super) fn watch() {
     use cachyplay_core::live::{self, SteamState};
     let mut last_sent: Option<Live> = None;
     let mut last_steam: Option<SteamState> = None;
@@ -124,14 +131,6 @@ pub(super) fn watch(app: tauri::AppHandle) {
 
         // Tray icon, or a desktop notification when the tray is off.
         let tray_on = update::Settings::load_read_only(&p).tray;
-        // The tray library installed while CachyPlay runs: show the icon without a restart.
-        if tray_on && app.tray_by_id("main").is_none() && tray::supported() {
-            let handle = app.clone();
-            let _ = app.run_on_main_thread(move || {
-                let _ = tray::apply(&handle, true);
-            });
-            status_key = None;
-        }
         let key = (
             token.clone(),
             steam,
@@ -146,7 +145,7 @@ pub(super) fn watch(app: tauri::AppHandle) {
                     .as_ref()
                     .is_some_and(|s| s.state != tray::State::Problem);
             if tray_on {
-                tray::update(&app, &status);
+                tray::update(&status);
             } else if became_problem && !(visible && FOCUSED.load(Ordering::Relaxed)) {
                 tray::notify(
                     "A game crashed",
@@ -173,7 +172,7 @@ pub(super) fn watch(app: tauri::AppHandle) {
             l.steam != now.steam || l.token != now.token || l.waiting != now.waiting
         });
         if changed || !now.ran.is_empty() {
-            let _ = app.emit("live", &now);
+            crate::shell::emit("live", &now);
             last_sent = Some(Live { ran: vec![], ..now });
         }
     }

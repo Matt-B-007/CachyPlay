@@ -6,6 +6,7 @@
 #
 #   sh scripts/check.sh          all checks
 #   sh scripts/check.sh tests    only the tests (the Arch Linux CI job)
+#   sh scripts/check.sh window   only the window walk-through (needs Kirigami)
 #
 # Exit codes: 0 = every check passed, 1 = a check failed, 3 = only tools are missing (all of them
 # are listed first, with the command that installs them). You don't need any of this to install
@@ -67,12 +68,9 @@ check_tools() {
         cargo fmt --version >/dev/null 2>&1 || say_missing "rustfmt" rustup "rustup component add rustfmt"
     fi
     have cc || say_missing "a C compiler" base-devel ""
-    have pkg-config || say_missing "pkg-config" pkgconf ""
-    if have pkg-config; then
-        pkg-config --exists webkit2gtk-4.1 2>/dev/null || say_missing "WebKitGTK 4.1 (for the desktop app)" webkit2gtk-4.1 "Ubuntu/Debian: libwebkit2gtk-4.1-dev"
-        pkg-config --exists librsvg-2.0 2>/dev/null || say_missing "librsvg" librsvg "Ubuntu/Debian: librsvg2-dev"
-        pkg-config --exists openssl 2>/dev/null || say_missing "OpenSSL" openssl "Ubuntu/Debian: libssl-dev"
-    fi
+    # The window: Qt 6 (qmake6 finds it) and its QML compiler.
+    { have qmake6 || [ -x /usr/lib/qt6/bin/qmake ] || [ -n "${QMAKE:-}" ]; } || say_missing "Qt 6 (for the desktop app)" qt6-base "Ubuntu/Debian: qt6-base-dev"
+    { [ -x /usr/lib/qt6/qmlcachegen ] || [ -x /usr/lib/qt6/bin/qmlcachegen ] || [ -x /usr/lib/qt6/libexec/qmlcachegen ] || [ -n "${QMAKE:-}" ]; } || say_missing "Qt Quick (for the desktop app)" qt6-declarative "Ubuntu/Debian: qt6-declarative-dev"
     have zstd || say_missing "zstd (update tests)" zstd ""
     if [ "$PART" = all ]; then
         have shellcheck || say_missing "shellcheck" shellcheck "Other systems: pip install shellcheck-py==$SHELLCHECK_VERSION.1"
@@ -125,7 +123,7 @@ check_shell_scripts() {
 check_licence_lines() {
     step "Check every source file has its licence line (SPDX-License-Identifier: GPL-3.0-or-later)"
     missing_spdx=$(find . \( -path ./target -o -path ./.git -o -path '*/gen' -o -path '*/fixtures' \) -prune -o \
-        -type f \( -name '*.rs' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.sh' -o -name '*.yml' \) \
+        -type f \( -name '*.rs' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.sh' -o -name '*.yml' -o -name '*.qml' -o -name '*.cpp' -o -name '*.h' -o -name '*.py' \) \
         -print | while read -r f; do
         grep -q 'SPDX-License-Identifier: GPL-3.0-or-later' "$f" || printf '%s\n' "$f"
     done)
@@ -168,18 +166,62 @@ check_release_build() {
     ./target/release/cachyplay-gui --self-test --quick || fail "the desktop app fails its quick self-test"
 }
 
+# The window itself, with Plasma's real Kirigami: open it with the demo games, go through every
+# page and dialog, and fail on any QML error. Needs kirigami, qqc2-desktop-style and python3;
+# skipped (with a note) where they aren't installed, such as the Ubuntu CI.
+check_window() {
+    step "Open the window and go through every page (QML errors fail)"
+    if [ ! -d /usr/lib/qt6/qml/org/kde/kirigami ] || ! have python3; then
+        echo "skipped: Kirigami (kirigami, qqc2-desktop-style) or python3 isn't installed here"
+        return 0
+    fi
+    demo=$(mktemp -d)
+    python3 scripts/demo/make-demo.py "$demo" >/dev/null || fail "couldn't make the demo games"
+    rc=0
+    # Warnings must show whatever the PC's own Qt logging settings say (QT_LOGGING_RULES wins
+    # over qtlogging.ini). The walk ends with exit code 0 only when it went through every page.
+    env HOME="$demo" XDG_CONFIG_HOME="$demo/.config" XDG_DATA_HOME="$demo/.local/share" \
+        XDG_STATE_HOME="$demo/.local/state" XDG_RUNTIME_DIR="$demo" \
+        CACHYPLAY_KERNEL_LOG_FILE="$demo/kernel.log" CACHYPLAY_PROC_ROOT="$demo/proc" \
+        CACHYPLAY_NO_FIX_PACKS=1 QT_QPA_PLATFORM=offscreen QT_LOGGING_RULES="*.debug=false;*.warning=true" \
+        timeout 120 ./target/release/cachyplay-gui --check-window >"$demo/window.log" 2>&1 || rc=$?
+    grep "qrc:/qt/qml/CachyPlay/" "$demo/window.log" >&2 || true
+    errors=$(grep -E "qrc:/qt/qml/CachyPlay/.*(Error|is not a type|unavailable|is not defined|is not a function|Cannot (assign|read|call)|Unable to assign|Non-existent|failed)" "$demo/window.log" | sort | uniq -c | head -15 || true)
+    rm -rf "$demo"
+    if [ "$rc" != 0 ]; then
+        why="it didn't finish (exit $rc: 124 means it stopped part-way, 3 means it couldn't load)"
+        [ -z "$errors" ] || why="$why. QML errors:
+$errors"
+        fail "$why"
+    fi
+    # The errors go in the failure message itself, so a summary that keeps only the last lines
+    # (StowLock, CI) still shows them.
+    [ -z "$errors" ] || fail "the window printed QML errors:
+$errors"
+    echo "ok  every page opened"
+}
+
 case "$PART" in
-all | tests) ;;
+all | tests | window) ;;
 *)
-    printf 'Unknown part %s (use: all, tests)\n' "$PART" >&2
+    printf 'Unknown part %s (use: all, tests, window)\n' "$PART" >&2
     exit 1
     ;;
 esac
 
 check_tools
+# The window's build finds Qt through qmake; qmake6 is Qt 6's (plain qmake can be Qt 5's).
+if [ -z "${QMAKE:-}" ] && have qmake6; then
+    export QMAKE=qmake6
+fi
 case "$PART" in
 tests)
     run_tests
+    ;;
+window)
+    step "Build the desktop app (release)"
+    cargo build --release --locked -p cachyplay-gui || fail "the release build failed"
+    check_window
     ;;
 all)
     check_shell_scripts
@@ -190,6 +232,7 @@ all)
     check_licences
     check_audit
     check_release_build
+    check_window
     ;;
 esac
 

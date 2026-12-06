@@ -67,7 +67,7 @@ pub fn gather(
             Some((at, crate::insights::unity_info(&text, &game.name).graphics?))
         })
         .collect();
-    let mut sessions = ctx.steam.sessions();
+    let mut sessions = ctx.sessions();
     // Starts through CachyPlay as Steam's compatibility tool: the Proton is in CachyPlay's record.
     crate::compattool::fill_tools(
         &mut sessions,
@@ -145,10 +145,13 @@ pub fn gather(
         fixes: crate::fixes::load(paths, &game.app_id),
         cachyplay_on: status.as_ref().map(|s| s.applied).unwrap_or(false),
         on_compat_tool: status.as_ref().is_some_and(|s| s.via_compat_tool),
-        native_linux: crate::native::runs_natively(
-            ctx.steam.compat_tool(&game.app_id).as_deref(),
-            &game.install_dir,
-        ),
+        native_linux: match crate::launchers::find(&ctx.steam.home, &game.app_id) {
+            Some(o) => o.linux.then(|| "the game's Linux version".to_string()),
+            None => crate::native::runs_natively(
+                ctx.steam.compat_tool(&game.app_id).as_deref(),
+                &game.install_dir,
+            ),
+        },
         other_kernels: {
             let root = crate::pccheck::Root::system();
             crate::kernels::others(&root, crate::kernels::nvidia_loaded(&root) == Some(true))
@@ -277,7 +280,7 @@ pub fn summary(ev: &Evidence, suggestions: &[Suggestion]) -> Summary {
                     "Keep playing as usual; a clean run is {}.",
                     prog.needed_text
                 ),
-                _ => "Start the game from Steam as usual to try it.".into(),
+                _ => format!("Start the game from {} as usual to try it.", crate::launchers::launcher_name(&ev.app_id)),
             }),
             fix_id: None,
             fix_label: None,
@@ -310,7 +313,7 @@ pub fn summary(ev: &Evidence, suggestions: &[Suggestion]) -> Summary {
             todo: Some(if p.ask_verdict {
                 "Tell CachyPlay below whether it works now.".into()
             } else {
-                "Start the game from Steam as usual to try it.".into()
+                format!("Start the game from {} as usual to try it.", crate::launchers::launcher_name(&ev.app_id))
             }),
             fix_id: None,
             fix_label: None,

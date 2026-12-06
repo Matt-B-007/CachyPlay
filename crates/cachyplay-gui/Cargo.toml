@@ -12,15 +12,22 @@ name = "cachyplay-gui"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2.7", features = [] }
+cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
+qt-build-utils = "0.10"
 
 [dependencies]
 cachyplay-core = { path = "../cachyplay-core" }
-tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
 serde.workspace = true
 serde_json.workspace = true
-tauri-plugin-single-instance = "2"
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 signal-hook = "0.3"
+# The tray icon: KDE's StatusNotifierItem over D-Bus, with no extra system library.
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+png = "0.17"
+# Controllers, read from /dev/input (Qt 6 has no gamepad module).
+evdev = "0.13"
 
 [dev-dependencies]
 tempfile.workspace = true

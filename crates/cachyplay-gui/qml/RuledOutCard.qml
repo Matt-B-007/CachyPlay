@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import CachyPlay
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+
+// Ruled out: what has been tried and didn't help.
+Card {
+    id: card
+    property var ins: null
+    readonly property var names: {
+        if (!ins) return []
+        const all = ((ins.find_cause && ins.find_cause.ruled_out) || []).concat((ins.suggestions || []).filter(x => x.status === "didnt_help").map(x => x.title))
+        const seen = {}
+        return all.filter(n => { const k = n.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true })
+    }
+    visible: names.length > 0
+    title: "Ruled out (" + names.length + ")"
+    Flow {
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.smallSpacing
+        Repeater { model: card.names; Pill { required property var modelData; text: modelData } }
+    }
+    NavLink { text: "Each one can be tried again on the Fixes tab"; run: () => { App.tab = "fixes"; App.touch() } }
+}

@@ -61,11 +61,12 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Install GUI build dependencies (Tauri / WebKitGTK)
+      - name: Install the window's build dependencies (Qt 6 and its QML compiler)
         if: steps.ver.outputs.go == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev
+          echo "QMAKE=/usr/bin/qmake6" >> "$GITHUB_ENV"
       - name: Install Rust (the version pinned in rust-toolchain.toml)
         if: steps.ver.outputs.go == 'true'
         run: rustup show active-toolchain || rustup toolchain install
@@ -94,7 +95,9 @@ jobs:
           mkdir -p "dist/$name"
           cp target/release/cachyplay target/release/cachyplay-gui install.sh README.md LICENSE CHANGELOG.md "dist/$name/"
           cp assets/cachyplay.svg "dist/$name/"
-          (cd dist && tar --zstd -cf "$name.tar.zst" "$name" && sha256sum "$name.tar.zst" > SHA256SUMS)
+          # The fix files as a pack too, so copies on older versions can take them (see fixpacks.rs).
+          (cd recipes && zip -X -q ../dist/cachyplay-fixes.zip ./*.toml VERSION)
+          (cd dist && tar --zstd -cf "$name.tar.zst" "$name" && sha256sum "$name.tar.zst" cachyplay-fixes.zip > SHA256SUMS)
           cp install.sh dist/install.sh
 
       - name: Sign SHA256SUMS (minisign) and check it against both public keys
@@ -143,5 +146,5 @@ jobs:
           case "$ver" in *-*) pre="--prerelease" ;; *) latest="--latest" ;; esac
           gh release create "$tag" --verify-tag --draft $pre --title "CachyPlay $tag" --notes-file notes.md
           gh release upload "$tag" --clobber dist/*.tar.zst dist/SHA256SUMS dist/SHA256SUMS.minisig \
-            dist/SHA256SUMS.txt dist/SHA256SUMS.txt.minisig dist/install.sh
+            dist/SHA256SUMS.txt dist/SHA256SUMS.txt.minisig dist/install.sh dist/cachyplay-fixes.zip
           gh release edit "$tag" --draft=false $latest

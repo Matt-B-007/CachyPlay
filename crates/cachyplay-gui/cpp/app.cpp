@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "cachyplay/app.h"
+
+#include <QtCore/QFile>
+#include <QtCore/QSettings>
+#include <QtCore/QStandardPaths>
+#include <QtGui/QPalette>
+#include <QtCore/QUrl>
+#include <QtGui/QIcon>
+#include <QtQml/QQmlApplicationEngine>
+#include <QtQuickControls2/QQuickStyle>
+#include <QtWidgets/QApplication>
+
+int runWindow()
+{
+    static int argc = 1;
+    static char name[] = "cachyplay-gui";
+    static char *argv[] = {name, nullptr};
+    // A QApplication (not just QGuiApplication): Plasma's own control style needs it.
+    QApplication app(argc, argv);
+    // Matches the menu entry's StartupWMClass, so X11 docks group the window with its icon.
+    app.setApplicationName(QStringLiteral("cachyplay-gui"));
+    app.setApplicationDisplayName(QStringLiteral("CachyPlay"));
+    app.setOrganizationName(QStringLiteral("cachyplay"));
+    // Wayland finds the window's icon and name through the menu entry with this name.
+    app.setDesktopFileName(QStringLiteral("io.github.matt-b-007.cachyplay"));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("io.github.matt-b-007.cachyplay"),
+                                       QIcon(QStringLiteral(":/cachyplay/logo.svg"))));
+    // Controls look like the rest of Plasma (Breeze), unless the person picked another style.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+        QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+    }
+    QQmlApplicationEngine engine;
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/CachyPlay/Main.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        return 3;
+    }
+    return app.exec();
+}
+
+bool resourceExists(const QString &path)
+{
+    return QFile::exists(path);
+}
+
+// One colour from a Plasma colour scheme file ("r,g,b").
+static QColor schemeColor(QSettings &s, const QString &group, const QString &key)
+{
+    const QStringList rgb = s.value(QStringLiteral("Colors:%1/%2").arg(group, key)).toStringList();
+    return rgb.size() >= 3 ? QColor(rgb[0].toInt(), rgb[1].toInt(), rgb[2].toInt()) : QColor();
+}
+
+void applyColorScheme(const QString &which)
+{
+    QString file;
+    if (which == QLatin1String("dark") || which == QLatin1String("light")) {
+        file = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                      which == QLatin1String("dark") ? QStringLiteral("color-schemes/BreezeDark.colors")
+                                                                     : QStringLiteral("color-schemes/BreezeLight.colors"));
+    }
+    // Plasma's control style and Kirigami read their colours from this scheme file.
+    qApp->setProperty("KDE_COLOR_SCHEME_PATH", file);
+    if (file.isEmpty()) {
+        QGuiApplication::setPalette(QPalette());
+        return;
+    }
+    QSettings s(file, QSettings::IniFormat);
+    QPalette p;
+    const auto set = [&](QPalette::ColorRole role, const QString &group, const QString &key) {
+        const QColor c = schemeColor(s, group, key);
+        if (c.isValid()) {
+            p.setColor(QPalette::All, role, c);
+        }
+    };
+    set(QPalette::Window, QStringLiteral("Window"), QStringLiteral("BackgroundNormal"));
+    set(QPalette::WindowText, QStringLiteral("Window"), QStringLiteral("ForegroundNormal"));
+    set(QPalette::Base, QStringLiteral("View"), QStringLiteral("BackgroundNormal"));
+    set(QPalette::AlternateBase, QStringLiteral("View"), QStringLiteral("BackgroundAlternate"));
+    set(QPalette::Text, QStringLiteral("View"), QStringLiteral("ForegroundNormal"));
+    set(QPalette::Button, QStringLiteral("Button"), QStringLiteral("BackgroundNormal"));
+    set(QPalette::ButtonText, QStringLiteral("Button"), QStringLiteral("ForegroundNormal"));
+    set(QPalette::Highlight, QStringLiteral("Selection"), QStringLiteral("BackgroundNormal"));
+    set(QPalette::HighlightedText, QStringLiteral("Selection"), QStringLiteral("ForegroundNormal"));
+    set(QPalette::ToolTipBase, QStringLiteral("Tooltip"), QStringLiteral("BackgroundNormal"));
+    set(QPalette::ToolTipText, QStringLiteral("Tooltip"), QStringLiteral("ForegroundNormal"));
+    set(QPalette::Link, QStringLiteral("View"), QStringLiteral("ForegroundLink"));
+    set(QPalette::PlaceholderText, QStringLiteral("View"), QStringLiteral("ForegroundInactive"));
+    const QColor muted = schemeColor(s, QStringLiteral("View"), QStringLiteral("ForegroundInactive"));
+    if (muted.isValid()) {
+        p.setColor(QPalette::Disabled, QPalette::Text, muted);
+        p.setColor(QPalette::Disabled, QPalette::WindowText, muted);
+        p.setColor(QPalette::Disabled, QPalette::ButtonText, muted);
+    }
+    QGuiApplication::setPalette(p);
+}

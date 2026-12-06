@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+import CachyPlay
+
+// The CachyPlay window: the top bar, the game list on the left and the open game (or the
+// Library) on the right; Settings in place of both. Dialogs, messages and the tour on top.
+Kirigami.ApplicationWindow {
+    id: win
+    title: "CachyPlay"
+    width: Kirigami.Units.gridUnit * 72
+    height: Kirigami.Units.gridUnit * 46
+    minimumWidth: Kirigami.Units.gridUnit * 46
+    minimumHeight: Kirigami.Units.gridUnit * 30
+    visible: true
+    // CachyPlay's accent everywhere Breeze would use the desktop's: switches, checkboxes,
+    // selections, focus rings and the main buttons.
+    Kirigami.Theme.highlightColor: Colors.accent
+    Kirigami.Theme.highlightedTextColor: Colors.accentInk
+    Kirigami.Theme.focusColor: Colors.accent
+
+    property bool settingsOpen: false
+    property bool padMode: false
+
+    header: TopBar { id: topBar }
+
+    pageStack.initialPage: Kirigami.Page {
+        padding: 0
+        globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+        StackLayout {
+            anchors.fill: parent
+            currentIndex: win.settingsOpen ? 1 : 0
+            RowLayout {
+                spacing: 0
+                Rail {
+                    id: rail
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 17
+                }
+                Kirigami.Separator { Layout.fillHeight: true }
+                Loader {
+                    id: mainView
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    sourceComponent: App.selected ? gameView : homeView
+                }
+            }
+            SettingsPage { id: settingsPage }
+        }
+    }
+
+    Component { id: homeView; HomeView {} }
+    Component { id: gameView; GameView {} }
+
+    PadHints { id: padHints; visible: win.padMode }
+    Toasts { id: toasts }
+    AskDialog { id: ask }
+    ReportDialog { id: reportDialog }
+    UpdateDialog { id: updateDialog }
+    UninstallDialog { id: uninstallDialog }
+    ShortcutsDialog { id: shortcutsDialog }
+    WhatsNewDialog { id: whatsNewDialog }
+    AboutDialog { id: aboutDialog }
+    SearchEverything { id: searchEverything }
+    Tour { id: tour }
+
+    // A hidden text box for copying to the clipboard.
+    TextEdit { id: clip; visible: false }
+
+    /* ---------- what App.qml asks of the window ---------- */
+    QtObject {
+        id: ui
+        function toast(text, kind, action) { return toasts.show(text, kind, action) }
+        function dropToast(key) { toasts.drop(key) }
+        function confirm(title, text, okLabel) { return ask.confirm(title, text, okLabel) }
+        function choose(title, text, choices, cancelLabel) { return ask.choose(title, text, choices, cancelLabel || "Cancel") }
+        function openReport(opts) { reportDialog.openFor(opts || {}) }
+        /* The popup on top (for the controller), or null. */
+    function topPopup() {
+        const all = [tour, searchEverything, ask, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+                     whatsNewDialog, aboutDialog].concat(topBar.popups())
+        let top = null
+        for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
+        return top
+    }
+
+    function openSettings(section) { win.openSettings(section) }
+        function closeSettings() { win.settingsOpen = false }
+        function showGames() { win.settingsOpen = false }
+        function openUpdateDialog(opts) { updateDialog.openFor(opts || {}) }
+        function openWhatsNew() { whatsNewDialog.openNotes() }
+        function openShortcuts() { shortcutsDialog.open() }
+        function openAbout() { aboutDialog.open() }
+        function openSearch() { searchEverything.openFresh() }
+        function openNotices() { topBar.openNotices() }
+        function openUninstall() { uninstallDialog.openFresh() }
+        function startTour() { tour.begin() }
+        function startTourSoon() { tourSoon.start() }
+        function copyText(text, done, action) { win.copyText(text, done, action) }
+        function blocked() { return win.typing() || ask.visible || reportDialog.visible || updateDialog.visible || uninstallDialog.visible }
+        function happened(name, data) { win.happened(name, data) }
+        function scrollTo(item) { win.scrollTo(item) }
+        property alias padMode: win.padMode
+    }
+
+    Timer { id: tourSoon; interval: 600; onTriggered: tour.begin() }
+
+    // --check-window: every page once, then close (scripts/check.sh reads what QML printed).
+    Timer {
+        id: walk
+        property int step: 0
+        interval: 1500
+        repeat: true
+        running: !!App.info.window_check && !!App.overview
+        readonly property var steps: [
+            () => { const g = App.games().find(App.needsAttention) || App.games()[0]; if (g) App.openGame(g.app_id) },
+            () => { App.tab = "fixes"; App.touch() },
+            () => { App.tab = "settings"; App.touch() },
+            () => { App.tab = "history"; App.touch() },
+            () => { App.tab = "overview"; App.touch() },
+            () => { const g = App.games().find(x => App.railGroup(x) === 2); if (g) App.openGame(g.app_id) },
+            () => { App.goHome() },
+            () => win.openSettings("about"),
+            () => { win.settingsOpen = false; searchEverything.openFresh() },
+            () => { searchEverything.close(); reportDialog.openFor({ appId: App.games().length ? App.games()[0].app_id : "" }) },
+            () => { reportDialog.close(); whatsNewDialog.openNotes() },
+            () => { whatsNewDialog.close(); aboutDialog.open() },
+            () => { aboutDialog.close(); shortcutsDialog.open() },
+            () => { shortcutsDialog.close(); tour.begin() },
+            () => tour.move(1),
+            () => tour.finish(),
+            () => { console.info("window check: done"); Qt.exit(0) }
+        ]
+        onTriggered: steps[Math.min(step++, steps.length - 1)]()
+    }
+
+    /* The popup on top (for the controller), or null. */
+    function topPopup() {
+        const all = [tour, searchEverything, ask, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+                     whatsNewDialog, aboutDialog].concat(topBar.popups())
+        let top = null
+        for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
+        return top
+    }
+
+    function openSettings(section) {
+        if (!App.overview) return
+        settingsOpen = true
+        settingsPage.opened(section || "")
+    }
+
+    function copyText(text, done, action) {
+        clip.text = text
+        clip.selectAll()
+        clip.copy()
+        clip.text = ""
+        toasts.show(done || "Copied. Paste it into the game's Launch options in Steam.", "success", action || null)
+    }
+
+    function typing() {
+        const f = win.activeFocusItem
+        return !!f && (f instanceof TextInput || f instanceof TextEdit)
+    }
+
+    function happened(name, data) {
+        if (name === "show") {
+            win.show()
+            win.raise()
+            win.requestActivate()
+        } else if (name === "quit") {
+            Qt.quit()
+        } else if (name === "pad") {
+            if (win.active && App.settings.gamepad !== false) Pad.press(String(data), win)
+        } else if (name === "pad-connected") {
+            if (App.settings.gamepad !== false)
+                toasts.show("Controller connected. D-pad moves, A chooses, B goes back. Start opens Settings.", "info", null)
+        }
+    }
+
+    /* Scroll the page an item is on so it can be seen. */
+    function scrollTo(item) {
+        let p = item ? item.parent : null
+        while (p && !(p instanceof Flickable)) p = p.parent
+        if (!p) return
+        const pos = item.mapToItem(p.contentItem, 0, 0)
+        const margin = Kirigami.Units.gridUnit
+        if (pos.y < p.contentY + margin) p.contentY = Math.max(0, pos.y - margin)
+        else if (pos.y + item.height > p.contentY + p.height - margin)
+            p.contentY = Math.min(p.contentHeight - p.height, pos.y + item.height - p.height + margin)
+    }
+
+    onVisibilityChanged: App.call("set_visible", { visible: win.visibility !== Window.Hidden && win.visibility !== Window.Minimized }).catch(() => {})
+    onActiveChanged: {
+        App.call("set_focused", { focused: win.active }).catch(() => {})
+        if (win.active) App.catchUp()
+    }
+    onActiveFocusItemChanged: if (!win.typing()) App.catchUp()
+
+    /* ---------- keyboard ---------- */
+    Shortcut { sequence: "Ctrl+K"; onActivated: searchEverything.openFresh() }
+    Shortcut { sequence: "Ctrl+,"; onActivated: win.openSettings("") }
+    Shortcut { sequence: StandardKey.Quit; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "F1"; onActivated: topBar.openHelp() }
+    Shortcut { sequence: "?"; enabled: !win.typing(); onActivated: shortcutsDialog.open() }
+    Shortcut { sequence: "/"; enabled: !win.typing(); onActivated: { win.settingsOpen = false; topBar.focusSearch() } }
+    Shortcut {
+        sequence: "Esc"
+        enabled: !win.typing() || win.settingsOpen
+        onActivated: {
+            if (tour.active) tour.finish()
+            else if (win.settingsOpen) win.settingsOpen = false
+        }
+    }
+
+    // A mouse click or a key press takes over from the controller: its focus ring goes.
+    TapHandler { onTapped: win.padMode = false; gesturePolicy: TapHandler.DragThreshold }
+
+    Component.onCompleted: {
+        App.ui = ui
+        App.start()
+    }
+}

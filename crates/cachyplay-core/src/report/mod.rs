@@ -215,7 +215,7 @@ pub fn create_with(
     let launches = game
         .map(|g| recent_launches(paths, &g.app_id, 5))
         .unwrap_or_default();
-    let sessions_all = ctx.map(|c| c.steam.sessions()).unwrap_or_default();
+    let sessions_all = ctx.map(|c| c.sessions()).unwrap_or_default();
     let last_start = game.and_then(|g| {
         sessions_all
             .iter()
@@ -269,7 +269,21 @@ pub fn create_with(
     s.push_str("# CachyPlay bug report\n\n");
     match game {
         Some(g) => {
-            s.push_str(&format!("**Game: {} (AppID {})**", g.name, g.app_id));
+            s.push_str(&match crate::launchers::store_of(&g.app_id) {
+                crate::launchers::Store::Steam => {
+                    format!("**Game: {} (AppID {})**", g.name, g.app_id)
+                }
+                crate::launchers::Store::Heroic => format!(
+                    "**Game: {} (Heroic, {})**",
+                    g.name,
+                    g.app_id.trim_start_matches(crate::launchers::HEROIC)
+                ),
+                crate::launchers::Store::Lutris => format!(
+                    "**Game: {} (Lutris, {})**",
+                    g.name,
+                    g.app_id.trim_start_matches(crate::launchers::LUTRIS)
+                ),
+            });
             if auto_game.is_some() {
                 s.push_str(
                     " — picked automatically: it's the game with the most recent GPU crash.",
@@ -304,16 +318,30 @@ pub fn create_with(
                 ));
             }
             if let Some(st) = ctx.and_then(|c| c.status(g).ok()).filter(|st| st.applied) {
-                s.push_str(if st.via_compat_tool {
-                    "- CachyPlay is on as the Steam compatibility tool (set in the game's Properties → Compatibility)\n"
-                } else {
-                    "- CachyPlay is on through the game's launch options\n"
+                s.push_str(match crate::launchers::store_of(&g.app_id) {
+                    crate::launchers::Store::Heroic => "- CachyPlay is on through Heroic's wrapper setting for the game\n",
+                    crate::launchers::Store::Lutris => "- CachyPlay is on through Lutris's command prefix for the game\n",
+                    _ if st.via_compat_tool => "- CachyPlay is on as the Steam compatibility tool (set in the game's Properties → Compatibility)\n",
+                    _ => "- CachyPlay is on through the game's launch options\n",
                 });
             }
             if let Some(c) = ctx {
                 let forced = c.steam.compat_tool(&g.app_id);
-                let native = crate::native::runs_natively(forced.as_deref(), &g.install_dir);
+                let other = crate::launchers::find(&c.steam.home, &g.app_id);
+                let native = match &other {
+                    Some(o) => o.linux.then(|| "the game's Linux version".to_string()),
+                    None => crate::native::runs_natively(forced.as_deref(), &g.install_dir),
+                };
                 let runs = match (forced, c.steam.compatdata(g)) {
+                    // Heroic and Lutris: the launcher, and the Wine or Proton it uses.
+                    _ if native.is_none() && other.is_some() => {
+                        let o = other.as_ref().expect("checked");
+                        let launcher = if o.store == crate::launchers::Store::Heroic { "Heroic" } else { "Lutris" };
+                        match crate::launchers::tool(o) {
+                            Some(t) => format!("{launcher}, with {}", crate::compat::friendly(&t)),
+                            None => format!("{launcher}, with its default Wine or Proton"),
+                        }
+                    }
                     // Its Linux version: a Proton folder can be left over from an earlier start.
                     _ if native.is_some() => native.clone().unwrap_or_default(),
                     (Some(tool), _) if tool == crate::compattool::NAME => {

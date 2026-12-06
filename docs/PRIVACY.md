@@ -35,6 +35,9 @@ To work out why a game crashes or stutters, CachyPlay reads, on your PC only:
 
 - **Checking for updates**: CachyPlay asks GitHub for its newest release. If your system can't
   look up GitHub's address, it tries once more through public DNS over HTTPS (Cloudflare 1.1.1.1, then Quad9 9.9.9.9).
+- **Fix packs**, with the update check: when the newest release on your channel has a newer
+  signed fix pack (`cachyplay-fixes.zip`), CachyPlay downloads it and its signed checksum from
+  GitHub. Nothing about you or your games is sent.
 - **New GE-Proton releases**, only if GE-Proton is installed and the daily update check is on:
   at most once a day, CachyPlay asks GitHub for GE-Proton's newest release (no information about
   you or your games is sent). Turning off the daily check in Settings › Updates turns this off too.

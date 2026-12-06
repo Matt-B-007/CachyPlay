@@ -6,12 +6,11 @@ pkgdesc="One-click Linux game tuning, crash help and timestamped bug reports for
 arch=('x86_64')
 url="https://github.com/Matt-B-007/CachyPlay"
 license=('GPL-3.0-or-later')
-depends=('gcc-libs' 'glibc' 'sh' 'webkit2gtk-4.1' 'gtk3')
+depends=('gcc-libs' 'glibc' 'sh' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'kirigami' 'qqc2-desktop-style')
 makedepends=('cargo')
 optdepends=(
   'game-performance: CachyOS low-latency gaming profile while games run'
   'vulkan-tools: GPU details in bug reports'
-  'libayatana-appindicator: the optional tray icon'
   'libnotify: desktop notifications when the tray icon is off'
 )
 conflicts=('cachyplay-beta')
@@ -32,12 +31,14 @@ build() {
   cd "CachyPlay-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
+  export QMAKE=qmake6
   cargo build --frozen --release --workspace
 }
 
 check() {
   cd "CachyPlay-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
+  export QMAKE=qmake6
   cargo test --frozen --workspace
 }
 

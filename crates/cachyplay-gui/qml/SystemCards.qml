@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import CachyPlay
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+
+// This PC at a glance: graphics, system, the PC check and CachyPlay itself.
+GridLayout {
+    id: cards
+    columns: width > Kirigami.Units.gridUnit * 44 ? 4 : 2
+    columnSpacing: Kirigami.Units.largeSpacing
+    rowSpacing: Kirigami.Units.largeSpacing
+    readonly property var o: { void App.rev; return App.overview || {} }
+    readonly property var sys: o.system || {}
+    readonly property var checks: App.pcCheck || []
+    readonly property int bad: checks.filter(c => c.level === "bad").length
+    readonly property int warn: checks.filter(c => c.level === "warn").length
+    readonly property var u: App.update
+    // Like the notice: games that work again don't count.
+    readonly property var crashing: {
+        const fixed = {}
+        for (const g of (o.games || [])) if (g.light === "green") fixed[g.name] = true
+        return o.system_crashes ? o.system_crashes.programs.filter(n => !fixed[n]) : []
+    }
+    readonly property var items: [
+        // Not knowing the card isn't the same as having none: say CachyPlay couldn't read it.
+        { title: "Graphics", value: sys.driver || sys.gpu || "Couldn't read the card",
+          detail: crashing.length >= 2 ? "Driver crashes in " + crashing.length + " games"
+                : (sys.driver && sys.gpu ? sys.gpu : !(sys.driver || sys.gpu) ? "See the PC check" : "No driver crashes across games"),
+          tint: crashing.length >= 2 ? "warn" : "" },
+        { title: "System", value: sys.distro || "Unknown", detail: sys.kernel ? "Kernel " + sys.kernel : "", tint: "" },
+        { title: "PC check", value: !App.pcCheck ? "Checking…" : bad ? Words.plural(bad, "problem") : warn ? warn + " to look at" : "All good",
+          detail: "Graphics, Vulkan, Steam and limits", tint: bad ? "bad" : warn ? "warn" : "good", run: () => App.ui.openSettings("pc") },
+        { title: "CachyPlay", value: o.version ? "v" + o.version : "", detail: Words.updateWords(u),
+          tint: u && u.available && u.latest ? "info" : "", run: u && u.available && u.latest ? () => App.ui.openUpdateDialog({}) : null }
+    ]
+    Repeater {
+        model: cards.items
+        Card {
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            edge: modelData.tint ? Colors.level(modelData.tint) : Colors.cardEdge
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Label { text: modelData.title; color: Colors.muted; font.pointSize: Kirigami.Theme.smallFont.pointSize }
+            Para { say: modelData.value; strong: true }
+            Para { say: modelData.detail; muted: true; small: true }
+            NavLink { visible: !!modelData.run; text: "Details"; run: modelData.run }
+        }
+    }
+}

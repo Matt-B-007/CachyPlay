@@ -90,6 +90,9 @@ pub struct Settings {
     /// Experimental: CachyPlay installed as a Steam compatibility tool. Off unless turned on.
     #[serde(default)]
     pub compat_tool: bool,
+    /// A controller moves around the window whenever one is connected. On unless turned off.
+    #[serde(default = "yes")]
+    pub gamepad: bool,
 }
 
 fn yes() -> bool {
@@ -110,6 +113,7 @@ impl Default for Settings {
             tray: false,
             auto_on_new: false,
             compat_tool: false,
+            gamepad: true,
         }
     }
 }
@@ -232,6 +236,8 @@ pub struct Release {
     pub sums_url: Option<String>,
     /// The minisign signature of the checksum file. Without it the release isn't offered.
     pub sig_url: Option<String>,
+    /// A fix pack attached to the release (cachyplay-fixes.zip), listed in the checksum file.
+    pub fixes_url: Option<String>,
 }
 
 /// How this copy of CachyPlay gets updated.
@@ -405,6 +411,7 @@ pub fn parse_releases(json: &str) -> Result<Vec<Release>> {
             asset_url: asset.map(|a| a.1),
             sums_url: sums.map(|s| s.1),
             sig_url: sig.map(|s| s.1),
+            fixes_url: find(&|n: &str| n == crate::fixpacks::ASSET).map(|f| f.1),
         });
     }
     Ok(out)
@@ -576,6 +583,12 @@ fn check_with(paths: &Paths, force: bool) -> UpdateStatus {
     };
     match releases_cached(paths, force) {
         Ok(releases) => {
+            // A newer signed fix pack: installed quietly; Settings › Updates shows which is used.
+            if std::env::var_os("CACHYPLAY_NO_FIX_PACKS").is_none() {
+                if let Err(e) = crate::fixpacks::update(paths, &releases, settings.channel) {
+                    crate::wrapper::log(paths, &format!("fix pack: {e:#}"));
+                }
+            }
             let latest = pick(&releases, settings.channel);
             let cur = Version::parse(crate::VERSION);
             let newer = |r: &Option<Release>| match (r, &cur) {
@@ -815,12 +828,23 @@ fn install_from_files_with(
         to_test.push(g.clone());
     }
     for bin in to_test {
-        let ok = sys::run(
+        let result = sys::run(
             &bin.to_string_lossy(),
             &["--self-test", "--quick"],
             NET_TIMEOUT,
-        )
-        .is_some_and(|(ok, _, _)| ok);
+        );
+        let ok = result.as_ref().is_some_and(|(ok, _, _)| *ok);
+        // From beta.39 the window is Qt/Kirigami: a PC without Qt's libraries can't start it.
+        if !ok
+            && result
+                .as_ref()
+                .is_some_and(|(_, _, err)| missing_libraries(err))
+        {
+            bail!(
+                "The new version's window needs Qt and KDE's Kirigami, which aren't installed. Install them with: {WINDOW_PACKAGES}, then update again. You still have {}.",
+                crate::VERSION
+            );
+        }
         if !ok {
             bail!(
                 "The new version failed its own check, so it wasn't installed. You still have {}.",
@@ -840,6 +864,15 @@ fn install_from_files_with(
     let _ = write_json(&paths.install_manifest(), &manifest);
     let _ = fs::remove_dir_all(archive.parent().unwrap_or(&unpack));
     Ok(format!("Updated to {tag}. Restart CachyPlay to use it."))
+}
+
+/// The packages the desktop app's window needs (Plasma has them).
+pub const WINDOW_PACKAGES: &str =
+    "sudo pacman -S --needed qt6-declarative kirigami qqc2-desktop-style qt6-svg";
+
+/// A program that couldn't start because a shared library is missing.
+fn missing_libraries(stderr: &str) -> bool {
+    stderr.contains("error while loading shared libraries")
 }
 
 /// Keep the current file as `<name>.prev`, then atomically replace it.
@@ -903,6 +936,16 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_missing_qt_library_is_recognised() {
+        assert!(super::missing_libraries(
+            "cachyplay-gui: error while loading shared libraries: libQt6Quick.so.6: cannot open shared object file"
+        ));
+        assert!(!super::missing_libraries(
+            "[FAIL] the window's Main.qml is missing from this build"
+        ));
+    }
+
     fn rel(tag: &str, asset: bool) -> Release {
         Release {
             tag: tag.into(),
@@ -913,6 +956,7 @@ mod tests {
             asset_url: None,
             sums_url: None,
             sig_url: Some("https://x/SHA256SUMS.minisig".into()),
+            fixes_url: None,
         }
     }
 

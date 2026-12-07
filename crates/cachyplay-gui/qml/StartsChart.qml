@@ -47,9 +47,11 @@ Card {
         // than a bar's slot).
         Layout.preferredWidth: Math.ceil(Math.max(card.runs.length * card.slot + card.slot / 2,
                                                    (card.runs.length - 1) * card.slot + 6 + dayText.widest + Kirigami.Units.smallSpacing))
+        // Measured in the day labels' own font (a label just like them, never shown).
+        QQC2.Label { id: dayTwin; visible: false; font.pointSize: Kirigami.Theme.smallFont.pointSize }
         FontMetrics {
             id: dayText
-            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            font: dayTwin.font
             readonly property real widest: Math.max(advanceWidth("May 30"), advanceWidth("Sep 30"), advanceWidth("Dec 31"), advanceWidth("Wed 30"))
         }
         Layout.preferredHeight: card.barTop + card.barArea + Kirigami.Units.gridUnit * 1.4
@@ -109,6 +111,9 @@ Card {
                 visible: index === 0 || Words.monthDay(card.runs[index - 1].start) !== Words.monthDay(modelData.start)
                 x: index * card.slot + 6
                 y: card.barTop + card.barArea + 4
+                // Never past the chart's edge, whatever the font: it shortens with "…" instead.
+                width: Math.min(implicitWidth, parent.width - x)
+                elide: Text.ElideRight
                 text: Words.monthDay(modelData.start)
                 color: Colors.muted
                 font.pointSize: Kirigami.Theme.smallFont.pointSize

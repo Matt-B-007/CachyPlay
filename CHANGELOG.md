@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.48]
+
+The last two findings from GitHub's Arch font; nothing else changes.
+
+### Fixed
+- **History's chart**: the last day's label could still run past the chart in a wider font. The
+  room for it is measured in the labels' own font, and a label is never drawn past the chart's
+  edge (it shortens with "…" instead).
+- **Search (Ctrl+K)**: the kind at the start of each result ("Settings") had a fixed width it
+  could outgrow; it's now as wide as the longest kind in the font in use.
+
 ## [0.1.0-beta.47]
 
 What the layout check found with GitHub's Arch font (wide letters, short lines); nothing else changes.

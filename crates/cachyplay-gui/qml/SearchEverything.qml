@@ -124,7 +124,16 @@ QQC2.Popup {
                 onHoveredChanged: if (hovered) pop.index = index
                 onClicked: pop.runAt(index)
                 contentItem: RowLayout {
-                    QQC2.Label { text: modelData.kind; color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 4; font.pointSize: Kirigami.Theme.smallFont.pointSize }
+                    // As wide as the longest kind in this font, so rows line up and it never runs
+                    // into the name beside it.
+                    QQC2.Label {
+                        id: kindText
+                        text: modelData.kind
+                        color: Colors.muted
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        TextMetrics { id: longestKind; font: kindText.font; text: "Settings" }
+                        Layout.preferredWidth: Math.ceil(Math.max(Kirigami.Units.gridUnit * 4, longestKind.advanceWidth, implicitWidth)) + Kirigami.Units.smallSpacing
+                    }
                     QQC2.Label { text: Words.possessives(modelData.label); color: Colors.text; elide: Text.ElideRight; Layout.fillWidth: true }
                 }
             }

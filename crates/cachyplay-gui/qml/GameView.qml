@@ -10,6 +10,9 @@ QQC2.ScrollView {
     id: view
     objectName: "gameView"
     contentWidth: availableWidth
+    // A scrolling page's natural width is "content width + padding", and its content width is its
+    // own width: so it doesn't have one of its own. Set, so the window never sizes it by itself.
+    implicitWidth: Kirigami.Units.gridUnit * 20
     readonly property var d: { void App.rev; return App.detail }
     readonly property var listed: { void App.rev; return App.gameById(App.selected) }
     readonly property var ins: { void App.rev; return App.insightsFor(App.selected) }

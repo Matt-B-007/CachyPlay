@@ -156,7 +156,7 @@ ColumnLayout {
         readonly property var items: tab.ins ? (tab.ins.timeline || []).slice(0, 4) : []
         RowLayout {
             Layout.fillWidth: true
-            Kirigami.Heading { text: "Recent starts"; level: 3; Layout.fillWidth: true }
+            Kirigami.Heading { text: "Recent starts"; level: 3; Layout.fillWidth: true; wrapMode: Text.Wrap }
             NavLink { text: "All starts in History"; run: () => { App.tab = "history"; App.touch() } }
         }
         Repeater {

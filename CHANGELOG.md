@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.47]
+
+What the layout check found with GitHub's Arch font (wide letters, short lines); nothing else changes.
+
+### Fixed
+- **Binding loops on the game page and Library.** A scrolling page's natural width is its content
+  width plus padding, and its content width is its own width, so a layout that sized the page by
+  its natural width depended on itself. The pages, and the space that holds them, now have a fixed
+  natural width and fill the space they're given.
+- **History's chart**: its key and "Click a bar…" are one wrapping line (a flowing row of pieces
+  could end up past the card's edge), and the chart leaves room for the last day's label, which is
+  wider than a bar in a wide font.
+- **Headings that share a row** ("Recent starts" beside "All starts in History") wrap instead of
+  running into what's beside them.
+- **The performance card's icon lines** are at least as tall as their icon (a small font's line
+  can be shorter than the icon).
+- The coloured squares in the start strip's and chart's keys are solid colours (see-through ones
+  may not show in text).
+
 ## [0.1.0-beta.46]
 
 One card the larger-text check found; nothing else changes.

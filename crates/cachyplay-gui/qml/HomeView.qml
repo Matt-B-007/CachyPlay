@@ -11,6 +11,9 @@ import org.kde.kirigami as Kirigami
 QQC2.ScrollView {
     id: home
     contentWidth: availableWidth
+    // A scrolling page's natural width is "content width + padding", and its content width is its
+    // own width: so it doesn't have one of its own. Set, so the window never sizes it by itself.
+    implicitWidth: Kirigami.Units.gridUnit * 20
     readonly property var games: { void App.rev; return App.games() }
     readonly property var groups: App.railGroups(games)
     readonly property int onCount: games.filter(g => g.enabled).length
@@ -103,7 +106,7 @@ QQC2.ScrollView {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Kirigami.Heading { text: "Games"; level: 2; Layout.fillWidth: true }
+                    Kirigami.Heading { text: "Games"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     // All / Working / CachyPlay on: tabs in a real tab bar (Plasma's tab style
                     // reads the bar its tabs sit in).
                     QQC2.TabBar {

@@ -43,6 +43,9 @@ Kirigami.ApplicationWindow {
                 Loader {
                     id: mainView
                     Layout.fillWidth: true
+                    // Fills the space; its width never comes from the page inside (whose width
+                    // comes from this): that circle is a binding loop.
+                    Layout.preferredWidth: Kirigami.Units.gridUnit
                     Layout.fillHeight: true
                     sourceComponent: App.selected ? gameView : homeView
                 }

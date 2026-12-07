@@ -51,6 +51,8 @@ Card {
                 say: modelData[1]
                 muted: true
                 leftPadding: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+                // At least as tall as its icon (a small font's line can be shorter than the icon).
+                Layout.minimumHeight: Kirigami.Units.iconSizes.small
                 Kirigami.Icon {
                     source: parent.modelData[0]
                     width: Kirigami.Units.iconSizes.small

@@ -32,7 +32,7 @@ Card {
 
     RowLayout {
         Layout.fillWidth: true
-        Kirigami.Heading { text: "Starts at a glance"; level: 3; Layout.fillWidth: true }
+        Kirigami.Heading { text: "Starts at a glance"; level: 3; Layout.fillWidth: true; wrapMode: Text.Wrap }
         QQC2.Label { visible: card.runs.length > 0; text: "Bar height = minutes played"; color: Colors.muted; font.pointSize: Kirigami.Theme.smallFont.pointSize }
     }
     Para {
@@ -43,7 +43,15 @@ Card {
     }
     Item {
         visible: card.runs.length > 0
-        Layout.preferredWidth: card.runs.length * card.slot + card.slot / 2
+        // Room for the bars, and for the last day's label under them (in a wide font it's wider
+        // than a bar's slot).
+        Layout.preferredWidth: Math.ceil(Math.max(card.runs.length * card.slot + card.slot / 2,
+                                                   (card.runs.length - 1) * card.slot + 6 + dayText.widest + Kirigami.Units.smallSpacing))
+        FontMetrics {
+            id: dayText
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            readonly property real widest: Math.max(advanceWidth("May 30"), advanceWidth("Sep 30"), advanceWidth("Dec 31"), advanceWidth("Wed 30"))
+        }
         Layout.preferredHeight: card.barTop + card.barArea + Kirigami.Units.gridUnit * 1.4
         Accessible.name: "Recent starts, oldest first"
         Repeater {
@@ -107,24 +115,23 @@ Card {
             }
         }
     }
-    Flow {
+    // The key and the hint as one wrapping line, coloured squares in the text: it wraps like any
+    // paragraph (a flowing row of separate pieces could end up past the card's edge).
+    QQC2.Label {
         visible: card.runs.length > 0
         Layout.fillWidth: true
-        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
-        spacing: Kirigami.Units.largeSpacing
-        Repeater {
-            model: [[Colors.good, "Ran fine", true, 1], [Colors.bad, "Crashed", true, 1],
-                    [Colors.warn, "Closed early", card.runs.some(r => r.outcome === "short" || r.outcome === "didnt_start"), 1],
-                    [Colors.good, "CachyPlay off", card.runs.some(r => !r.through_cachyplay), 0.45],
-                    [Colors.accent, "Fix or game update", card.marks.some(m => m.m.what !== "driver"), 1],
-                    [Colors.warn, "Driver update", card.marks.some(m => m.m.what === "driver"), 1]]
-            RowLayout {
-                required property var modelData
-                visible: modelData[2]
-                Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 2; color: modelData[0]; opacity: modelData[3] }
-                QQC2.Label { text: modelData[1]; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-            }
-        }
-        QQC2.Label { text: "Click a bar for that start's details."; color: Colors.muted; font.pointSize: Kirigami.Theme.smallFont.pointSize }
+        wrapMode: Text.Wrap
+        textFormat: Text.StyledText
+        font.pointSize: Kirigami.Theme.smallFont.pointSize
+        color: Colors.text
+        text: [[Colors.good, "Ran fine", true, 1], [Colors.bad, "Crashed", true, 1],
+               [Colors.warn, "Closed early", card.runs.some(r => r.outcome === "short" || r.outcome === "didnt_start"), 1],
+               [Colors.good, "CachyPlay off", card.runs.some(r => !r.through_cachyplay), 0.45],
+               [Colors.accent, "Fix or game update", card.marks.some(m => m.m.what !== "driver"), 1],
+               [Colors.warn, "Driver update", card.marks.some(m => m.m.what === "driver"), 1]]
+            .filter(k => k[2])
+            .map(k => "<font color=\"" + Qt.tint(Colors.card, Qt.rgba(k[0].r, k[0].g, k[0].b, k[3])) + "\">■</font>&nbsp;" + k[1])
+            .join("&nbsp;&nbsp;&nbsp; ")
+            + "&nbsp;&nbsp;&nbsp; <font color=\"" + Qt.tint(Colors.card, Colors.muted) + "\">Click a bar for that start's details.</font>"
     }
 }

@@ -49,7 +49,7 @@ Column {
         text: [["bad", strip.count("bad") + " crashed"], ["good", strip.count("good") + " fine"],
                ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]
             .filter(k => strip.count(k[0]) > 0)
-            .map(k => "<font color=\"" + strip.tint(k[0]) + "\">■</font>&nbsp;" + k[1])
+            .map(k => "<font color=\"" + Qt.tint(Colors.card, strip.tint(k[0])) + "\">■</font>&nbsp;" + k[1])
             .join("&nbsp;&nbsp;&nbsp; ")
     }
 }

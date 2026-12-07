@@ -76,6 +76,7 @@ Item {
         QQC2.ScrollView {
             id: scroller
             Layout.fillWidth: true
+            Layout.preferredWidth: Kirigami.Units.gridUnit // fills; not sized by itself (no loop)
             Layout.fillHeight: true
             contentWidth: availableWidth
             ColumnLayout {

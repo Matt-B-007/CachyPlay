@@ -168,7 +168,8 @@ ColumnLayout {
                 WhenLabel { text: Words.when(modelData.kind === "run" ? modelData.start : modelData.at) }
                 Para { say: modelData.text }
                 Para {
-                    Layout.fillWidth: false
+                    // Shares the row with the words beside it (a fixed width held the card wider
+                    // than the page with large text); both wrap as needed.
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 12
                     muted: true
                     say: modelData.kind === "run" ? Words.recentDetail(modelData) : modelData.what === "fix" ? "Applied by CachyPlay" : ""

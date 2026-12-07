@@ -44,9 +44,12 @@ jobs:
     runs-on: ubuntu-24.04
     container: archlinux:latest
     steps:
+      # noto-fonts: Plasma's own font. Without it the container has no proper font and Qt falls
+      # back to an unusually wide one, so the window check would judge layouts in letters no
+      # Plasma desktop uses. (The check's larger-text pass still tests bigger text.)
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git rust python qt6-base qt6-declarative qt6-svg kirigami qqc2-desktop-style
+          pacman -Syu --noconfirm --needed base-devel git rust python qt6-base qt6-declarative qt6-svg kirigami qqc2-desktop-style noto-fonts
       - uses: actions/checkout@v7
       - name: Run scripts/check.sh tests as a normal user (some tests check file permissions)
         run: |

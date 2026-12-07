@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.49]
+
+### Fixed
+- **"Recent starts" rows** no longer hold a fixed-width column for the details, which pushed the card
+  past the page with large text; the details share the row and wrap.
+- **The game list's group names** ("Started, not sure yet") shorten with "…" if they don't fit the
+  list's fixed width.
+
+### Changed (checks)
+- **GitHub's Arch build installs Noto Sans, Plasma's font, before the window check.** Without a
+  proper font its container fell back to an unusually wide one, so the check judged layouts in
+  letters no Plasma desktop uses, and the 1.5× pass enlarged that further. It now tests the font
+  Plasma users have; the 1.5× pass still tests bigger text.
+
 ## [0.1.0-beta.48]
 
 The last two findings from GitHub's Arch font; nothing else changes.

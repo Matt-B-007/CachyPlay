@@ -96,6 +96,8 @@ Rectangle {
                                      : group.cls === "testing" ? Colors.warn
                                      : group.cls === "working" ? Colors.good : Colors.muted
                                 Layout.fillWidth: true
+                                // The list's width is fixed: a long group name shortens with "…".
+                                elide: Text.ElideRight
                             }
                             QQC2.Label { text: String(group.list.length); color: Colors.muted }
                         }

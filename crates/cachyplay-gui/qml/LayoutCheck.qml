@@ -29,6 +29,15 @@ Item {
         return it && it.visible && it.opacity > 0.01 && it.width > 0.5 && it.height > 0.5
     }
     // Enough to find it: the words it shows, if any, and the types around it.
+    // For a control: the width it asks for, and where that comes from (its style's frame or its
+    // content), so a summary shows why something is too wide, not only that it is.
+    function asks(it) {
+        if (!isControl(it)) return ""
+        try {
+            return " [asks for " + Math.round(it.implicitWidth) + " px: style frame " + Math.round(it.implicitBackgroundWidth) +
+                   ", content " + Math.round(it.implicitContentWidth) + "]"
+        } catch (e) { return "" }
+    }
     function describe(it) {
         let words = ""
         for (const p of ["text", "title", "say", "label"]) {
@@ -36,14 +45,15 @@ Item {
         }
         const path = []
         for (let x = it, n = 0; x && n < 4; x = x.parent, n++) path.unshift(typeName(x))
-        return path.join(" › ") + (words ? " \"" + words.slice(0, 50) + "\"" : "")
+        return path.join(" › ") + (words ? " \"" + words.slice(0, 50) + "\"" : "") + asks(it)
     }
     // The innermost piece that's wider than `limit` (what forces the spill).
     function widest(it, limit) {
         let found = null
         for (let i = 0; i < it.children.length; i++) {
             const k = it.children[i]
-            if (shown(k) && k.width > limit + slack) found = widest(k, limit) || k
+            // Stops at a control: the control (with what it asks for) says more than its frame.
+            if (shown(k) && k.width > limit + slack) found = isControl(k) ? k : (widest(k, limit) || k)
         }
         return found
     }

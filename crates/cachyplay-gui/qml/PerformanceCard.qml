@@ -44,10 +44,20 @@ Card {
         Para { muted: true; say: "If the game stutters or feels slow, record one start. You'll see the frame rate, the slowest moments and any lag spikes, with what caused them." }
         Repeater {
             model: [["view-refresh", "Just the next start, then it stops"], ["video-display", "Nothing shown on screen while you play"]]
-            RowLayout {
+            // One wrapping line with its icon inside: a row of icon and text doesn't grow taller
+            // when the text wraps (Qt's layouts don't follow wrapping), so it would overlap.
+            Para {
                 required property var modelData
-                Kirigami.Icon { source: modelData[0]; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
-                Para { say: modelData[1]; muted: true }
+                say: modelData[1]
+                muted: true
+                leftPadding: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+                Kirigami.Icon {
+                    source: parent.modelData[0]
+                    width: Kirigami.Units.iconSizes.small
+                    height: width
+                    // Centred on the first line.
+                    y: Math.max(0, (parent.contentHeight / Math.max(1, parent.lineCount) - height) / 2)
+                }
             }
         }
     }

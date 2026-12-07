@@ -32,7 +32,7 @@ ColumnLayout {
     Card {
         visible: !!tab.p && !!tab.p.fix_label
         Para { muted: true; say: tab.p ? "A clean run is " + tab.p.needed_text + (tab.p.online_only ? ", online." : ".") : "" }
-        QQC2.CheckBox {
+        WrapCheck {
             text: "The problem only happens online (only online starts count)"
             checked: !!tab.p && !!tab.p.online_only
             onToggled: App.setOnlineOnly(tab.appId, checked)
@@ -126,7 +126,7 @@ ColumnLayout {
         // Changes made outside CachyPlay (a driver option, removed DLC, a BIOS setting): noted
         // here, they show in this list and in bug reports, so later starts are read with them.
         Kirigami.Separator { Layout.fillWidth: true }
-        QQC2.Label { text: "Changed something yourself, outside CachyPlay?"; color: Colors.muted }
+        Para { say: "Changed something yourself, outside CachyPlay?"; muted: true }
         RowLayout {
             Layout.fillWidth: true
             QQC2.TextField {
@@ -153,7 +153,7 @@ ColumnLayout {
             model: App.keep(parent, "HistoryTab.qml:132", tab.d.crashes)
             RowLayout {
                 required property var modelData
-                QQC2.Label { text: modelData.when; color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+                WhenLabel { text: modelData.when }
                 Para { say: modelData.what }
             }
         }
@@ -167,6 +167,7 @@ ColumnLayout {
         CodeText { text: tab.ins && tab.ins.nvidia_report ? tab.ins.nvidia_report : "" }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             CButton {
                 kind: "primary"
@@ -183,6 +184,7 @@ ColumnLayout {
         CodeText { text: tab.ins && tab.ins.developer_report ? tab.ins.developer_report : "" }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             CButton {
                 kind: "primary"

@@ -222,7 +222,7 @@ check_window() {
     fi
     walk_window "normal text"
     # Text half as big again (as with a larger font setting): what fits only at one size shows up.
-    walk_window "text 1.5x larger" QT_FONT_DPI=144
+    walk_window "text 1.5x larger" CACHYPLAY_TEXT_SCALE=1.5
     echo "ok  every page opened, nothing overlaps, at normal and larger text"
 }
 

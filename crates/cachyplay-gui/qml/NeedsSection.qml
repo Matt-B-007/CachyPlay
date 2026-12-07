@@ -17,7 +17,7 @@ ColumnLayout {
     Kirigami.Heading { text: section.title; level: 2; color: section.tint }
     GridLayout {
         Layout.fillWidth: true
-        columns: width > Kirigami.Units.gridUnit * 40 ? 2 : 1
+        columns: (parent ? parent.width : width) > Kirigami.Units.gridUnit * 40 ? 2 : 1
         columnSpacing: Kirigami.Units.largeSpacing
         rowSpacing: Kirigami.Units.largeSpacing
         Repeater {
@@ -37,22 +37,28 @@ ColumnLayout {
                         return "Playing now: " + Words.duration(Math.min(playing, p.needed_secs)) + " of " + Words.duration(p.needed_secs) + " for a clean run."
                     return sum ? (sum.todo || sum.what) : "Working out the next step…"
                 }
-                RowLayout {
-                    spacing: Kirigami.Units.largeSpacing
+                // Cover on the left, words beside it. Plain positioning, not a row layout: the
+                // words wrap to the space beside the cover and the card grows with them (a row
+                // layout in a card in a grid went round in circles over the wrapping).
+                Item {
+                    id: body
                     Layout.fillWidth: true
+                    implicitHeight: Math.max(cover.height, words.implicitHeight)
                     CoverArt {
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 3.5
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 5.2
-                        Layout.alignment: Qt.AlignTop
+                        id: cover
+                        width: Kirigami.Units.gridUnit * 3.5
+                        height: Kirigami.Units.gridUnit * 5.2
                         appId: needs.g.app_id
                         name: needs.g.name
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true
+                    Column {
+                        id: words
+                        x: cover.width + Kirigami.Units.largeSpacing
+                        width: body.width - x
                         spacing: Kirigami.Units.smallSpacing
-                        Para { say: needs.g.name; strong: true }
-                        StatusLine { light: needs.g.light; text: Words.statusText(needs.g); Layout.fillWidth: true }
-                        Para { muted: true; say: "Next: " + needs.next }
+                        Para { say: needs.g.name; strong: true; width: words.width }
+                        StatusLine { light: needs.g.light; text: Words.statusText(needs.g); width: words.width }
+                        Para { muted: true; say: "Next: " + needs.next; width: words.width }
                         CButton { text: "Open"; run: () => App.openGame(needs.g.app_id) }
                     }
                 }

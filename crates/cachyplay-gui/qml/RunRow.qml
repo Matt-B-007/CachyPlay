@@ -46,7 +46,7 @@ ColumnLayout {
     RowLayout {
         visible: !row.isRun
         Layout.fillWidth: true
-        QQC2.Label { text: Words.when(row.entry.at); color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+        WhenLabel { text: Words.when(row.entry.at) }
         Para { say: row.entry.text || ""; muted: row.entry.what !== "mine" }
         CButton {
             visible: row.entry.what === "mine"
@@ -65,13 +65,14 @@ ColumnLayout {
         onClicked: { if (row.open) delete App.openRuns[row.entry.start]; else App.openRuns[row.entry.start] = true; App.touch() }
         contentItem: RowLayout {
             Kirigami.Icon { source: row.open ? "arrow-down" : "arrow-right"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
-            QQC2.Label { text: Words.when(row.entry.start); color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+            WhenLabel { text: Words.when(row.entry.start) }
             Para { say: row.entry.text || ""; color: row.tint; strong: true }
         }
     }
     Flow {
         visible: row.isRun
         Layout.fillWidth: true
+        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
         spacing: Kirigami.Units.smallSpacing
         Repeater {
             model: App.keep(parent, "RunRow.qml:69", row.chips)
@@ -118,6 +119,7 @@ ColumnLayout {
         Flow {
             visible: !parent.kind
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             Repeater {
                 model: Words.noteChoices
@@ -127,6 +129,7 @@ ColumnLayout {
         Flow {
             visible: !(row.entry.note && row.entry.note.online !== null && row.entry.note.online !== undefined)
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             QQC2.Label {
                 text: row.ins && row.ins.progress && row.ins.progress.online_only ? "Was that online? (only online starts count)" : "Online or offline?"

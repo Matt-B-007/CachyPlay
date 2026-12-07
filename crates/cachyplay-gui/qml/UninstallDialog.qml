@@ -35,9 +35,9 @@ QQC2.Dialog {
             visible: !dlg.outcome
             Layout.fillWidth: true
             Para { say: "Every game CachyPlay changed is put back first, then CachyPlay's programs, menu entry and icon are removed. Your games, saves, Steam and the bug reports on your Desktop are not touched." }
-            QQC2.CheckBox { id: delSettings; text: "Also delete my settings and logs" }
-            QQC2.CheckBox { id: keep; text: "Keep the settings that made my games work (written into Steam's launch options)"; checked: true }
-            QQC2.CheckBox { id: delBackups; text: "Also delete save and settings backups" }
+            WrapCheck { id: delSettings; text: "Also delete my settings and logs" }
+            WrapCheck { id: keep; text: "Keep the settings that made my games work (written into Steam's launch options)"; checked: true }
+            WrapCheck { id: delBackups; text: "Also delete save and settings backups" }
         }
         RowLayout {
             Layout.fillWidth: true

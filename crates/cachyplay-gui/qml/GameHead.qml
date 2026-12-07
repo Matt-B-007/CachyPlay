@@ -23,7 +23,8 @@ GridLayout {
     readonly property int playing: { void App.rev; return App.livePlaying(appId) }
     readonly property bool testing: App.testingStage(p)
     // Cover (7) + switch (15) + at least 14 grid units for the name and status.
-    readonly property bool narrow: width < Kirigami.Units.gridUnit * 36
+    // From the space it's placed in, not its own width (which depends on the column count).
+    readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 36
     columns: narrow ? 2 : 3
     columnSpacing: Kirigami.Units.gridUnit
     rowSpacing: Kirigami.Units.gridUnit
@@ -53,6 +54,7 @@ GridLayout {
         }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             Pill {
                 tint: Colors.light(head.chipLight)
@@ -95,6 +97,7 @@ GridLayout {
             visible: !!head.ins && !!head.d
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             Layout.preferredHeight: childrenRect.height
             Para {
                 muted: true

@@ -19,6 +19,7 @@ Card {
     title: "Ruled out (" + names.length + ")"
     Flow {
         Layout.fillWidth: true
+        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
         spacing: Kirigami.Units.smallSpacing
         Repeater { model: App.keep(parent, "RuledOutCard.qml:23", card.names); Pill { required property var modelData; text: modelData } }
     }

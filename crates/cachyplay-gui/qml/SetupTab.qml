@@ -221,6 +221,7 @@ ColumnLayout {
         Para { muted: true; say: "Proton keeps a small Windows setup for each game. If it gets damaged, the game can crash at start no matter what else you change. Resetting sets it aside (nothing is deleted) and Steam builds a fresh one next time. Saves kept there come back with Undo, and CachyPlay backs them up first (see Save backups); most games also keep saves in Steam Cloud." }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             CButton {
                 visible: !!tab.ins && tab.ins.has_prefix

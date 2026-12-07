@@ -71,6 +71,7 @@ Card {
             }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 CButton {
                     visible: !!brief.sum && !!brief.sum.fix_id && !brief.calm

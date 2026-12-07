@@ -36,16 +36,35 @@ Card {
         say: "Its anti-cheat blocks Linux players online, so no Proton will get it into online matches."
         color: Colors.bad
     }
-    RowLayout {
+    // The button, then the note (beside it when there's room, below when there isn't). In a
+    // flowing row the button is never wider than the card, whatever width the style reports, so
+    // it can't push the card wider than the page.
+    Flow {
+        id: actions
         Layout.fillWidth: true
+        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
+        Layout.preferredHeight: childrenRect.height
+        spacing: Kirigami.Units.largeSpacing
         CButton {
             visible: !card.already
+            width: Math.min(implicitWidth, actions.width)
             kind: "primary"
             icon.name: "run-build"
             text: card.pick ? "Use " + card.pick.display : ""
             run: () => App.compatAction("switch_compat_tool", { app_id: card.appId, name: card.pick.tool })
         }
-        Para { visible: card.already; muted: true; say: "The game is set to it already." }
-        Para { visible: !card.already; muted: true; small: true; say: "Nothing changes until you press the button." }
+        Para {
+            visible: card.already
+            width: Math.min(implicitWidth, actions.width)
+            muted: true
+            say: "The game is set to it already."
+        }
+        Para {
+            visible: !card.already
+            width: Math.min(implicitWidth, actions.width)
+            muted: true
+            small: true
+            say: "Nothing changes until you press the button."
+        }
     }
 }

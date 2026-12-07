@@ -36,6 +36,7 @@ ColumnLayout {
     }
     Flow {
         Layout.fillWidth: true
+        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
         spacing: Kirigami.Units.largeSpacing
         Repeater {
             model: App.keep(parent, "FirstRun.qml:41", first.list.slice(0, 12))

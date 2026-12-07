@@ -5,8 +5,10 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The last ten starts as a strip of cells, oldest first, with a key.
-ColumnLayout {
+// The last ten starts as a strip of cells, oldest first, with a key. A plain column, not a column
+// layout: each part is exactly as tall as it is, so wrapped words always make the strip taller
+// (a layout inside a card inside a grid didn't follow the wrapping and left it too short).
+Column {
     id: strip
     property var runs: []
     property string label: ""
@@ -17,10 +19,9 @@ ColumnLayout {
     visible: last.length > 0
     spacing: Kirigami.Units.smallSpacing
     Layout.fillWidth: true
-    Para { say: strip.label; muted: true; small: true }
+    Para { say: strip.label; muted: true; small: true; width: strip.width }
     Row {
         spacing: 3
-        Layout.preferredHeight: implicitHeight
         Accessible.name: strip.last.map(r => r.text).join(", ")
         Repeater {
             model: App.keep(parent, "StartStrip.qml:25", strip.last)
@@ -36,21 +37,19 @@ ColumnLayout {
             }
         }
     }
-    // The key wraps onto more lines in a narrow card; its height follows, so it never runs into
-    // what's below it.
-    Flow {
-        Layout.fillWidth: true
-        Layout.preferredHeight: childrenRect.height
-        spacing: Kirigami.Units.largeSpacing
-        Repeater {
-            model: [["bad", strip.count("bad") + " crashed"], ["good", strip.count("good") + " fine"], ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]
-            RowLayout {
-                required property var modelData
-                visible: strip.count(modelData[0]) > 0
-                spacing: Kirigami.Units.smallSpacing
-                Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 2; color: strip.tint(modelData[0]) }
-                QQC2.Label { text: modelData[1]; color: Colors.muted; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-            }
-        }
+    // The key: one line of text with a coloured square before each count. As plain text it wraps
+    // like any paragraph and the card grows with it (a row of separate pieces didn't, and ran into
+    // what's below).
+    QQC2.Label {
+        width: strip.width
+        wrapMode: Text.Wrap
+        textFormat: Text.StyledText
+        color: Colors.muted
+        font.pointSize: Kirigami.Theme.smallFont.pointSize
+        text: [["bad", strip.count("bad") + " crashed"], ["good", strip.count("good") + " fine"],
+               ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]
+            .filter(k => strip.count(k[0]) > 0)
+            .map(k => "<font color=\"" + strip.tint(k[0]) + "\">■</font>&nbsp;" + k[1])
+            .join("&nbsp;&nbsp;&nbsp; ")
     }
 }

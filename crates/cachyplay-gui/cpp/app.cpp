@@ -4,6 +4,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
+#include <QtGui/QFont>
 #include <QtGui/QPalette>
 #include <QtCore/QUrl>
 #include <QtGui/QIcon>
@@ -29,6 +30,19 @@ int runWindow()
     // Controls look like the rest of Plasma (Breeze), unless the person picked another style.
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+    }
+    // CACHYPLAY_TEXT_SCALE=1.5: text half as big again, for the window check (like a person's
+    // larger font setting; QT_FONT_DPI doesn't reach the offscreen display the check uses).
+    bool scaled = false;
+    const double textScale = qEnvironmentVariable("CACHYPLAY_TEXT_SCALE").toDouble(&scaled);
+    if (scaled && textScale > 0.5 && textScale < 4.0) {
+        QFont f = app.font();
+        if (f.pointSizeF() > 0) {
+            f.setPointSizeF(f.pointSizeF() * textScale);
+        } else {
+            f.setPixelSize(int(f.pixelSize() * textScale));
+        }
+        app.setFont(f);
     }
     QQmlApplicationEngine engine;
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/CachyPlay/Main.qml")));

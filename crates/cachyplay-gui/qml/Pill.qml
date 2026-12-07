@@ -16,9 +16,16 @@ Rectangle {
     color: Colors.soft(tint)
     border.width: 1
     border.color: Qt.rgba(tint.r, tint.g, tint.b, 0.35)
+    // Never wider than the row it's in: the words shorten with "…" instead of spilling out.
+    width: parent ? Math.min(implicitWidth, parent.width) : implicitWidth
+    QQC2.ToolTip.text: Words.possessives(pill.text)
+    QQC2.ToolTip.visible: label.truncated && pillHover.hovered
+    HoverHandler { id: pillHover }
     QQC2.Label {
         id: label
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, pill.width - Kirigami.Units.largeSpacing * 2)
+        elide: Text.ElideRight
         text: Words.possessives(pill.text)
         color: pill.strong ? pill.tint : Colors.text
         font.pointSize: Kirigami.Theme.smallFont.pointSize

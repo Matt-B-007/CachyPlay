@@ -47,6 +47,7 @@ ColumnLayout {
             Para { muted: true; say: "You've played " + tab.s.name + " since you applied it." }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 CButton { kind: "primary"; text: "Yes, it works now"; run: () => App.setVerdict(tab.appId, modelData.id, true) }
                 CButton { text: "No, still broken"; run: () => App.setVerdict(tab.appId, modelData.id, false) }
@@ -80,6 +81,7 @@ ColumnLayout {
         Para { muted: true; say: askCard.ask ? askCard.ask.when + ", right after \"" + askCard.ask.after + "\" went on. Your answer decides whether this start counts against that change. Older starts can be answered in History." : "" }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             CButton { text: "It crashed"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "crash") }
             CButton { text: "The screen stayed black"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "black_screen") }
@@ -104,7 +106,7 @@ ColumnLayout {
     GridLayout {
         visible: tab.broken && (upNext.visible || ruledOut.visible)
         Layout.fillWidth: true
-        columns: width > Kirigami.Units.gridUnit * 40 ? 2 : 1
+        columns: (parent ? parent.width : width) > Kirigami.Units.gridUnit * 40 ? 2 : 1
         columnSpacing: Kirigami.Units.gridUnit
         rowSpacing: Kirigami.Units.gridUnit
         UpNextCard { id: upNext; d: tab.d; ins: tab.ins; Layout.alignment: Qt.AlignTop }
@@ -114,7 +116,7 @@ ColumnLayout {
     GridLayout {
         visible: tab.hasSummary
         Layout.fillWidth: true
-        columns: !tab.slimPerf && width > Kirigami.Units.gridUnit * 40 ? 2 : 1
+        columns: !tab.slimPerf && (parent ? parent.width : width) > Kirigami.Units.gridUnit * 40 ? 2 : 1
         columnSpacing: Kirigami.Units.gridUnit
         rowSpacing: Kirigami.Units.gridUnit
         StabilityCard { d: tab.d; ins: tab.ins; Layout.fillHeight: true; Layout.alignment: Qt.AlignTop }
@@ -140,7 +142,7 @@ ColumnLayout {
         lead: true
         GridLayout {
             Layout.fillWidth: true
-            columns: width > Kirigami.Units.gridUnit * 30 ? 2 : 1
+            columns: (parent ? parent.width : width) > Kirigami.Units.gridUnit * 30 ? 2 : 1
             columnSpacing: Kirigami.Units.gridUnit
             FixHomeBlock { d: tab.d; home: keepCard.home || ({}); Layout.alignment: Qt.AlignTop }
             KeepBlock { d: tab.d; home: keepCard.home || ({}); Layout.alignment: Qt.AlignTop }
@@ -163,7 +165,7 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
-                QQC2.Label { text: Words.when(modelData.kind === "run" ? modelData.start : modelData.at); color: Colors.muted; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+                WhenLabel { text: Words.when(modelData.kind === "run" ? modelData.start : modelData.at) }
                 Para { say: modelData.text }
                 Para {
                     Layout.fillWidth: false

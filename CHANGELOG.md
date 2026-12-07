@@ -2,6 +2,47 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.46]
+
+One card the larger-text check found; nothing else changes.
+
+### Fixed
+- **"Which Proton to start on" was wider than the page with larger text.** With Breeze at 1.5× text
+  its "Use …" button asked for over 600 px, and a button in a row is held at the width it asks
+  for, so the whole card was pushed past the page. The button and its note now sit in a flowing row
+  where the button is never wider than the card (the note goes below it when there's no room).
+
+### Changed (checks)
+- When the layout check names a control, it now says how wide it asked to be and where that came
+  from (the style's frame or its content), so a summary shows why something is too wide.
+
+## [0.1.0-beta.45]
+
+What the layout check found on GitHub's Arch build (real Kirigami and Breeze, with a wide font),
+fixed at the root; and the check's larger-text pass made to work.
+
+### Fixed
+- **Text that couldn't wrap or shorten pushed things over each other** with wider fonts:
+  - the "only online starts count" check box (and the report and uninstall check boxes) now wrap
+    their words; a check box that can't wrap held the whole History card wider than the window;
+  - the time at the start of each row is as wide as the longest time in the font in use, instead of
+    a fixed width;
+  - status chips shorten with "…" (full words in a tooltip) instead of spilling out;
+  - "Changed something yourself?" wraps.
+- **Cards came out too short and ran into what's below** (the SHRED A BILLION overlap). Qt's
+  layouts don't follow wrapping text: a card's width came from its unwrapped words, and wrapping
+  then changed its height after the layout was done, so the layout went round in circles, gave up
+  and left stale sizes. Cards and flowing rows now take their width from where they're placed; the
+  start strip, its key and the Library's "Testing a fix" cards are placed directly instead of in
+  nested layouts; and grids pick their column count from the space around them. This also clears
+  the "Binding loop" and "Polish loop" warnings in the Library and on game pages.
+- The "This PC" cards on the Library share the row evenly and give each line up to two lines.
+
+### Changed (checks)
+- The larger-text pass of the window check never enlarged anything: the offscreen display it uses
+  ignores `QT_FONT_DPI`. The window now enlarges its own text when `CACHYPLAY_TEXT_SCALE` is set, and
+  `check.sh` uses that.
+
 ## [0.1.0-beta.44]
 
 The layout check, made to say what it found and to test only sizes the window can really have; and

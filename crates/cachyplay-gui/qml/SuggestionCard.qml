@@ -91,6 +91,7 @@ Card {
     Flow {
         visible: !!card.sug.fix && !(card.sug.in_steam && !card.applied)
         Layout.fillWidth: true
+        Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
         spacing: Kirigami.Units.smallSpacing
         CButton {
             kind: card.applied || card.sug.try_again ? "" : "primary"

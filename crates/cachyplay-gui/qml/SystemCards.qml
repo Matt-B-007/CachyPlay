@@ -8,7 +8,7 @@ import org.kde.kirigami as Kirigami
 // This PC at a glance: graphics, system, the PC check and CachyPlay itself.
 GridLayout {
     id: cards
-    columns: width > Kirigami.Units.gridUnit * 44 ? 4 : 2
+    columns: (parent ? parent.width : width) > Kirigami.Units.gridUnit * 44 ? 4 : 2
     columnSpacing: Kirigami.Units.largeSpacing
     rowSpacing: Kirigami.Units.largeSpacing
     readonly property var o: { void App.rev; return App.overview || {} }
@@ -44,8 +44,27 @@ GridLayout {
             edge: modelData.tint ? Colors.level(modelData.tint) : Colors.cardEdge
             spacing: Kirigami.Units.smallSpacing
             QQC2.Label { text: modelData.title; color: Colors.muted; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-            Para { say: modelData.value; strong: true }
-            Para { say: modelData.detail; muted: true; small: true }
+            // Up to two lines each, in a fixed two-line space: a card's height never depends on
+            // its width, so the grid sizes in one go (wrapping text made it go round in circles).
+            Para {
+                id: valueText
+                say: modelData.value
+                strong: true
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                Layout.preferredHeight: Math.ceil(valueLines.height * 2)
+                FontMetrics { id: valueLines; font: valueText.font }
+            }
+            Para {
+                id: detailText
+                say: modelData.detail
+                muted: true
+                small: true
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                Layout.preferredHeight: Math.ceil(detailLines.height * 2)
+                FontMetrics { id: detailLines; font: detailText.font }
+            }
             NavLink { visible: !!modelData.run; text: "Details"; run: modelData.run }
         }
     }

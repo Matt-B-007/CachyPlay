@@ -226,6 +226,7 @@ Item {
             }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 CButton { visible: line.action !== null; kind: "primary"; text: line.actionLabel; run: () => line.action() }
                 CButton { text: "Check now"; run: () => App.checkUpdates(false) }

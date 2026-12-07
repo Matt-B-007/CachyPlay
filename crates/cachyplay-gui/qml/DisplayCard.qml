@@ -29,9 +29,10 @@ Card {
         property var value
         property var options: []
         Layout.fillWidth: true
-        QQC2.Label { text: choice.label; Layout.preferredWidth: Kirigami.Units.gridUnit * 8 }
+        QQC2.Label { text: choice.label; Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 8, implicitWidth) }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
             Repeater {
                 model: choice.options

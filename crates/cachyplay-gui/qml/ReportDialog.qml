@@ -100,18 +100,18 @@ QQC2.Dialog {
                 text: dlg.headerText + "\nAlso included: " + (dlg.game ? "this game's crashes, starts (with what you wrote about them), fixes and logs, " : "") + "the graphics card and how its driver is set up, screens and desktop, what the game ran on, the driver's messages around each crash, CachyPlay's log and settings."
             }
             QQC2.Label { text: "You choose" }
-            QQC2.CheckBox {
+            WrapCheck {
                 id: protonLog
                 checked: true
                 text: "Include the game's Proton log"
                 onToggled: dlg.saved = null
             }
-            QQC2.CheckBox {
+            WrapCheck {
                 id: otherGames
                 text: "Include other games' names (otherwise \"another game (1)\")"
                 onToggled: dlg.saved = null
             }
-            QQC2.CheckBox {
+            WrapCheck {
                 id: monitorModels
                 text: "Include monitor model names"
                 onToggled: dlg.saved = null
@@ -119,6 +119,7 @@ QQC2.Dialog {
             Para { muted: true; small: true; say: "Your home folder, user name, computer name, Steam IDs, IP and MAC addresses, serial numbers, disk and card IDs, and anything that looks like a password are replaced before anything is saved. Nothing is sent until you choose to." }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 CButton {
                     kind: "primary"
@@ -140,6 +141,7 @@ QQC2.Dialog {
             Para { muted: true; say: "Send it somewhere (opens in your browser; attach the saved file there). The NVIDIA and developer buttons copy a short part written for them:" }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 CButton { icon.name: "internet-services"; text: "Open on GitHub"; run: () => dlg.sendTo("github") }
                 CButton {
@@ -166,6 +168,7 @@ QQC2.Dialog {
             }
             Flow {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                 spacing: Kirigami.Units.smallSpacing
                 visible: !!dlg.saved && (dlg.saved.parts || []).length > 0
                 QQC2.Label { text: "Copy the part for:"; color: Colors.muted }

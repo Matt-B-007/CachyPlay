@@ -42,6 +42,7 @@ Rectangle {
         }
         Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             Layout.leftMargin: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
             Repeater {

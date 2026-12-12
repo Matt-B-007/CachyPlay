@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.54]
+
+A fix for GitHub's build only; the app is the same as beta.53.
+
+### Fixed (checks)
+- **GitHub's Ubuntu build couldn't find shellcheck.** Beta.51 had the workflow name the
+  shellcheck it installed as `~/.local/bin/shellcheck`, but GitHub's runners tell pipx to install
+  into `/opt/pipx_bin` (`PIPX_BIN_DIR`). The workflow now uses pipx's own setting, and its install
+  step stops at once if shellcheck isn't where it says. If the named shellcheck is missing, the
+  check now says so instead of suggesting a package to install.
+
 ## [0.1.0-beta.53]
 
 A fix for a test only; the app is the same as beta.52.

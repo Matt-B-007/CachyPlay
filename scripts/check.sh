@@ -76,6 +76,9 @@ check_tools() {
     { [ -x /usr/lib/qt6/qmlcachegen ] || [ -x /usr/lib/qt6/bin/qmlcachegen ] || [ -x /usr/lib/qt6/libexec/qmlcachegen ] || [ -n "${QMAKE:-}" ]; } || say_missing "Qt Quick (for the desktop app)" qt6-declarative "Ubuntu/Debian: qt6-declarative-dev"
     have zstd || say_missing "zstd (update tests)" zstd ""
     if [ "$PART" = all ]; then
+        # A shellcheck named by the workflow that isn't there is the workflow's mistake, not a
+        # missing package.
+        [ -z "${SHELLCHECK:-}" ] || [ -x "$SHELLCHECK" ] || fail "SHELLCHECK is set to $SHELLCHECK, which isn't there (see the workflow's install step)"
         have "$SHELLCHECK_BIN" || say_missing "shellcheck" shellcheck "Other systems: pip install shellcheck-py==$SHELLCHECK_VERSION.1"
         have cargo-audit || say_missing "cargo-audit" cargo-audit "Other systems: cargo install cargo-audit --locked"
         have cargo-deny || say_missing "cargo-deny" cargo-deny "Other systems: cargo install cargo-deny --locked"

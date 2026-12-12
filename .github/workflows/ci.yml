@@ -28,9 +28,13 @@ jobs:
       - name: Install check tools (shellcheck 0.11.0, cargo-audit, cargo-deny)
         run: |
           pipx install shellcheck-py==0.11.0.1
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # check.sh uses exactly this shellcheck (and requires its version), whatever else is on PATH.
-          echo "SHELLCHECK=$HOME/.local/bin/shellcheck" >> "$GITHUB_ENV"
+          # Where pipx put it: GitHub's runners set PIPX_BIN_DIR (/opt/pipx_bin); pipx's own
+          # default is ~/.local/bin. check.sh uses exactly this shellcheck and requires its version.
+          bin="${PIPX_BIN_DIR:-$HOME/.local/bin}"
+          test -x "$bin/shellcheck" || { echo "pipx didn't put shellcheck in $bin" >&2; exit 1; }
+          "$bin/shellcheck" --version
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "SHELLCHECK=$bin/shellcheck" >> "$GITHUB_ENV"
           cargo install cargo-audit --locked --quiet
           cargo install cargo-deny --locked --quiet
       # Everything is checked by one script, the same one used before every release, so the checks

@@ -17,6 +17,9 @@ anyhow.workspace = true
 clap.workspace = true
 
 [dev-dependencies]
+# serde_json and png: the demo games generator (examples/make-demo.rs) and the tests.
+serde_json.workspace = true
+png = "0.17"
 zip.workspace = true
 tempfile.workspace = true
 cachyplay-core = { path = "../cachyplay-core", features = ["testutil"] }

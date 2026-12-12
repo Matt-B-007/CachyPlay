@@ -322,6 +322,37 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
 }
 
 /// Run the game. Returns the exit code to hand back to Steam.
+/// The command-line argument that runs [`settle_now`] (handled by the `cachyplay` binary before
+/// its other arguments).
+pub const SETTLE_ARG: &str = "settle-after-start";
+
+/// Start `cachyplay settle-after-start <app_id>` in the background and return at once. Best-effort:
+/// if it can't start, the next fix change or start settles instead.
+fn settle_later(app_id: &str) {
+    use std::os::unix::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let _ = std::process::Command::new(exe)
+        .arg(SETTLE_ARG)
+        .arg(app_id)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        // Its own process group: Steam's close of the game's group doesn't stop it.
+        .process_group(0)
+        .spawn();
+}
+
+/// What `cachyplay settle-after-start <app_id>` does: [`crate::advice::settle`] for the game.
+pub fn settle_now(paths: &Paths, app_id: &str) {
+    if let Ok(ctx) = crate::manage::Ctx::new(paths.clone()) {
+        if let Some(g) = ctx.steam.find_game(app_id) {
+            crate::advice::settle(&ctx, &g);
+        }
+    }
+}
+
 pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
     if command.is_empty() {
         eprintln!("cachyplay run: no command given (expected `cachyplay run -- %command%`)");
@@ -501,6 +532,10 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
                 let _ = write_json(path, &rec);
             }
             crate::housekeeping::trim(paths);
+            // A start just ended: write down what it showed (fixes that failed, the first-pick
+            // Proton, crashes, recording summaries; see advice::settle). In a process of its own,
+            // so the game's close isn't held up by reading the kernel log.
+            settle_later(id);
             if failed {
                 eprintln!(
                     "cachyplay: the game closed after {:.0}s (exit {:?}). To get help, run: cachyplay report {id}",

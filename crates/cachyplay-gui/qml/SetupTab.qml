@@ -13,8 +13,8 @@ ColumnLayout {
     property var ins: null
     readonly property var s: d.summary
     readonly property string appId: s.app_id
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
-    readonly property bool queue: { void App.rev; return App.canQueueNow() }
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
+    readonly property bool queue: { void App.rev; return Facts.canQueueNow() }
     spacing: Kirigami.Units.gridUnit
 
     // Try these settings, without touching Steam's launch options.

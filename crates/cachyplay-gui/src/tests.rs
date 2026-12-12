@@ -317,6 +317,64 @@ fn every_window_file_is_built_in_and_well_formed() {
     assert!(WINDOW_FILES.contains(&"Main.qml"));
 }
 
+/// Every member used on the shared objects (App.x, Facts.x, Notices.x, Words.x, Colors.x, Pad.x)
+/// exists. QML only finds a missing one when that line runs, so a function moved or renamed
+/// without updating every caller would otherwise reach people as a broken button.
+#[test]
+fn every_shared_member_used_exists() {
+    let files = qml_files();
+    let text_of = |n: &str| {
+        files
+            .iter()
+            .find(|(f, _)| f == &format!("{n}.qml"))
+            .map(|(_, t)| t.clone())
+            .unwrap_or_else(|| panic!("{n}.qml"))
+    };
+    let ident = |s: &str| {
+        s.chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect::<String>()
+    };
+    let mut missing = Vec::new();
+    for shared in ["App", "Facts", "Notices", "Words", "Colors", "Pad"] {
+        let own = text_of(shared);
+        let members: std::collections::HashSet<String> = own
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim_start();
+                let l = l.strip_prefix("readonly ").unwrap_or(l);
+                let l = l.strip_prefix("default ").unwrap_or(l);
+                if let Some(rest) = l.strip_prefix("property ") {
+                    rest.split_whitespace().nth(1).map(ident)
+                } else if let Some(rest) = l.strip_prefix("function ") {
+                    Some(ident(rest))
+                } else {
+                    l.strip_prefix("signal ").map(ident)
+                }
+            })
+            .collect();
+        for (file, text) in &files {
+            for (at, _) in text.match_indices(&format!("{shared}.")) {
+                // A whole word ("App." not "myApp."), and not a file name in text ("App.qml").
+                if text[..at]
+                    .chars()
+                    .last()
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    continue;
+                }
+                let m = ident(&text[at + shared.len() + 1..]);
+                if !m.is_empty() && m != "qml" && !members.contains(&m) {
+                    missing.push(format!("{file}: {shared}.{m}"));
+                }
+            }
+        }
+    }
+    missing.sort();
+    missing.dedup();
+    assert!(missing.is_empty(), "used but not defined: {missing:?}");
+}
+
 /// Every command the window calls exists (a typo would only show up as an error at runtime).
 #[test]
 fn every_command_the_window_calls_exists() {

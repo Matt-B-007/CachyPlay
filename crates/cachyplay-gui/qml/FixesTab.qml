@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property var s: d.summary
     readonly property string appId: s.app_id
     readonly property var list: ins ? ins.suggestions : undefined
-    readonly property bool working: { void App.rev; return App.isWorking(appId) }
+    readonly property bool working: { void App.rev; return Facts.isWorking(appId) }
     readonly property var shown: list ? (working ? list.filter(x => x.status !== "new") : list) : []
     readonly property int spare: list ? list.length - shown.length : 0
     spacing: Kirigami.Units.gridUnit

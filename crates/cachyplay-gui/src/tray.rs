@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The optional tray icon (off unless turned on in Settings › General) and, when it's off, desktop
-//! notifications for the same news. House Standard states: Idle (plain) · Active (lit) · Muted on
+//! The optional tray icon (off unless turned on in Settings › General), and the desktop
+//! notification when a game crashes (sent with the tray on or off). House Standard states: Idle (plain) · Active (lit) · Muted on
 //! purpose (red badge) · Needs attention (amber dot) · Problem (red dot) · Disconnected (grey).
 //! A state is held at least 400 ms and the icon is only redrawn when the state changes.
 //!
@@ -48,6 +48,8 @@ impl State {
 pub struct Status {
     pub state: State,
     pub tooltip: String,
+    /// The game that crashed or didn't start, when the state is Problem.
+    pub problem: Option<String>,
 }
 
 /// An update is ready (set when the app checks for updates).
@@ -61,6 +63,7 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
             return Status {
                 state: State::Disconnected,
                 tooltip: "CachyPlay: Steam wasn't found".into(),
+                problem: None,
             }
         }
     };
@@ -127,7 +130,13 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
     } else {
         (State::Idle, "CachyPlay".into())
     };
-    Status { state, tooltip }
+    Status {
+        state,
+        tooltip,
+        problem: failed
+            .filter(|_| state == State::Problem)
+            .map(|g| g.app_id.clone()),
+    }
 }
 
 struct Shown {
@@ -243,6 +252,7 @@ pub fn apply(on: bool) -> Result<(), String> {
         status: Status {
             state: State::Idle,
             tooltip: "CachyPlay".into(),
+            problem: None,
         },
     };
     let handle = item.spawn().map_err(|e| {
@@ -278,7 +288,123 @@ pub fn update(status: &Status) -> bool {
     true
 }
 
-/// A desktop notification (used when the tray is off). Best-effort: needs notify-send.
+/// The notice when a game crashes or doesn't start: the game's name, what happened and the next
+/// step, in the game page's own words.
+pub fn crash_notice(name: &str, summary: &cachyplay_core::advice::Summary) -> (String, String) {
+    let next = match summary.todo.as_deref() {
+        // "Fix it" is a button on the game's page, which the notice opens.
+        Some(t) if t.starts_with("Press Fix it") => {
+            format!(
+                "Open the game and press Fix it{}",
+                &t["Press Fix it".len()..]
+            )
+        }
+        Some(t) => t.to_string(),
+        None => "Open the game to see why and what to try.".into(),
+    };
+    let what = summary.what.trim();
+    let body = if what.is_empty() {
+        next
+    } else {
+        format!("{what} {next}")
+    };
+    (format!("{name} stopped unexpectedly"), body)
+}
+
+/// A notification about one game with an "Open the game" button: clicking it (or the notice)
+/// opens that game's page. Shown whether or not the tray icon is on. Falls back to a plain notice
+/// when the desktop's notification service can't be reached over D-Bus.
+pub fn notify_game(app_id: &str, title: &str, body: &str) {
+    let (app_id, title, body) = (app_id.to_string(), title.to_string(), body.to_string());
+    let spawned = std::thread::Builder::new()
+        .name("notice".into())
+        .spawn(move || {
+            if notice_with_action(&app_id, &title, &body).is_err() {
+                notify(&title, &body);
+            }
+        });
+    if spawned.is_err() {
+        crate::shell::log("couldn't start the notification thread");
+    }
+}
+
+/// Send the notice and wait for a click (or for it to close).
+fn notice_with_action(app_id: &str, title: &str, body: &str) -> zbus::Result<()> {
+    use std::collections::HashMap;
+    use zbus::zvariant::Value;
+    let conn = zbus::blocking::Connection::session()?;
+    let proxy = zbus::blocking::Proxy::new(
+        &conn,
+        "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+    )?;
+    // Listen before sending, so a quick click isn't missed.
+    let signals = proxy.receive_all_signals()?;
+    let mut hints: HashMap<&str, Value> = HashMap::new();
+    hints.insert(
+        "desktop-entry",
+        Value::from("io.github.matt-b-007.cachyplay"),
+    );
+    let id: u32 = proxy.call(
+        "Notify",
+        &(
+            "CachyPlay",
+            0u32,
+            "io.github.matt-b-007.cachyplay",
+            title,
+            body,
+            vec!["default", "Open the game", "open", "Open the game"],
+            hints,
+            -1i32,
+        ),
+    )?;
+    let mut token = None;
+    for m in signals {
+        let member = m
+            .header()
+            .member()
+            .map(|n| n.to_string())
+            .unwrap_or_default();
+        match member.as_str() {
+            // Sent just before ActionInvoked: lets the window come forward on Wayland.
+            "ActivationToken" => {
+                if let Ok((nid, t)) = m.body().deserialize::<(u32, String)>() {
+                    if nid == id {
+                        token = Some(t);
+                    }
+                }
+            }
+            "ActionInvoked" => {
+                if let Ok((nid, _key)) = m.body().deserialize::<(u32, String)>() {
+                    if nid == id {
+                        open_game(app_id, token.take());
+                        return Ok(());
+                    }
+                }
+            }
+            "NotificationClosed" => {
+                if let Ok((nid, _why)) = m.body().deserialize::<(u32, u32)>() {
+                    if nid == id {
+                        return Ok(());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Bring the window forward on a game's page.
+fn open_game(app_id: &str, token: Option<String>) {
+    crate::shell::emit(
+        "show-game",
+        serde_json::json!({ "app_id": app_id, "token": token.unwrap_or_default() }),
+    );
+}
+
+/// A plain desktop notification, without a button. Best-effort: needs notify-send.
 pub fn notify(title: &str, body: &str) {
     let _ = std::process::Command::new("notify-send")
         .args([
@@ -311,6 +437,32 @@ mod tests {
                 pixmap(s.png()).is_some_and(|i| i.data.len() == (i.width * i.height * 4) as usize)
             );
         }
+    }
+
+    #[test]
+    fn the_crash_notice_names_the_game_what_happened_and_the_next_step() {
+        let summary = |todo: Option<&str>| cachyplay_core::advice::Summary {
+            light: cachyplay_core::advice::Light::Red,
+            what: "Crashed 6 times since its update yesterday.".into(),
+            why: None,
+            todo: todo.map(str::to_string),
+            fix_id: None,
+            fix_label: None,
+        };
+        let (title, body) = crash_notice(
+            "Moon Sweepers",
+            &summary(Some("Press Fix it to try: Start in Direct3D 12.")),
+        );
+        assert_eq!(title, "Moon Sweepers stopped unexpectedly");
+        assert_eq!(
+            body,
+            "Crashed 6 times since its update yesterday. Open the game and press Fix it to try: Start in Direct3D 12."
+        );
+        let (_, body) = crash_notice("Moon Sweepers", &summary(None));
+        assert!(
+            body.ends_with("Open the game to see why and what to try."),
+            "{body}"
+        );
     }
 
     #[test]

@@ -170,6 +170,16 @@ fn main() -> ExitCode {
         };
         return ExitCode::from(code.clamp(0, 255) as u8);
     }
+    // After a start (from the launch helper, in the background): write down what it showed.
+    if args
+        .get(1)
+        .is_some_and(|a| a == cachyplay_core::wrapper::SETTLE_ARG)
+    {
+        if let (Ok(p), Some(id)) = (Paths::from_env(), args.get(2).and_then(|a| a.to_str())) {
+            cachyplay_core::wrapper::settle_now(&p, id);
+        }
+        return ExitCode::SUCCESS;
+    }
     if args.get(1).is_some_and(|a| a == "run") {
         let mut rest: &[OsString] = &args[2..];
         // Heroic and Lutris say which game: `cachyplay run --app heroic-Sugar -- <command>`.
@@ -478,6 +488,8 @@ fn real_main(args: Vec<OsString>) -> Result<ExitCode> {
                 .find_game(&app_id)
                 .with_context(|| format!("game {app_id} is not installed"))?;
             if undo {
+                // What CachyPlay saw fail is written down before the change goes.
+                cachyplay_core::advice::settle(&c, &g);
                 if cachyplay_core::fixes::remove(&paths, &app_id, &id)? {
                     println!("Undid \"{id}\" for {}.", g.name);
                 } else {

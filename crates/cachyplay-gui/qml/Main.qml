@@ -118,16 +118,18 @@ Kirigami.ApplicationWindow {
         repeat: true
         running: !!App.info.window_check && !!App.overview
         readonly property var steps: [
-            () => { const g = App.games().find(App.needsAttention) || App.games()[0]; if (g) App.openGame(g.app_id) },
+            () => { const g = Facts.games().find(Facts.needsAttention) || Facts.games()[0]; if (g) App.openGame(g.app_id) },
             () => { App.tab = "fixes"; App.touch() },
             () => { App.tab = "settings"; App.touch() },
             () => { App.tab = "history"; App.touch() },
             () => { App.tab = "overview"; App.touch() },
-            () => { const g = App.games().find(x => App.railGroup(x) === 2); if (g) App.openGame(g.app_id) },
+            () => { const g = Facts.games().find(x => Facts.railGroup(x) === 2); if (g) App.openGame(g.app_id) },
+            // A change waiting for Steam to close: the switch card's "Apply now".
+            () => { const g = Facts.games().find(x => !!x.waiting); if (g) App.openGame(g.app_id) },
             () => { App.goHome() },
             () => win.openSettings("about"),
             () => { win.settingsOpen = false; searchEverything.openFresh() },
-            () => { searchEverything.close(); reportDialog.openFor({ appId: App.games().length ? App.games()[0].app_id : "" }) },
+            () => { searchEverything.close(); reportDialog.openFor({ appId: Facts.games().length ? Facts.games()[0].app_id : "" }) },
             () => { reportDialog.close(); whatsNewDialog.openNotes() },
             () => { whatsNewDialog.close(); aboutDialog.open() },
             () => { aboutDialog.close(); shortcutsDialog.open() },
@@ -146,7 +148,7 @@ Kirigami.ApplicationWindow {
             }
         ]
         readonly property var names: ["a game's Overview", "Fixes", "Setup", "History", "Overview", "another game",
-            "Library", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
+            "a game waiting for Steam", "Library", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
             "the tour", "the tour, step 2", "after the tour"]
         onTriggered: {
             const i = Math.min(step++, steps.length - 1)
@@ -195,6 +197,13 @@ Kirigami.ApplicationWindow {
             win.show()
             win.raise()
             win.requestActivate()
+        } else if (name === "show-game") {
+            // The crash notice's "Open the game": that game's page, brought forward.
+            if (data && data.token) Backend.activation(String(data.token))
+            win.show()
+            win.raise()
+            win.requestActivate()
+            if (data && data.app_id) App.openGame(String(data.app_id))
         } else if (name === "quit") {
             Qt.quit()
         } else if (name === "pad") {

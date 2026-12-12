@@ -2,6 +2,90 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.53]
+
+A fix for a test only; the app is the same as beta.52.
+
+### Fixed (tests)
+- **"Opening a game page writes nothing"** expected GE-Proton to be the suggested Proton. On
+  CachyOS, proton-cachyos is also installed for the whole PC (`/usr/share/steam/compatibilitytools.d`)
+  and is rightly suggested first, so the test failed there. It now checks that the page suggests a
+  Proton, that reading the page writes nothing, and that settling keeps that same Proton.
+
+## [0.1.0-beta.52]
+
+### Fixed
+- **A game's close is no longer held up by CachyPlay.** Beta.50 wrote down what a start showed
+  (fixes that failed, crashes, the first-pick Proton, recording summaries) inside the launch
+  helper after the game closed, which could take seconds (summarising long performance
+  recordings, reading the kernel log) while Steam waited, and broke the check that CachyPlay adds
+  under a quarter second per start. The launch helper now starts that in a background process and
+  returns at once.
+
+## [0.1.0-beta.51]
+
+A fix for the checks only; the app is the same as beta.50.
+
+### Changed (checks)
+- **The shellcheck version is required only for the shellcheck GitHub's workflow installed.** The
+  check used to require shellcheck 0.11.0 whenever `CI` was set, so a runner that sets `CI` but
+  skips the workflow's install step (StowLock, with shellcheck 0.12.0) failed before looking at a
+  script. The workflow now names the shellcheck it installed (`SHELLCHECK`), the check uses exactly
+  that one and requires its version; anywhere else the shellcheck on PATH is used and another
+  version is a note, as on a PC.
+
+## [0.1.0-beta.50]
+
+Two parts, built and checked separately: first a tidy-up of the code that changes nothing you
+see, then the behaviour changes.
+
+### Changed (code only: nothing you see changes)
+- **The bug report builder** is split into one function per section, in its own file
+  (`report/sections.rs`). Reports made before and after the split are identical apart from times.
+- **The updater** (`update.rs`) is split into settings, releases, checking, installing and
+  rollback, one file each.
+- **The window's shared logic** moved out of `App.qml` into `Facts.qml` (what's known about each
+  game) and `Notices.qml` (the banners). A new test fails on any `App.`, `Facts.`, `Notices.`,
+  `Words.`, `Colors.` or `Pad.` name that doesn't exist.
+- **The demo games are made by Rust** (`cargo run -p cachyplay --example make-demo -- <folder>`),
+  not Python: the checks no longer need Python. The demo is the same as before. Covers use Steam's
+  newer folder layout (`librarycache/<AppID>/`), which CachyPlay already reads.
+- `cpp/app.cpp` stays in C++: cxx-qt-lib 0.10 has no `QApplication`, `QPalette`, `QQuickStyle`
+  or `QIcon::fromTheme`, and the window needs all four (Breeze's desktop style and the colour
+  scheme).
+- serde_json 1.0.157 (three advisories from Dec 6 apply to 1.0.154) and serde 1.0.230 (1.0.229
+  was withdrawn).
+
+### Changed
+- **Opening a game's page writes nothing.** Remembering a fix that failed, the Proton a game set
+  to CachyPlay starts on first, graphics driver crashes kept past two restarts and the summaries
+  of performance recordings used to be written while a page was read. They're now written where
+  something changes: after a start, before a fix is applied or undone, the first time a game
+  starts on CachyPlay's tool, and when a Proton is installed or removed. A test reads a game's page
+  data and checks that no file changed.
+- **The Proton suggestion looks through a game's folder once per update.** The files it reads
+  (Direct3D 12, the EA app, Ubisoft Connect, old video) and the engines of similar games are kept
+  until the game's build changes; the suggestion is worked out again only when the game, the
+  Protons installed, the ones it crashed on or ProtonDB's rating change.
+- **The watcher reads the waiting-changes file only when it changed.** It was already read only
+  after a change, but a missing file (the usual case) was tried every quarter second.
+- **The crash notice comes with the tray icon on or off** (it used to come only with the tray
+  off). It names the game, says what happened and the next step, as the game's page does, and
+  "Open the game" (or clicking it) opens that game's page. The tray icon still turns red.
+- **"Apply now (restarts Steam)" on the CachyPlay switch** while "Turns on/off when Steam closes"
+  waits, the same as in the Steam menu (which keeps its button), with the same questions first.
+- At the window's narrowest, the version number next to "CachyPlay" in the top bar is left out,
+  so Steam's state and the buttons fit while changes wait. Settings › About still shows it.
+
+### Fixed
+- **"Cancel the waiting change"** on the CachyPlay switch wraps instead of running past the card
+  with large text.
+
+### Changed (checks)
+- The window check also opens a game whose change waits for Steam to close, so the switch card's
+  "Apply now" and the top bar in that state are checked at every width and both text sizes. The
+  demo's Stardew Valley has "Turn CachyPlay on" waiting, with Steam open.
+
 ## [0.1.0-beta.49]
 
 ### Fixed

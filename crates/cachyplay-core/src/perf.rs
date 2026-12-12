@@ -12,7 +12,7 @@ use crate::clock::DateTime;
 use crate::crashmatch::Session;
 use crate::paths::Paths;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// A frame this long is a freeze people notice, not a small hitch.
@@ -639,31 +639,60 @@ fn began_at(csv: &Path) -> Option<DateTime> {
     crate::clock::parse(tail, "%Y-%m-%d_%H-%M-%S")
 }
 
+/// A recording's summary kept next to it, while it still matches the file.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    len: u64,
+    recording: Recording,
+}
+
+fn summary_file(csv: &Path) -> PathBuf {
+    csv.with_extension("summary.json")
+}
+
+/// The recording's summary: the one kept next to it, else worked out and remembered in memory.
+/// Reads only, so opening a game's page writes nothing ([`keep_summaries`] saves them).
 fn cached(csv: &Path) -> Option<Recording> {
-    let summary = csv.with_extension("summary.json");
-    let stamp = crate::fsutil::stamp(csv);
-    #[derive(Serialize, Deserialize)]
-    struct Kept {
-        len: u64,
-        recording: Recording,
-    }
-    if let (Some(k), Some((_, len, _))) = (crate::manage::read_json::<Kept>(&summary), stamp) {
+    type Seen = HashMap<(PathBuf, u64), Recording>;
+    static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+    let (_, len, _) = crate::fsutil::stamp(csv)?;
+    if let Some(k) = crate::manage::read_json::<Kept>(&summary_file(csv)) {
         if k.len == len && k.recording.version == ANALYSIS_VERSION {
             return Some(k.recording);
         }
     }
-    let text = std::fs::read_to_string(csv).ok()?;
-    let recording = analyze(&text)?;
-    if let Some((_, len, _)) = stamp {
-        let _ = crate::manage::write_json(
-            &summary,
-            &Kept {
-                len,
-                recording: recording.clone(),
-            },
-        );
+    let key = (csv.to_path_buf(), len);
+    let seen = || SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = seen().get_or_insert_with(HashMap::new).get(&key) {
+        return Some(r.clone());
     }
+    let recording = analyze(&std::fs::read_to_string(csv).ok()?)?;
+    seen()
+        .get_or_insert_with(HashMap::new)
+        .insert(key, recording.clone());
     Some(recording)
+}
+
+/// Save a summary next to each of the game's recordings that lacks an up-to-date one, so later
+/// reads skip the long file. Done after a start (see advice::settle), not when a page is read.
+pub fn keep_summaries(paths: &Paths, app_id: &str) {
+    let csvs = [dir(paths).join(app_id), dir(paths)]
+        .into_iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "csv"));
+    for csv in csvs {
+        let Some((_, len, _)) = crate::fsutil::stamp(&csv) else {
+            continue;
+        };
+        let kept = crate::manage::read_json::<Kept>(&summary_file(&csv));
+        if kept.is_some_and(|k| k.len == len && k.recording.version == ANALYSIS_VERSION) {
+            continue;
+        }
+        if let Some(recording) = cached(&csv) {
+            let _ = crate::manage::write_json(&summary_file(&csv), &Kept { len, recording });
+        }
+    }
 }
 
 /* ---------- the frame-rate cap for heat ---------- */

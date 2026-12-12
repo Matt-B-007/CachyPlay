@@ -108,7 +108,8 @@ pub fn crash_events(
     {
         faults.extend(crashmatch::parse_kernel_faults(t, now));
     }
-    let faults = remember_faults(paths, faults, now);
+    // Read only: the history is saved where things change (keep_crash_history).
+    let faults = merge_faults(paths, faults, now).0;
     let mut sessions = Vec::new();
     if let Some(c) = ctx {
         sessions.extend(c.steam.sessions());
@@ -144,26 +145,52 @@ fn crash_history(paths: &Paths) -> std::path::PathBuf {
     paths.state.join("gpu-crash-lines.log")
 }
 
-/// Merge the crashes in today's kernel logs with the ones CachyPlay saw before, and save the
-/// result. The kernel log only goes back two boots, so without this, two restarts erase the
-/// evidence. Only the matching kernel lines are kept, for 30 days.
-fn remember_faults(
+/// The crashes in today's kernel logs merged with the ones CachyPlay saw before, and whether that
+/// adds to what's saved. Reads only.
+fn merge_faults(
     paths: &Paths,
     mut faults: Vec<crashmatch::GpuFault>,
     now: DateTime,
-) -> Vec<crashmatch::GpuFault> {
-    let file = crash_history(paths);
-    let saved = fs::read_to_string(&file).unwrap_or_default();
+) -> (Vec<crashmatch::GpuFault>, Option<String>) {
+    let saved = fs::read_to_string(crash_history(paths)).unwrap_or_default();
     faults.extend(crashmatch::parse_kernel_faults(&saved, now));
     faults.retain(|f| crate::clock::between(f.at, now) <= crate::clock::days(CRASH_HISTORY_DAYS));
     faults.sort_by_key(|f| f.at);
     faults.dedup_by(|a, b| a.line == b.line);
     let text: String = faults.iter().map(|f| format!("{}\n", f.line)).collect();
-    if text != saved && std::env::var_os("CACHYPLAY_KERNEL_LOG_FILE").is_none() {
-        let _ = fs::create_dir_all(&paths.state);
-        let _ = crate::fsutil::atomic_write(&file, text.as_bytes());
+    let changed = (text != saved).then_some(text);
+    (faults, changed)
+}
+
+/// [`merge_faults`], saving the result. The kernel log only goes back two boots, so without this,
+/// two restarts erase the evidence. Only the matching kernel lines are kept, for 30 days.
+fn remember_faults(
+    paths: &Paths,
+    faults: Vec<crashmatch::GpuFault>,
+    now: DateTime,
+) -> Vec<crashmatch::GpuFault> {
+    let (faults, changed) = merge_faults(paths, faults, now);
+    if let Some(text) = changed {
+        if std::env::var_os("CACHYPLAY_KERNEL_LOG_FILE").is_none() {
+            let _ = fs::create_dir_all(&paths.state);
+            let _ = crate::fsutil::atomic_write(&crash_history(paths), text.as_bytes());
+        }
     }
     faults
+}
+
+/// Save the graphics driver crashes in the kernel log now, so they outlast two restarts. Done
+/// where things change (after a start, when the watcher sees a crash), not when a page is read.
+pub fn keep_crash_history(paths: &Paths, logs: &KernelLogs) {
+    let now = crate::crashmatch::now_local();
+    let mut faults = Vec::new();
+    for t in [logs.previous_boot.as_deref(), logs.this_boot.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        faults.extend(crashmatch::parse_kernel_faults(t, now));
+    }
+    remember_faults(paths, faults, now);
 }
 
 /// Every launch record, oldest first. The files are read again only when the folder changed
@@ -291,6 +318,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn looking_at_crashes_saves_nothing_keeping_them_does() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(tmp.path());
+        let now = crate::crashmatch::now_local();
+        let line = format!(
+            "{} host kernel: NVRM: Xid (PCI:0000:02:00): 109, pid=1, name=Game, channel 0x1e, errorString CTX SWITCH TIMEOUT",
+            crate::clock::rfc3339_secs(&crate::clock::local(now - crate::clock::hours(1)).unwrap())
+        );
+        let logs = KernelLogs {
+            this_boot: Some(line),
+            previous_boot: None,
+        };
+        assert_eq!(crash_events(&p, None, &logs, now).len(), 1);
+        assert!(
+            !crash_history(&p).exists(),
+            "a page read wrote the crash history"
+        );
+        if std::env::var_os("CACHYPLAY_KERNEL_LOG_FILE").is_none() {
+            keep_crash_history(&p, &logs);
+            assert!(crash_history(&p).exists());
+        }
+    }
 
     #[test]
     fn parses_pacman_upgrades() {

@@ -221,14 +221,26 @@ pub fn detect(dir: &Path) -> Engine {
 
 /// [`detect`], with the version when the files give one.
 pub fn found(dir: &Path) -> Found {
-    static SEEN: Mutex<Option<HashMap<PathBuf, Found>>> = Mutex::new(None);
+    found_at(dir, "")
+}
+
+/// [`detect`] for a game at a given Steam build: looked up again after the game updates.
+pub fn detect_at(dir: &Path, build_id: &str) -> Engine {
+    found_at(dir, build_id).engine
+}
+
+/// [`found`], remembered per folder and build.
+pub fn found_at(dir: &Path, build_id: &str) -> Found {
+    type Seen = HashMap<(PathBuf, String), Found>;
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let key = (dir.to_path_buf(), build_id.to_string());
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let seen = seen.get_or_insert_with(HashMap::new);
-    if let Some(f) = seen.get(dir) {
+    if let Some(f) = seen.get(&key) {
         return f.clone();
     }
     let f = look(dir);
-    seen.insert(dir.to_path_buf(), f.clone());
+    seen.insert(key, f.clone());
     f
 }
 

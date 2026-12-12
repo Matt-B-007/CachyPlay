@@ -12,9 +12,9 @@ Card {
     property var ins: null
     property var sug: ({})
     property int number: 1
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
-    readonly property bool queue: { void App.rev; return App.canQueueNow() }
-    readonly property bool tool: App.viaTool(appId)
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
+    readonly property bool queue: { void App.rev; return Facts.canQueueNow() }
+    readonly property bool tool: Facts.viaTool(appId)
     readonly property var applied: ins && sug.fix ? (ins.applied || []).find(a => a.id === sug.fix.id) : null
     readonly property var cacheItem: ins ? (ins.applied || []).find(a => a.id === "shader_cache") : null
     edge: lead ? Colors.accent : sug.big_step ? Colors.warn : Colors.cardEdge

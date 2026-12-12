@@ -39,9 +39,9 @@ QQC2.Popup {
     function begin() {
         App.ui.closeSettings()
         // Steps 2 to 4 point at a game's page, so the tour opens one (the window starts on Library).
-        const games = App.games()
+        const games = Facts.games()
         if (!App.selected && games.length) {
-            const pick = games.find(App.needsAttention) || games.find(g => g.enabled) || games[0]
+            const pick = games.find(Facts.needsAttention) || games.find(g => g.enabled) || games[0]
             App.openGame(pick.app_id)
         }
         step = 0

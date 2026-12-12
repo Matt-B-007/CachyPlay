@@ -465,6 +465,14 @@ pub fn run(paths: &Paths, args: Vec<OsString>) -> i32 {
     let libraries = steam.library_folders();
     let tools = crate::compat::installed(&steam.root, &libraries);
     let app_id = crate::wrapper::app_id_from_env().unwrap_or_default();
+    // A game never settled yet (see advice::settle) gets its first-pick Proton worked out now.
+    if verb == "waitforexitandrun" && !app_id.is_empty() && first_pick(paths, &app_id).is_none() {
+        if let Ok(ctx) = crate::manage::Ctx::new(paths.clone()) {
+            if let Some(g) = ctx.steam.find_game(&app_id) {
+                crate::advice::settle(&ctx, &g);
+            }
+        }
+    }
     let Some(tool) = resolve(paths, &app_id, &tools) else {
         return fail("no Proton is installed for CachyPlay to run the game with".into());
     };

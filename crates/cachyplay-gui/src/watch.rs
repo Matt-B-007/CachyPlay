@@ -66,6 +66,44 @@ pub(super) fn set_focused(focused: bool) {
     }
 }
 
+/// When each folder Protons are installed in last changed (a Proton added or removed changes it).
+fn proton_folders(c: &Ctx) -> Vec<Option<std::time::SystemTime>> {
+    std::iter::once(c.steam.root.join("compatibilitytools.d"))
+        .chain(
+            c.steam
+                .library_folders()
+                .into_iter()
+                .map(|l| l.join("steamapps/common")),
+        )
+        .map(|d| std::fs::metadata(d).and_then(|m| m.modified()).ok())
+        .collect()
+}
+
+/// Tell the player a game crashed or didn't start: which game, what happened and the next step,
+/// with a button that opens the game's page.
+fn crash_notice(c: &Result<&Ctx, String>, status: &tray::Status) {
+    let game = status
+        .problem
+        .as_deref()
+        .zip(c.as_ref().ok())
+        .and_then(|(id, c)| c.steam.find_game(id).map(|g| (c, g)));
+    match game {
+        Some((c, g)) => {
+            let summary = cachyplay_core::advice::insights(c, &g).summary;
+            let (title, body) = tray::crash_notice(&g.name, &summary);
+            tray::notify_game(&g.app_id, &title, &body);
+        }
+        // Not a Steam game CachyPlay can open a page for: the plain notice.
+        None => tray::notify(
+            "A game stopped unexpectedly",
+            &format!(
+                "{}. Open CachyPlay to see why and what to try.",
+                status.tooltip.trim_start_matches("CachyPlay: ")
+            ),
+        ),
+    }
+}
+
 /// A background thread that looks at Steam and CachyPlay's data, and tells the window (event
 /// "live") only when something changed: Steam opened or closed, a game started, ended or crashed,
 /// or a change waiting for Steam ran. Linux has no simple signal for "a game started", so this is
@@ -81,6 +119,8 @@ pub(super) fn watch() {
     let mut last_status: Option<tray::Status> = None;
     // Finding Steam and the logged-in account, kept for a minute (sooner if it failed).
     let mut kept_ctx: Option<(Instant, CmdResult<Ctx>)> = None;
+    // The folders Protons are installed in, to notice one added or removed.
+    let mut protons_seen: Option<Vec<Option<std::time::SystemTime>>> = None;
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(p) = paths() else { continue };
@@ -127,9 +167,18 @@ pub(super) fn watch() {
             }
         }
         last_steam = Some(steam);
+        if let Ok(c) = &c {
+            // A Proton was installed or removed: the first-pick Proton of games set to CachyPlay
+            // in Steam is worked out again (advice::settle). Seeing the folders costs a stat each.
+            let now = proton_folders(c);
+            if protons_seen.as_ref().is_some_and(|s| *s != now) {
+                cachyplay_core::advice::settle_cachyplay_games(c);
+            }
+            protons_seen = Some(now);
+        }
         let token = c.as_ref().map(|c| live::token(c)).unwrap_or_default();
 
-        // Tray icon, or a desktop notification when the tray is off.
+        // Tray icon, and a notice when a game crashes (with the tray on or off).
         let tray_on = update::Settings::load_read_only(&p).tray;
         let key = (
             token.clone(),
@@ -146,14 +195,9 @@ pub(super) fn watch() {
                     .is_some_and(|s| s.state != tray::State::Problem);
             if tray_on {
                 tray::update(&status);
-            } else if became_problem && !(visible && FOCUSED.load(Ordering::Relaxed)) {
-                tray::notify(
-                    "A game crashed",
-                    &format!(
-                        "{}. Open CachyPlay to see why and what to try.",
-                        status.tooltip.trim_start_matches("CachyPlay: ")
-                    ),
-                );
+            }
+            if became_problem && !(visible && FOCUSED.load(Ordering::Relaxed)) {
+                crash_notice(&c, &status);
             }
             last_status = Some(status);
         }

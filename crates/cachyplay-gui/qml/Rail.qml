@@ -13,7 +13,7 @@ Rectangle {
     objectName: "rail"
     readonly property var groups: {
         void App.rev
-        return App.railGroups(App.games().filter(App.matches))
+        return Facts.railGroups(Facts.games().filter(Facts.matches))
     }
     readonly property var shownIds: {
         const out = []
@@ -109,10 +109,10 @@ Rectangle {
                 }
             }
             Para {
-                visible: App.games().filter(App.matches).length === 0
+                visible: Facts.games().filter(Facts.matches).length === 0
                 Layout.margins: Kirigami.Units.largeSpacing
                 muted: true
-                say: App.games().length ? "No games match your search."
+                say: Facts.games().length ? "No games match your search."
                    : App.overview && App.overview.steam ? "No installed Steam games found." : "Once Steam is found, your games appear here."
             }
         }

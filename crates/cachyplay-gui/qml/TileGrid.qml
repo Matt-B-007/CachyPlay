@@ -10,9 +10,9 @@ ColumnLayout {
     property var games: []
     readonly property var list: {
         void App.rev
-        return games.filter(App.matches)
-            .filter(g => App.homeFilter === "on" ? g.enabled : App.homeFilter === "working" ? App.railGroup(g) === 2 : true)
-            .slice().sort((a, b) => App.railGroup(a) - App.railGroup(b) || a.name.localeCompare(b.name))
+        return games.filter(Facts.matches)
+            .filter(g => App.homeFilter === "on" ? g.enabled : App.homeFilter === "working" ? Facts.railGroup(g) === 2 : true)
+            .slice().sort((a, b) => Facts.railGroup(a) - Facts.railGroup(b) || a.name.localeCompare(b.name))
     }
     Flow {
         Layout.fillWidth: true

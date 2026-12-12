@@ -29,10 +29,10 @@ ColumnLayout {
                 Component.onCompleted: App.wantInsights(g.app_id)
                 readonly property string next: {
                     void App.rev
-                    const ins = App.insightsFor(g.app_id)
+                    const ins = Facts.insightsFor(g.app_id)
                     const sum = ins && ins.summary
                     const p = ins && ins.progress
-                    const playing = App.livePlaying(g.app_id)
+                    const playing = Facts.livePlaying(g.app_id)
                     if (playing >= 0 && p && ["testing", "seems_to_work", "not_working"].indexOf(p.stage) >= 0)
                         return "Playing now: " + Words.duration(Math.min(playing, p.needed_secs)) + " of " + Words.duration(p.needed_secs) + " for a clean run."
                     return sum ? (sum.todo || sum.what) : "Working out the next step…"

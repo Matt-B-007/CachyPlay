@@ -15,7 +15,7 @@ pub fn set_sink(sink: Sink) {
     let _ = SINK.set(sink);
 }
 
-/// Tell the window something happened ("live", "show", "quit", "pad"). Dropped before the window
+/// Tell the window something happened ("live", "show", "show-game", "quit", "pad"). Dropped before the window
 /// exists: it reads everything fresh when it opens.
 pub fn emit(name: &str, data: impl serde::Serialize) {
     if let Some(sink) = SINK.get() {

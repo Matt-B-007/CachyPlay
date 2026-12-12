@@ -6,7 +6,14 @@ use qt_build_utils::QResourceFile;
 use std::path::Path;
 
 /// QML files that are one shared object rather than a screen part.
-const SINGLETONS: [&str; 4] = ["App.qml", "Colors.qml", "Pad.qml", "Words.qml"];
+const SINGLETONS: [&str; 6] = [
+    "App.qml",
+    "Colors.qml",
+    "Facts.qml",
+    "Notices.qml",
+    "Pad.qml",
+    "Words.qml",
+];
 
 fn files_in(dir: &str, exts: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = std::fs::read_dir(dir)

@@ -12,9 +12,9 @@ Card {
     property var ins: null
     readonly property var s: d.summary
     readonly property var p: ins ? ins.progress : null
-    readonly property var runs: App.runsOf(ins)
+    readonly property var runs: Facts.runsOf(ins)
     readonly property var bad: runs.filter(r => r.outcome === "crash" || r.outcome === "problem")
-    readonly property int playing: { void App.rev; return App.livePlaying(s.app_id) }
+    readonly property int playing: { void App.rev; return Facts.livePlaying(s.app_id) }
     readonly property string stage: p ? p.stage : ""
     readonly property string mode: stage === "testing" || stage === "seems_to_work" ? "testing"
         : stage === "works_with_fix" || (ins && ins.summary && ins.summary.light === "green" && bad.length) ? "works"

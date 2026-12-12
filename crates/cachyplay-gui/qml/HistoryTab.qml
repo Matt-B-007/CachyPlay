@@ -16,7 +16,7 @@ ColumnLayout {
     readonly property var p: ins ? ins.progress : null
     readonly property var pv: ins ? ins.performance : null
     readonly property var items: ins ? ins.timeline || [] : []
-    readonly property bool working: { void App.rev; return App.isWorking(appId) }
+    readonly property bool working: { void App.rev; return Facts.isWorking(appId) }
     spacing: Kirigami.Units.gridUnit
 
     function openRun(start) {

@@ -12,8 +12,8 @@ ColumnLayout {
     property var home: ({})
     readonly property var s: d ? d.summary : ({})
     readonly property bool waiting: !!s.waiting && s.waiting.startsWith("Keep ")
-    readonly property bool queue: { void App.rev; return App.canQueueNow() }
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
+    readonly property bool queue: { void App.rev; return Facts.canQueueNow() }
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     Layout.fillWidth: true
     spacing: Kirigami.Units.smallSpacing
     QQC2.Label {

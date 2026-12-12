@@ -23,6 +23,10 @@ pub(super) fn undo_change(app_id: String, id: String, reason: String) -> CmdResu
     let p = paths()?;
     let c = ctx(&p)?;
     let reason = Some(reason.as_str()).filter(|r| ["worse", "didnt_help", "testing"].contains(r));
+    // What CachyPlay saw fail is written down before the change goes, so it stays ruled out.
+    if let Ok(g) = game_of(&c, &app_id) {
+        cachyplay_core::advice::settle(&c, &g);
+    }
     // A change that was on when the game crashed stays crossed off, whatever the reason given.
     let crashes: Vec<_> = game_of(&c, &app_id)
         .map(|g| {

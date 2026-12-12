@@ -14,7 +14,7 @@ Card {
     objectName: "switchCard"
     property var d: null
     readonly property var s: d ? d.summary : ({})
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     readonly property bool notInstalled: !!App.overview && !App.overview.installed_cli
     readonly property bool canQueue: !!(blocked && App.overview && App.overview.steam && App.overview.steam.can_queue)
     readonly property bool canToggle: (!blocked || canQueue) && !(notInstalled && !s.enabled)
@@ -24,6 +24,12 @@ Card {
     // "Turn CachyPlay on/off" waiting for Steam to close.
     readonly property bool turning: !!s.waiting && s.waiting.startsWith("Turn CachyPlay")
     readonly property bool otherWaiting: !!s.waiting && !turning
+    // Steam is open, so the waiting change can be made now by restarting it (as in the Steam menu).
+    readonly property bool steamOpen: {
+        void App.rev
+        const o = App.overview
+        return !!(o && o.steam) && ((App.live && App.live.steam) || o.steam.state || (o.steam.running ? "running" : "closed")) === "running"
+    }
     Layout.preferredWidth: Kirigami.Units.gridUnit * 15
     Layout.fillWidth: false
     lead: on
@@ -72,5 +78,9 @@ Card {
         }
     }
     Para { say: card.note; muted: true; small: true }
-    NavLink { visible: !!card.s.waiting; text: "Cancel the waiting change"; run: () => App.cancelWaiting(card.s.app_id) }
+    // Links wrap to the card's width (they'd otherwise ask for their whole line).
+    // The same as "Apply now" in the Steam menu: every waiting change, one Steam restart, with the
+    // same questions first (a game running, downloads).
+    NavLink { objectName: "applyNowLink"; visible: card.turning && card.steamOpen; Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Apply now (restarts Steam)"; run: () => App.applyNow() }
+    NavLink { visible: !!card.s.waiting; Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Cancel the waiting change"; run: () => App.cancelWaiting(card.s.app_id) }
 }

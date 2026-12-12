@@ -59,7 +59,7 @@ Rectangle {
                 visible: banner.notice.dismiss === true && !!banner.notice.id
                 text: "Dismiss"
                 tip: "Hidden until something about it changes"
-                run: () => App.dismissNotice(banner.notice.id, banner.notice.key)
+                run: () => Notices.dismissNotice(banner.notice.id, banner.notice.key)
             }
         }
     }

@@ -378,35 +378,6 @@ pub(crate) fn worked_elsewhere(
 pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights {
     let ev = gather(ctx, game, &crate::evidence::kernel_logs());
     let suggestions = suggest(&ev);
-    // Remember what CachyPlay saw fail, so it stays ruled out after Undo.
-    for s in suggestions
-        .iter()
-        .filter(|s| s.status == Status::DidntHelp && !s.try_again)
-    {
-        let active = ev
-            .fixes
-            .fixes
-            .iter()
-            .find(|f| Some(&f.id) == s.fix.as_ref().map(|x| &x.id));
-        if let Some(f) = active {
-            // The outcome, not the reason it was suggested: when it crashed with it on.
-            let on = crate::clock::wall(&f.applied_at);
-            let crash = ev
-                .game_events()
-                .iter()
-                .map(|e| e.at)
-                .filter(|t| on.is_none_or(|o| *t > o))
-                .min();
-            let why = match crash {
-                Some(c) => format!(
-                    "The game crashed with it on ({}), so it didn't help.",
-                    c.strftime("%b %-d, %H:%M")
-                ),
-                None => "It crashed again with this on.".into(),
-            };
-            let _ = crate::tries::rule_out(&ctx.paths, &game.app_id, &s.id, &s.title, &why);
-        }
-    }
     let parse = |t: &str| crate::clock::wall(t);
     let mut applied: Vec<AppliedItem> = ev
         .fixes
@@ -596,8 +567,77 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
     }
 }
 
+/// What reading a game's page used to write, done where things change instead: after a start,
+/// before and after a fix changes, and when the installed Protons change. Fixes CachyPlay saw
+/// fail stay ruled out after Undo, graphics driver crashes are kept past two restarts, recordings
+/// get their summaries saved, and a game
+/// set to CachyPlay in Steam has its first-pick Proton ready. Reading a page ([`insights`]) writes
+/// nothing.
+pub fn settle(ctx: &crate::manage::Ctx, game: &crate::steam::Game) {
+    let logs = crate::evidence::kernel_logs();
+    crate::evidence::keep_crash_history(&ctx.paths, &logs);
+    crate::perf::keep_summaries(&ctx.paths, &game.app_id);
+    let ev = gather(ctx, game, &logs);
+    let suggestions = suggest(&ev);
+    for (id, title, why) in failed_fixes(&ev, &suggestions) {
+        let _ = crate::tries::rule_out(&ctx.paths, &game.app_id, &id, &title, &why);
+    }
+    if crate::compat::via_cachyplay(ctx, &game.app_id) {
+        if let Some(pick) = proton_pick(ctx, game, &ev) {
+            let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
+        }
+    }
+}
+
+/// [`settle`] for every game set to CachyPlay in Steam: their first-pick Proton, after the
+/// installed Protons change.
+pub fn settle_cachyplay_games(ctx: &crate::manage::Ctx) {
+    for g in ctx.steam.games() {
+        if crate::compat::via_cachyplay(ctx, &g.app_id) {
+            settle(ctx, &g);
+        }
+    }
+}
+
+/// The one-click fixes that were on when the game crashed: (id, title, why), to keep ruled out.
+pub(super) fn failed_fixes(
+    ev: &Evidence,
+    suggestions: &[Suggestion],
+) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for s in suggestions
+        .iter()
+        .filter(|s| s.status == Status::DidntHelp && !s.try_again)
+    {
+        let active = ev
+            .fixes
+            .fixes
+            .iter()
+            .find(|f| Some(&f.id) == s.fix.as_ref().map(|x| &x.id));
+        if let Some(f) = active {
+            // The outcome, not the reason it was suggested: when it crashed with it on.
+            let on = crate::clock::wall(&f.applied_at);
+            let crash = ev
+                .game_events()
+                .iter()
+                .map(|e| e.at)
+                .filter(|t| on.is_none_or(|o| *t > o))
+                .min();
+            let why = match crash {
+                Some(c) => format!(
+                    "The game crashed with it on ({}), so it didn't help.",
+                    c.strftime("%b %-d, %H:%M")
+                ),
+                None => "It crashed again with this on.".into(),
+            };
+            out.push((s.id.clone(), s.title.clone(), why));
+        }
+    }
+    out
+}
+
 /// The Proton suggestion for a game that hasn't shown which works yet: not played, or never run
-/// long and clean. Also kept as the first pick for games set to CachyPlay in Steam.
+/// long and clean. [`settle`] keeps it as the first pick for games set to CachyPlay in Steam.
 fn proton_pick(
     ctx: &crate::manage::Ctx,
     game: &crate::steam::Game,
@@ -615,7 +655,7 @@ fn proton_pick(
     if settled {
         return None;
     }
-    let engine = crate::engine::detect(&game.install_dir);
+    let engine = crate::engine::detect_at(&game.install_dir, &game.build_id);
     let similar: Vec<(String, i64, String)> = ev
         .working
         .iter()
@@ -624,7 +664,7 @@ fn proton_pick(
             let tool = w.tool.clone()?;
             let other = ctx.steam.find_game(&w.app_id)?;
             (engine != crate::engine::Engine::default()
-                && crate::engine::detect(&other.install_dir) == engine)
+                && crate::engine::detect_at(&other.install_dir, &other.build_id) == engine)
                 .then(|| (w.name.clone(), w.minutes, tool))
         })
         .take(3)
@@ -635,6 +675,7 @@ fn proton_pick(
     let pick = crate::protonpick::suggest(&crate::protonpick::Inputs {
         app_id: &game.app_id,
         install_dir: &game.install_dir,
+        build_id: &game.build_id,
         tools: &ev.tools,
         avoid: &avoid,
         similar,
@@ -644,7 +685,6 @@ fn proton_pick(
             .flatten()
             .map(|r| r.tier),
     })?;
-    let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
     Some(pick)
 }
 
@@ -656,6 +696,8 @@ pub fn apply_suggestion(
     id: &str,
     bin: Option<&std::path::Path>,
 ) -> anyhow::Result<String> {
+    // A fix change: what CachyPlay saw fail so far is written down first.
+    settle(ctx, game);
     let s = for_game(ctx, game)
         .into_iter()
         .find(|s| s.id == id)

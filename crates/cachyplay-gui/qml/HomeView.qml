@@ -14,11 +14,11 @@ QQC2.ScrollView {
     // A scrolling page's natural width is "content width + padding", and its content width is its
     // own width: so it doesn't have one of its own. Set, so the window never sizes it by itself.
     implicitWidth: Kirigami.Units.gridUnit * 20
-    readonly property var games: { void App.rev; return App.games() }
-    readonly property var groups: App.railGroups(games)
+    readonly property var games: { void App.rev; return Facts.games() }
+    readonly property var groups: Facts.railGroups(games)
     readonly property int onCount: games.filter(g => g.enabled).length
     readonly property bool firstRun: games.length > 0 && !games.some(g => g.enabled || g.waiting) && !App.skipFirstRun
-    readonly property var notices: { void App.rev; return App.banners().filter(b => !b.noticeOnly) }
+    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly) }
 
     ColumnLayout {
         width: home.availableWidth

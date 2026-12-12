@@ -16,12 +16,12 @@ Card {
     readonly property var sum: ins ? ins.summary : null
     readonly property var p: ins ? ins.progress : null
     readonly property bool works: !!p && p.stage === "works_with_fix"
-    readonly property var home: ins ? App.fixHome(d, ins) : null
+    readonly property var home: ins ? Facts.fixHome(d, ins) : null
     readonly property bool showHome: !!home && (works || home.can_undo || (home.in_steam && !s.enabled && !!p && !!p.fix_label))
     // Nothing has gone wrong: no cause to explain and nothing to fix.
     readonly property bool calm: !!sum && ["grey", "green"].indexOf(sum.light) >= 0 && !(p && ["not_working", "testing", "seems_to_work"].indexOf(p.stage) >= 0)
-    readonly property bool testing: App.testingStage(p)
-    readonly property int playing: { void App.rev; return App.livePlaying(s.app_id) }
+    readonly property bool testing: Facts.testingStage(p)
+    readonly property int playing: { void App.rev; return Facts.livePlaying(s.app_id) }
     lead: true
 
     Para {

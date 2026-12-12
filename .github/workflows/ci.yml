@@ -29,6 +29,8 @@ jobs:
         run: |
           pipx install shellcheck-py==0.11.0.1
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # check.sh uses exactly this shellcheck (and requires its version), whatever else is on PATH.
+          echo "SHELLCHECK=$HOME/.local/bin/shellcheck" >> "$GITHUB_ENV"
           cargo install cargo-audit --locked --quiet
           cargo install cargo-deny --locked --quiet
       # Everything is checked by one script, the same one used before every release, so the checks
@@ -49,7 +51,7 @@ jobs:
       # Plasma desktop uses. (The check's larger-text pass still tests bigger text.)
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git rust python qt6-base qt6-declarative qt6-svg kirigami qqc2-desktop-style noto-fonts
+          pacman -Syu --noconfirm --needed base-devel git rust qt6-base qt6-declarative qt6-svg kirigami qqc2-desktop-style noto-fonts
       - uses: actions/checkout@v7
       - name: Run scripts/check.sh tests as a normal user (some tests check file permissions)
         run: |

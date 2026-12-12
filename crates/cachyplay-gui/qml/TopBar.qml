@@ -14,7 +14,7 @@ QQC2.ToolBar {
     function openNotices() { if (noticesButton.visible) noticesPop.open() }
     function popups() { return [steamPop, noticesPop, helpMenu] }
 
-    readonly property var notices: { void App.rev; return App.banners() }
+    readonly property var notices: { void App.rev; return Notices.banners() }
     readonly property bool steamFound: !!(App.overview && App.overview.steam)
     // Green: Steam is open and CachyPlay can read it. Grey: closed (every change can be made now).
     // Amber: closing, or changes are waiting for it to close. Red: Steam not found.
@@ -51,6 +51,9 @@ QQC2.ToolBar {
                 QQC2.ToolTip.visible: hovered
             }
             QQC2.Label {
+                // Left out when the window is near its narrowest: the bar needs the room for Steam's
+                // state (longer while changes wait) and the buttons. Settings › About has it too.
+                visible: bar.width >= Kirigami.Units.gridUnit * 50
                 text: App.overview && App.overview.version ? "v" + App.overview.version : ""
                 color: Colors.muted
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -171,7 +174,7 @@ QQC2.ToolBar {
                         NavLink {
                             visible: App.hiddenNotices > 0
                             text: "Show dismissed notices (" + App.hiddenNotices + ")"
-                            run: () => App.showDismissedNotices()
+                            run: () => Notices.showDismissedNotices()
                         }
                     }
                 }

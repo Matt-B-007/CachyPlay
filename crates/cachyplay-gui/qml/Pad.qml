@@ -107,7 +107,7 @@ QtObject {
         else if (button === "back") App.ui.openNotices()
         else if (button === "lb" || button === "rb") {
             const ids = []
-            for (const g of App.railGroups(App.games().filter(App.matches))) for (const x of g[2]) ids.push(x.app_id)
+            for (const g of Facts.railGroups(Facts.games().filter(Facts.matches))) for (const x of g[2]) ids.push(x.app_id)
             if (!ids.length) return
             const i = ids.indexOf(App.selected)
             App.openGame(ids[i < 0 ? 0 : (i + (button === "rb" ? 1 : ids.length - 1)) % ids.length])

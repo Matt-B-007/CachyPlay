@@ -22,7 +22,7 @@ QQC2.Dialog {
 
     function openFor(o) {
         opts = o
-        game = o.appId ? App.gameById(o.appId) : null
+        game = o.appId ? Facts.gameById(o.appId) : null
         saved = null
         summary.text = o.summary || ""
         description.text = o.description || (o.problem ? o.problem + "\n\nWhat I expected: " : "")
@@ -145,7 +145,7 @@ QQC2.Dialog {
                 spacing: Kirigami.Units.smallSpacing
                 CButton { icon.name: "internet-services"; text: "Open on GitHub"; run: () => dlg.sendTo("github") }
                 CButton {
-                    readonly property var ins: dlg.game ? App.insightsFor(dlg.game.app_id) : null
+                    readonly property var ins: dlg.game ? Facts.insightsFor(dlg.game.app_id) : null
                     visible: dlg.opts.destination === "nvidia" || !!(ins && ins.nvidia_report)
                     kind: dlg.opts.destination === "nvidia" ? "primary" : ""
                     icon.name: "internet-services"

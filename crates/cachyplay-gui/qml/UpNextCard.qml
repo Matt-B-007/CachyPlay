@@ -15,11 +15,11 @@ Card {
     readonly property var sum: ins ? ins.summary : null
     readonly property var next: {
         void App.rev
-        if (!list || App.isWorking(appId)) return []
+        if (!list || Facts.isWorking(appId)) return []
         if (sum && ["grey", "green"].indexOf(sum.light) >= 0 && !(ins.progress && ["not_working", "testing", "seems_to_work"].indexOf(ins.progress.stage) >= 0)) return []
         return list.filter(x => x.status === "new" && x.id !== (sum && sum.fix_id)).slice(0, 3)
     }
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     visible: next.length > 0
     title: "Up next"
     Repeater {
@@ -47,8 +47,8 @@ Card {
             CButton {
                 visible: !sug.fix && !!sug.switch_tool && !sug.switched
                 text: "Try"
-                enabled: !card.blocked || App.canQueueNow() || App.viaTool(card.appId)
-                tip: App.viaTool(card.appId) ? "" : card.blocked
+                enabled: !card.blocked || Facts.canQueueNow() || Facts.viaTool(card.appId)
+                tip: Facts.viaTool(card.appId) ? "" : card.blocked
                 run: () => App.compatAction("switch_compat_tool", { app_id: card.appId, name: sug.switch_tool.name })
             }
             NavLink { visible: !sug.fix && !(sug.switch_tool && !sug.switched); text: "How"; run: () => { App.tab = "fixes"; App.touch() } }

@@ -25,6 +25,8 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 signal-hook = "0.3"
 # The tray icon: KDE's StatusNotifierItem over D-Bus, with no extra system library.
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+# The crash notice's "Open the game" button (org.freedesktop.Notifications); already used by ksni.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 png = "0.17"
 # Controllers, read from /dev/input (Qt 6 has no gamepad module).
 evdev = "0.13"

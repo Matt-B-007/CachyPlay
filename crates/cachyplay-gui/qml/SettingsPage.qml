@@ -17,7 +17,7 @@ Item {
     property string reportsError: ""
     property var selfTest: []
     readonly property var o: { void App.rev; return App.overview || {} }
-    readonly property string blocked: { void App.rev; return App.editBlocked() }
+    readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     readonly property var st: { void App.rev; return App.settings }
     readonly property var u: { void App.rev; return App.update }
     readonly property var sections: [["general", "General"], ["appearance", "Appearance"], ["updates", "Updates"], ["privacy", "Privacy"],
@@ -144,7 +144,7 @@ Item {
             Check { text: "Turn CachyPlay on for games I install from now on"; checked: !!page.st.auto_on_new; onToggled: App.setAppSetting("auto_on_new", checked) }
             Para { muted: true; say: "CachyPlay then adds a new game's fixes (and any heads-up fix you accept) from its very first start, without you turning its switch on. It changes the new game's launch options in Steam (waiting for Steam to close if it's open). Games you already have are left as they are." }
             Check { text: "Show CachyPlay's status in the system tray"; checked: !!page.st.tray; onToggled: App.setAppSetting("tray", checked) }
-            Para { muted: true; say: "The tray icon lights up while a game runs, gets an amber dot while a fix is being tested or an update is ready, and a red dot after a crash. When it's off, CachyPlay tells you these with a desktop notification instead." }
+            Para { muted: true; say: "The tray icon lights up while a game runs, gets an amber dot while a fix is being tested or an update is ready, and a red dot after a crash. On or off, a crash also brings a desktop notification that names the game and the next step; clicking it opens the game." }
             Check {
                 text: "Keep CachyPlay running in the tray when I close the window"
                 checked: !!page.st.close_to_tray
@@ -159,7 +159,7 @@ Item {
             CButton {
                 text: "Show dismissed notices"
                 enabled: Object.keys(page.o.dismissed || {}).length > 0
-                run: () => App.showDismissedNotices().then(() => App.toast("Dismissed notices are back under Notices."))
+                run: () => Notices.showDismissedNotices().then(() => App.toast("Dismissed notices are back under Notices."))
             }
             Para { muted: true; say: "A dismissed notice comes back by itself when something new happens, such as a newer GE-Proton." }
         }

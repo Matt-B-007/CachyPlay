@@ -14,8 +14,11 @@
 set -eu
 cd "$(dirname "$0")/.." || exit 1
 
-# CI installs exactly this shellcheck. Another version on a PC gives a note, not a failure.
+# CI installs exactly this shellcheck and names it in $SHELLCHECK (its full path); then that one is
+# used and must be this version. Without $SHELLCHECK (a PC, or a runner that skipped GitHub's
+# install step), the shellcheck found on PATH is used and another version is only a note.
 SHELLCHECK_VERSION=0.11.0
+SHELLCHECK_BIN="${SHELLCHECK:-shellcheck}"
 PART="${1:-all}"
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -73,7 +76,7 @@ check_tools() {
     { [ -x /usr/lib/qt6/qmlcachegen ] || [ -x /usr/lib/qt6/bin/qmlcachegen ] || [ -x /usr/lib/qt6/libexec/qmlcachegen ] || [ -n "${QMAKE:-}" ]; } || say_missing "Qt Quick (for the desktop app)" qt6-declarative "Ubuntu/Debian: qt6-declarative-dev"
     have zstd || say_missing "zstd (update tests)" zstd ""
     if [ "$PART" = all ]; then
-        have shellcheck || say_missing "shellcheck" shellcheck "Other systems: pip install shellcheck-py==$SHELLCHECK_VERSION.1"
+        have "$SHELLCHECK_BIN" || say_missing "shellcheck" shellcheck "Other systems: pip install shellcheck-py==$SHELLCHECK_VERSION.1"
         have cargo-audit || say_missing "cargo-audit" cargo-audit "Other systems: cargo install cargo-audit --locked"
         have cargo-deny || say_missing "cargo-deny" cargo-deny "Other systems: cargo install cargo-deny --locked"
     fi
@@ -98,21 +101,22 @@ shell_scripts() {
 
 check_shell_scripts() {
     step "Check shell scripts (sh -n / bash -n + shellcheck, every severity)"
-    got=$(shellcheck --version | sed -n 's/^version: //p')
+    got=$("$SHELLCHECK_BIN" --version | sed -n 's/^version: //p')
     if [ "$got" != "$SHELLCHECK_VERSION" ]; then
-        # On GitHub (CI=true) the pinned version is required; on a PC it's only a note.
-        [ -z "${CI:-}" ] || fail "CI must use shellcheck $SHELLCHECK_VERSION, found $got"
+        # The pinned install (GitHub's workflow sets $SHELLCHECK) must be the pinned version;
+        # anywhere else it's only a note.
+        [ -z "${SHELLCHECK:-}" ] || fail "CI must use shellcheck $SHELLCHECK_VERSION, found $got at $SHELLCHECK"
         note "shellcheck $got here; CI uses $SHELLCHECK_VERSION. Results usually match."
     fi
     for f in $(shell_scripts); do
         case "$(head -n 1 "$f")" in
         *bash*)
             bash -n "$f" || fail "$f has a syntax error"
-            shellcheck -s bash --severity=style "$f" || fail "shellcheck found problems in $f"
+            "$SHELLCHECK_BIN" -s bash --severity=style "$f" || fail "shellcheck found problems in $f"
             ;;
         *)
             sh -n "$f" || fail "$f has a syntax error"
-            shellcheck -s sh --severity=style "$f" || fail "shellcheck found problems in $f"
+            "$SHELLCHECK_BIN" -s sh --severity=style "$f" || fail "shellcheck found problems in $f"
             ;;
         esac
         echo "ok  $f"
@@ -167,7 +171,7 @@ check_release_build() {
 }
 
 # The window itself, with Plasma's real Kirigami: open it with the demo games, go through every
-# page and dialog, and fail on any QML error. Needs kirigami, qqc2-desktop-style and python3;
+# page and dialog, and fail on any QML error. Needs kirigami and qqc2-desktop-style;
 # skipped (with a note) where they aren't installed, such as the Ubuntu CI.
 # One walk through every page. $1 says how ("normal text", "text 1.5x larger"); the rest are
 # extra environment settings. Layout problems (overlaps, spills) and QML errors fail it.
@@ -175,7 +179,7 @@ walk_window() {
     how=$1
     shift
     demo=$(mktemp -d)
-    python3 scripts/demo/make-demo.py "$demo" >/dev/null || fail "couldn't make the demo games"
+    ./target/release/examples/make-demo "$demo" >/dev/null || fail "couldn't make the demo games"
     rc=0
     # Warnings must show whatever the PC's own Qt logging settings say (QT_LOGGING_RULES wins
     # over qtlogging.ini), and go to this log: Arch's Qt sends them to the system journal when
@@ -216,10 +220,12 @@ walk_window() {
 
 check_window() {
     step "Open the window and go through every page at three widths (QML errors and overlaps fail)"
-    if [ ! -d /usr/lib/qt6/qml/org/kde/kirigami ] || ! have python3; then
-        echo "skipped: Kirigami (kirigami, qqc2-desktop-style) or python3 isn't installed here"
+    if [ ! -d /usr/lib/qt6/qml/org/kde/kirigami ]; then
+        echo "skipped: Kirigami (kirigami, qqc2-desktop-style) isn't installed here"
         return 0
     fi
+    # The demo games (examples/make-demo.rs), linked to the release command-line app.
+    cargo build --release --locked -p cachyplay --example make-demo || fail "couldn't build the demo games generator"
     walk_window "normal text"
     # Text half as big again (as with a larger font setting): what fits only at one size shows up.
     walk_window "text 1.5x larger" CACHYPLAY_TEXT_SCALE=1.5

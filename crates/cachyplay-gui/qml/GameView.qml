@@ -14,10 +14,10 @@ QQC2.ScrollView {
     // own width: so it doesn't have one of its own. Set, so the window never sizes it by itself.
     implicitWidth: Kirigami.Units.gridUnit * 20
     readonly property var d: { void App.rev; return App.detail }
-    readonly property var listed: { void App.rev; return App.gameById(App.selected) }
-    readonly property var ins: { void App.rev; return App.insightsFor(App.selected) }
+    readonly property var listed: { void App.rev; return Facts.gameById(App.selected) }
+    readonly property var ins: { void App.rev; return Facts.insightsFor(App.selected) }
     readonly property bool ready: !!d && !!d.summary
-    readonly property var notices: { void App.rev; return App.banners().filter(b => !b.noticeOnly) }
+    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly) }
     readonly property var tabs: [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]]
 
     function nextTab(step) {
@@ -78,8 +78,8 @@ QQC2.ScrollView {
                     QQC2.TabButton {
                         required property var modelData
                         objectName: "tab-" + modelData[0]
-                        readonly property var list: { void App.rev; return App.suggestionsFor(App.selected) }
-                        text: modelData[1] + (modelData[0] === "fixes" && list && list.length && App.needsFixing(App.selected) ? "  " + list.length : "")
+                        readonly property var list: { void App.rev; return Facts.suggestionsFor(App.selected) }
+                        text: modelData[1] + (modelData[0] === "fixes" && list && list.length && Facts.needsFixing(App.selected) ? "  " + list.length : "")
                         onClicked: { App.tab = modelData[0]; App.touch() }
                     }
                 }

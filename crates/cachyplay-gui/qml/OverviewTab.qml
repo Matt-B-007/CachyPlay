@@ -17,8 +17,8 @@ ColumnLayout {
     readonly property var list: ins ? ins.suggestions || [] : []
     readonly property var p: ins ? ins.progress : null
     readonly property bool hasSummary: !!ins && !!ins.summary
-    readonly property bool broken: hasSummary && App.needsAction(ins)
-    readonly property bool working: { void App.rev; return App.isWorking(appId) }
+    readonly property bool broken: hasSummary && Facts.needsAction(ins)
+    readonly property bool working: { void App.rev; return Facts.isWorking(appId) }
     readonly property var pv: (ins && ins.performance) || { available: false, mode: "off", recordings: [] }
     // While a crash is being dealt with, performance waits: one line instead of a card.
     readonly property bool slimPerf: !!p && ["testing", "seems_to_work", "not_working"].indexOf(p.stage) >= 0
@@ -137,7 +137,7 @@ ColumnLayout {
     // "Keep in Steam" for a game that works with a fix CachyPlay adds.
     Card {
         id: keepCard
-        readonly property var home: tab.p && tab.p.stage === "works_with_fix" ? App.fixHome(tab.d, tab.ins) : null
+        readonly property var home: tab.p && tab.p.stage === "works_with_fix" ? Facts.fixHome(tab.d, tab.ins) : null
         visible: !!home
         lead: true
         GridLayout {

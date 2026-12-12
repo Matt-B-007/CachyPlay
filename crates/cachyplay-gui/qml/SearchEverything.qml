@@ -43,11 +43,11 @@ QQC2.Popup {
 
     function build() {
         const out = []
-        for (const g of App.games()) {
+        for (const g of Facts.games()) {
             const id = g.app_id
             out.push({ kind: "Game", label: g.name, words: g.name + " " + id, run: () => App.openGame(id) })
         }
-        const ins = App.insightsFor(App.selected)
+        const ins = Facts.insightsFor(App.selected)
         const game = App.detail && App.detail.summary
         for (const sug of (ins && ins.suggestions) || []) {
             out.push({ kind: "Fix", label: sug.title + (game ? " (" + game.name + ")" : ""), words: "fix " + sug.title,
@@ -60,7 +60,7 @@ QQC2.Popup {
         const home = App.detail && App.detail.fix_home
         const sel = App.selected
         const actions = [["Library", "home all games overview", () => { App.ui.closeSettings(); App.goHome() }]]
-        if (sel && home && !home.in_steam && App.isWorking(sel))
+        if (sel && home && !home.in_steam && Facts.isWorking(sel))
             actions.push(["Keep this fix in Steam (" + game.name + ")", "launch options without cachyplay", () => { App.ui.closeSettings(); App.keepInSteam(sel, true) }])
         actions.push(["Report a problem", "bug report send", () => App.ui.openReport({ appId: sel })],
                      ["Check for updates", "update new version", () => { App.ui.openSettings("updates"); App.checkUpdates(false) }],

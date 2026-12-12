@@ -18,10 +18,10 @@ GridLayout {
     readonly property var sum: ins ? ins.summary : null
     readonly property var p: ins ? ins.progress : null
     readonly property var rating: { void App.rev; return App.protondb[appId] || null }
-    readonly property string label: { void App.rev; return d ? App.stageLabel(appId) : "" }
-    readonly property string chipLight: label ? App.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
-    readonly property int playing: { void App.rev; return App.livePlaying(appId) }
-    readonly property bool testing: App.testingStage(p)
+    readonly property string label: { void App.rev; return d ? Facts.stageLabel(appId) : "" }
+    readonly property string chipLight: label ? Facts.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
+    readonly property int playing: { void App.rev; return Facts.livePlaying(appId) }
+    readonly property bool testing: Facts.testingStage(p)
     // Cover (7) + switch (15) + at least 14 grid units for the name and status.
     // From the space it's placed in, not its own width (which depends on the column count).
     readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 36
@@ -103,7 +103,7 @@ GridLayout {
                 muted: true
                 small: true
                 width: Math.min(implicitWidth, facts.width)
-                say: head.ins && head.d ? (App.setupLine(head.ins) || App.headFacts(head.d, head.ins)) : ""
+                say: head.ins && head.d ? (Facts.setupLine(head.ins) || Facts.headFacts(head.d, head.ins)) : ""
             }
             // "Unity 6", "Godot 4.3": the engine found in the game's files. Click for what that
             // means for launch options.
@@ -143,7 +143,7 @@ GridLayout {
         if (!d || !sum || playing >= 0 || testing) return false
         if (p && p.stage === "works_with_fix") return false
         if (d.summary.enabled || ["grey", "green"].indexOf(sum.light) < 0) return false
-        const canTurnOn = !App.editBlocked() || (App.overview.steam && App.overview.steam.can_queue)
+        const canTurnOn = !Facts.editBlocked() || (App.overview.steam && App.overview.steam.can_queue)
         return canTurnOn && !!App.overview.installed_cli
     }
 

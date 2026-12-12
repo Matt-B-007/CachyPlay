@@ -103,6 +103,118 @@ fn a_forced_mode_that_breaks_the_game_stays_visible_and_ruled_out() {
 use super::*;
 use crate::crashmatch::{at, parse_kernel_faults, parse_steam_sessions};
 
+/// Every file under `dir`, with its size, change time and contents: to show nothing was written.
+fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>, std::time::SystemTime)> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            let Ok(m) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if m.is_dir() {
+                todo.push(p);
+            } else {
+                let bytes = std::fs::read(&p).unwrap_or_default();
+                out.push((p, bytes, m.modified().unwrap()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A game set to CachyPlay in Steam, with GE-Proton installed, never started.
+fn set_to_cachyplay(f: &crate::testutil::FakeSteam) {
+    let root = f.steam_root();
+    let ge = root.join("compatibilitytools.d/GE-Proton11-12");
+    std::fs::create_dir_all(&ge).unwrap();
+    std::fs::write(
+        ge.join("compatibilitytool.vdf"),
+        "\"compatibilitytools\"\n{\n \"compat_tools\"\n {\n  \"GE-Proton11-12\"\n  {\n   \"install_path\" \".\"\n   \"display_name\" \"GE-Proton11-12\"\n  }\n }\n}\n",
+    )
+    .unwrap();
+    crate::compattool::install(&root, std::path::Path::new("/usr/bin/true")).unwrap();
+    std::fs::create_dir_all(root.join("config")).unwrap();
+    std::fs::write(
+        root.join("config/config.vdf"),
+        "\"InstallConfigStore\"\n{\n \"Software\"\n {\n  \"Valve\"\n  {\n   \"Steam\"\n   {\n    \"CompatToolMapping\"\n    {\n     \"1240440\"\n     {\n      \"name\" \"cachyplay\"\n     }\n    }\n   }\n  }\n }\n}\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn opening_a_game_page_writes_nothing() {
+    let f = crate::testutil::FakeSteam::new();
+    set_to_cachyplay(&f);
+    let ctx = f.ctx();
+    assert!(crate::compat::via_cachyplay(&ctx, "1240440"));
+    let g = ctx.steam.find_game("1240440").unwrap();
+    crate::fixes::apply(
+        &ctx.paths,
+        "1240440",
+        fix(
+            "unity_d3d12",
+            "Start in Direct3D 12",
+            &[],
+            &["-force-d3d12"],
+            false,
+        ),
+    )
+    .unwrap();
+    let before = snapshot(f.home());
+    let ins = insights(&ctx, &g);
+    let _ = for_game(&ctx, &g);
+    // The page still shows the Proton it suggests (GE-Proton set up here, or a Proton installed for
+    // the whole PC, such as CachyOS's proton-cachyos in /usr/share/steam/compatibilitytools.d)…
+    let picked = ins
+        .proton_pick
+        .as_ref()
+        .map(|p| p.tool.clone())
+        .expect("a Proton is suggested");
+    // …but reading it changed no file anywhere under home.
+    let after = snapshot(f.home());
+    let names = |s: &[(std::path::PathBuf, Vec<u8>, std::time::SystemTime)]| {
+        s.iter().map(|x| x.0.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&before), names(&after), "files appeared or went");
+    for (b, a) in before.iter().zip(&after) {
+        assert!(b == a, "{} changed", a.0.display());
+    }
+    assert!(crate::compattool::first_pick(&ctx.paths, "1240440").is_none());
+    // A change (here: settling after a start) is where the first pick is kept.
+    settle(&ctx, &g);
+    assert_eq!(
+        crate::compattool::first_pick(&ctx.paths, "1240440"),
+        Some(picked)
+    );
+}
+
+#[test]
+fn a_fix_on_when_the_game_crashed_is_listed_to_rule_out() {
+    // The SHRED A BILLION case: Direct3D 12 forced, the log shows it can't work.
+    let log = "Initialize engine version: 6000.0.74f1\nForcing GfxDevice: Direct3D 12\nKernel 'MainUploadScatterInstances' not found\n";
+    let mut ev = Evidence {
+        app_id: "5472080".into(),
+        game_name: "SHRED A BILLION".into(),
+        uses_proton: true,
+        unity: Some(crate::insights::unity_info(log, "SHRED A BILLION")),
+        ..Default::default()
+    };
+    ev.fixes.fixes.push(fix(
+        "unity_d3d12",
+        "Start in Direct3D 12",
+        &[],
+        &["-force-d3d12"],
+        false,
+    ));
+    let out = suggest(&ev);
+    let failed = super::insights::failed_fixes(&ev, &out);
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(failed[0].0, "unity_d3d12");
+}
+
 const LOG: &str = include_str!("../../tests/fixtures/kernel-warnings-short.log");
 const CONSOLE: &str = "[2026-11-23 12:09:58] Game process added : AppID 5335510 \"x\", ProcID 1\n\
 [2026-11-23 12:12:40] Game process removed: AppID 5335510 \"x\", ProcID 1\n\

@@ -12,7 +12,7 @@ ColumnLayout {
     spacing: Kirigami.Units.gridUnit
     readonly property var list: {
         void App.rev
-        return App.games().filter(App.matches).slice()
+        return Facts.games().filter(Facts.matches).slice()
             .sort((a, b) => (b.gpu_crashes || 0) - (a.gpu_crashes || 0) || a.name.localeCompare(b.name))
     }
     Repeater {

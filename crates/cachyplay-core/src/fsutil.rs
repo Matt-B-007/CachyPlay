@@ -16,8 +16,9 @@ pub fn stamp(path: &Path) -> Option<Stamp> {
     Some((m.ino(), m.len(), m.modified().ok()?))
 }
 
-/// Read and decode a small file again only when it changed since the last call for that path.
-/// For files the watcher looks at several times a second.
+/// Read and decode a small file again only when it changed since the last call for that path
+/// (its inode, size or time). A missing file is remembered as missing until it appears. For files
+/// the watcher looks at several times a second: a look costs one `stat`.
 pub fn cached<T: Clone>(
     cache: &std::sync::Mutex<Option<(PathBuf, Option<Stamp>, T)>>,
     path: &Path,
@@ -26,7 +27,7 @@ pub fn cached<T: Clone>(
     let now = stamp(path);
     let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((p, st, v)) = c.as_ref() {
-        if p == path && *st == now && now.is_some() {
+        if p == path && *st == now {
             return v.clone();
         }
     }
@@ -208,6 +209,38 @@ pub fn verified_vdf_write(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_watched_file_is_read_again_only_when_it_changes() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("queue.json");
+        let cache = std::sync::Mutex::new(None);
+        let reads = std::cell::Cell::new(0);
+        let look = || {
+            cached(&cache, &f, || {
+                reads.set(reads.get() + 1);
+                fs::read_to_string(&f).unwrap_or_default()
+            })
+        };
+        // Missing: read once, then remembered.
+        assert_eq!(look(), "");
+        assert_eq!(look(), "");
+        assert_eq!(reads.get(), 1);
+        // Appears: read again; unchanged: not.
+        fs::write(&f, "[1]").unwrap();
+        assert_eq!(look(), "[1]");
+        assert_eq!(look(), "[1]");
+        assert_eq!(reads.get(), 2);
+        // Rewritten (a new file renamed over it, as atomic_write does): read again.
+        atomic_write(&f, b"[1,2]").unwrap();
+        assert_eq!(look(), "[1,2]");
+        assert_eq!(reads.get(), 3);
+        // Removed: read again, then remembered as missing.
+        fs::remove_file(&f).unwrap();
+        assert_eq!(look(), "");
+        assert_eq!(look(), "");
+        assert_eq!(reads.get(), 4);
+    }
+
     #[test]
     fn verified_vdf_write_only_allows_the_named_value() {
         let tmp = tempfile::tempdir().unwrap();

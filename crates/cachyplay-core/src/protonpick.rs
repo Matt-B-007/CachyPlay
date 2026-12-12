@@ -15,8 +15,10 @@
 
 use crate::compat::{family, friendly, version_key, Tool};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProtonPick {
@@ -38,6 +40,8 @@ pub struct ProtonPick {
 pub struct Inputs<'a> {
     pub app_id: &'a str,
     pub install_dir: &'a Path,
+    /// Steam's build ID: the game's folder is looked through again only after it changes.
+    pub build_id: &'a str,
     pub tools: &'a [Tool],
     /// Protons the game already crashed on (never suggested).
     pub avoid: &'a [String],
@@ -75,7 +79,7 @@ fn names(dir: &Path, depth: usize, out: &mut Vec<String>) {
 }
 
 /// Facts from the game's files that bear on the Proton.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct GameFiles {
     pub direct3d12: bool,
     pub ea_app: bool,
@@ -107,8 +111,62 @@ pub fn game_files(install_dir: &Path) -> GameFiles {
     }
 }
 
-/// The suggestion, or None when no Proton is installed.
+/// [`game_files`], looked through once per folder and build: again only after the game updates.
+/// Kept in memory, so reading a game's page writes nothing.
+pub fn game_files_at(install_dir: &Path, build_id: &str) -> GameFiles {
+    type Seen = HashMap<(PathBuf, String), GameFiles>;
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let key = (install_dir.to_path_buf(), build_id.to_string());
+    if let Some(f) = SEEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .get(&key)
+    {
+        return f.clone();
+    }
+    // Looked through without holding the lock: another game's page needn't wait.
+    let f = game_files(install_dir);
+    SEEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(key, f.clone());
+    f
+}
+
+/// The suggestion, or None when no Proton is installed. Worked out again only when something it
+/// rests on changes: the game (its folder or build), the Protons installed, the ones it crashed
+/// on, similar games or ProtonDB's rating.
 pub fn suggest(i: &Inputs) -> Option<ProtonPick> {
+    type Picks = HashMap<String, Option<ProtonPick>>;
+    static PICKS: Mutex<Option<Picks>> = Mutex::new(None);
+    let tools: Vec<String> = i
+        .tools
+        .iter()
+        .map(|t| format!("{}={}", t.name, t.path.display()))
+        .collect();
+    let key = format!(
+        "{}|{}|{}|{tools:?}|{:?}|{:?}|{:?}",
+        i.app_id,
+        i.install_dir.display(),
+        i.build_id,
+        i.avoid,
+        i.similar,
+        i.protondb
+    );
+    let picks = || PICKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = picks().get_or_insert_with(HashMap::new).get(&key) {
+        return p.clone();
+    }
+    // Worked out without holding the lock: another game's page needn't wait.
+    let p = work_out(i);
+    picks()
+        .get_or_insert_with(HashMap::new)
+        .insert(key, p.clone());
+    p
+}
+
+fn work_out(i: &Inputs) -> Option<ProtonPick> {
     let same = |a: &str, b: &str| friendly(a).eq_ignore_ascii_case(&friendly(b));
     let usable: Vec<&Tool> = i
         .tools
@@ -159,7 +217,7 @@ pub fn suggest(i: &Inputs) -> Option<ProtonPick> {
             format!("It uses {}: every Proton suggested here supports it, if the developer turned it on for Linux.", a.kind)
         });
     }
-    let files = game_files(i.install_dir);
+    let files = game_files_at(i.install_dir, i.build_id);
     if files.ea_app || files.ubisoft {
         let which = if files.ea_app {
             "the EA app"
@@ -265,6 +323,7 @@ mod tests {
         Inputs {
             app_id: "4242",
             install_dir: game,
+            build_id: "1",
             tools,
             avoid,
             similar: vec![],
@@ -344,6 +403,39 @@ mod tests {
         assert_eq!(p.tool, "GE-Proton11-17", "{p:?}");
         assert_eq!(p.sure, "possible");
         assert!(p.reasons.iter().any(|r| r.contains("Direct3D 12")));
+    }
+
+    #[test]
+    fn the_folder_is_looked_through_again_only_after_the_game_updates() {
+        let t = tempfile::tempdir().unwrap();
+        let game = t.path().join("game");
+        fs::create_dir_all(&game).unwrap();
+        assert!(!game_files_at(&game, "100").direct3d12);
+        // New files without an update (Steam always gives a new build ID): the scan is reused.
+        fs::create_dir_all(game.join("D3D12")).unwrap();
+        assert!(!game_files_at(&game, "100").direct3d12);
+        // The game updated: looked through again.
+        assert!(game_files_at(&game, "101").direct3d12);
+    }
+
+    #[test]
+    fn the_pick_is_worked_out_again_when_the_protons_installed_change() {
+        let t = tempfile::tempdir().unwrap();
+        let game = t.path().join("game");
+        fs::create_dir_all(&game).unwrap();
+        let one = [tool(t.path(), "GE-Proton11-16")];
+        assert_eq!(
+            suggest(&inputs(&game, &one, &[])).unwrap().tool,
+            "GE-Proton11-16"
+        );
+        let two = [
+            tool(t.path(), "GE-Proton11-16"),
+            tool(t.path(), "GE-Proton11-17"),
+        ];
+        assert_eq!(
+            suggest(&inputs(&game, &two, &[])).unwrap().tool,
+            "GE-Proton11-17"
+        );
     }
 
     #[test]

@@ -204,245 +204,6 @@ QtObject {
         return "qrc:/cachyplay/renders/cover-" + (Colors.dark ? "dark" : "light") + "-" + (h % 6) + ".jpg"
     }
 
-    /* ---------- facts about games ---------- */
-    function games() { return (overview && overview.games) || [] }
-    function gameById(appId) { return games().find(g => g.app_id === appId) || null }
-    function matches(g) { return !query || g.name.toLowerCase().indexOf(query) >= 0 }
-
-    function editBlocked() {
-        const o = overview
-        if (!o) return ""
-        if (!o.steam) return o.steam_error || "Steam wasn't found."
-        return o.steam.blocked_reason || ""
-    }
-
-    // Old crashes don't put a game that now works (green) or is testing a fix (amber) back on top.
-    function needsAttention(g) {
-        return g.light === "red" || ((g.gpu_crashes > 0 || g.last_failed) && ["yellow", "green"].indexOf(g.light) < 0)
-    }
-
-    /* Needs you, Testing a fix, Working, Started not sure yet, Other games (not played yet). */
-    function railGroup(g) {
-        if (needsAttention(g)) return 0
-        if (g.light === "yellow") return 1
-        if (g.light === "green") return 2
-        if (g.played) return 3
-        return 4
-    }
-
-    function railGroups(list) {
-        const by = [[], [], [], [], []]
-        for (const g of list) by[railGroup(g)].push(g)
-        by[0].sort((a, b) => b.gpu_crashes - a.gpu_crashes)
-        const recent = (a, b) => (b.last_played || 0) - (a.last_played || 0) || a.name.localeCompare(b.name)
-        by[2].sort(recent)
-        by[3].sort(recent)
-        by[4].sort((a, b) => (b.installed_at || 0) - (a.installed_at || 0) || a.name.localeCompare(b.name))
-        return [["Needs you", "attention", by[0]], ["Testing a fix", "testing", by[1]], ["Working", "working", by[2]],
-                ["Started, not sure yet", "unsure", by[3]], ["Other games", "", by[4]]]
-    }
-
-    function insightsFor(appId) { return insights[appId] }
-    function suggestionsFor(appId) { const i = insights[appId]; return i ? i.suggestions : undefined }
-    function progressOf(appId) { const i = insights[appId]; return i ? i.progress : null }
-    function testingStage(p) { return !!p && (p.stage === "testing" || p.stage === "seems_to_work") }
-
-    /* Seconds into the current start, counted on from when the insights were read, or -1. */
-    function livePlaying(appId) {
-        void minute
-        const p = progressOf(appId)
-        if (!p || p.playing_secs === null || p.playing_secs === undefined) return -1
-        const read = insightsAt[appId] || Date.now()
-        return p.playing_secs + Math.floor((Date.now() - read) / 1000)
-    }
-
-    function isWorking(appId) {
-        const p = progressOf(appId)
-        return !!p && (p.stage === "works_with_fix" || p.stage === "runs_fine")
-    }
-
-    function canQueueNow() {
-        const st = overview && overview.steam
-        return !!(st && st.can_queue && st.blocked_reason)
-    }
-
-    /* Set to CachyPlay in Steam's Compatibility menu: CachyPlay picks the Proton, so switching
-       never waits for Steam. */
-    function viaTool(appId) { const g = gameById(appId); return !!(g && g.via_compat_tool) }
-    function fromOtherLauncher(appId) { return /^(heroic|lutris)-/.test(appId) }
-
-    /* The status words, with how far testing has got ("Testing a fix · 1 of 3"). */
-    function stageLabel(appId) {
-        const p = progressOf(appId)
-        if (!p) return ""
-        if (p.playing_secs !== null && p.playing_secs !== undefined && !Words.stageLabelText[p.stage]) return "Playing now"
-        if (testingStage(p)) return "Testing a fix · " + Math.min(p.clean_runs, 3) + " of 3"
-        if (p.stage === "not_working" && p.broke_after) return "Stopped working after a driver update"
-        return Words.stageLabelText[p.stage] || ""
-    }
-
-    function stageLight(appId, light) {
-        const p = progressOf(appId)
-        return (p && Words.stageLightOf[p.stage]) || light
-    }
-
-    function runsOf(ins) { return ((ins && ins.timeline) || []).filter(it => it.kind === "run") }
-
-    /* "Last start Nov 25 · proton-cachyos-slr · 7 crashes in 9 starts" */
-    function headFacts(d, ins) {
-        const runs = runsOf(ins)
-        const out = []
-        const p = ins.progress
-        if (runs.length) {
-            out.push("Last start " + Words.shortDay(runs[0].start))
-            if (runs[0].tool) out.push(runs[0].tool)
-            const bad = runs.filter(r => r.outcome === "crash" || r.outcome === "problem").length
-            if (p && p.stage === "works_with_fix") out.push(Words.plural(p.clean_runs, "clean run") + " with the fix")
-            else if (bad) out.push(Words.plural(bad, "crash", "crashes") + " in " + Words.plural(runs.length, "start"))
-            else out.push(Words.plural(runs.length, "start") + ", no crashes")
-        } else if (d.summary.enabled) {
-            out.push("No starts yet")
-        }
-        return out.join(" · ")
-    }
-
-    /* "GE-Proton11-12, Direct3D 12": what the game runs on. */
-    function setupLine(ins) {
-        const tool = ins.this_setup && ins.this_setup.tool
-        return [tool, ins.this_graphics].filter(Boolean).join(", ")
-    }
-
-    /* Something is wrong or being tested. */
-    function needsFixing(appId) {
-        const ins = insights[appId]
-        const p = ins && ins.progress
-        if (p && ["not_working", "testing", "seems_to_work"].indexOf(p.stage) >= 0) return true
-        return !!(ins && ins.summary && ins.summary.light === "red")
-    }
-
-    /* Broken and not being tested: the brief with its one main action leads. */
-    function needsAction(ins) {
-        const p = ins.progress
-        if (p && ["testing", "seems_to_work", "works_with_fix"].indexOf(p.stage) >= 0) return false
-        return ins.summary.light === "red" || ins.summary.light === "yellow" || (p && p.stage === "not_working")
-    }
-
-    /* Where a working fix lives (Steam, CachyPlay or both), or null. */
-    function fixHome(d, ins) {
-        const p = ins && ins.progress
-        if (!p) return d.fix_home
-        if (p.steam_fix) return { by_cachyplay: false, in_steam: true, can_undo: false, launch_options: "", typed: p.steam_fix }
-        if (p.fix_label && p.fix_label.startsWith("Switch to ")) return null
-        return d.fix_home
-    }
-
-    /* ---------- notices ---------- */
-    /* App-wide notices: behind the Notices button on every page, and in full on Library. Each is
-       { id, key, kind: info|warn|bad, title, text, actions: [{label, run, primary}], noticeOnly,
-       dismiss }. Dismissed ones stay hidden until what they're about changes (the key). */
-    function banners() {
-        void rev
-        const o = overview
-        if (!o) return []
-        const out = []
-        const add = (b) => { b.dismiss = b.dismiss !== false; out.push(b) }
-        if (!o.installed_cli) {
-            add({ id: "install", key: "1", kind: "info", title: "Install CachyPlay before turning games on",
-                  text: "Steam needs to find CachyPlay in a fixed place, not in your Downloads folder.",
-                  actions: [{ label: "Install", primary: true, run: installSelf }] })
-        }
-        if (!o.steam) {
-            add({ id: "no-steam", key: o.steam_error || "", kind: "bad", title: "Steam wasn't found",
-                  text: o.steam_error || "Install Steam and log in once.", actions: [] })
-        } else if (o.steam.blocked_reason) {
-            const waiting = (live && live.waiting) || []
-            if (o.steam.kind === "flatpak" || !o.steam.running) {
-                add({ id: "steam-blocked", key: o.steam.blocked_reason, kind: o.steam.kind === "flatpak" ? "bad" : "warn",
-                      title: o.steam.kind === "flatpak" ? "Flatpak Steam" : "Read-only for now", text: o.steam.blocked_reason, actions: [] })
-            } else if (waiting.length && o.steam.can_queue) {
-                add({ id: "waiting", key: JSON.stringify(waiting), kind: "warn",
-                      title: (waiting.length === 1 ? "1 change is" : waiting.length + " changes are") + " waiting for Steam to close.",
-                      text: "", tip: o.steam.blocked_reason,
-                      actions: [{ label: "Apply now (restarts Steam)", primary: true, run: applyNow,
-                                  tip: "Closes Steam, makes the changes, and opens Steam again" },
-                                { label: "Close Steam for me", run: closeSteam }] })
-            }
-        }
-        const problems = (pcCheck || []).filter(c => c.level === "bad")
-        if (problems.length) {
-            add({ id: "pc-check", key: problems.map(c => c.title).sort().join("|"), kind: "bad",
-                  title: problems.length === 1 ? problems[0].title : "The PC check found " + problems.length + " problems",
-                  text: problems.length === 1 ? problems[0].detail : problems.map(c => c.title).join(", ") + ".",
-                  actions: [{ label: "See how to fix", run: function () { ui.openSettings("pc") } }] })
-        }
-        if (lastCrash) {
-            add({ id: "", key: "", kind: "warn", dismiss: false, title: "CachyPlay closed unexpectedly last time",
-                  text: lastCrash.details ? "A crash report was saved. Sending it helps fix the problem."
-                                          : "It may have been closed by the system or a power cut. A bug report helps if it keeps happening.",
-                  actions: [{ label: "Report", run: function () {
-                                const c = lastCrash
-                                dismissCrash()
-                                ui.openReport({ problem: "CachyPlay closed unexpectedly." + (c && c.details ? "" : " (No crash trace: it may have been closed by the system.)") })
-                            } },
-                            { label: "Dismiss", run: dismissCrash }] })
-        }
-        // Games that work again don't count any more; with fewer than two left there's no pattern.
-        const sc = o.system_crashes
-        const fixed = {}
-        for (const g of o.games) if (g.light === "green") fixed[g.name] = true
-        const still = sc ? sc.programs.filter(n => !fixed[n]) : []
-        if (sc && still.length >= 2) {
-            add({ id: "driver-crashes", key: sc.crashes + ":" + still.join("|"), kind: "warn", noticeOnly: true,
-                  title: still.length === sc.programs.length ? sc.crashes + " graphics driver crashes in " + still.length + " different games"
-                                                             : "Graphics driver crashes in " + still.length + " different games",
-                  text: still.join(", ") + ". When several games crash the same way, the cause is usually the driver or an add-on every game loads, not the games.",
-                  actions: [] })
-        }
-        // A game set to a Proton that's gone: Steam can't start it with it.
-        for (const m of o.missing_protons || []) {
-            const mm = m
-            add({ id: "missing:" + m.app_id, key: m.tool, kind: "warn", title: m.tool + " isn't installed any more",
-                  text: m.game + " is set to it in Steam, so Steam can't start it with it." + (m.replacement ? " " + m.replacement.display + " is the closest one you have." : ""),
-                  actions: [m.replacement
-                      ? { label: canQueueNow() && !viaTool(m.app_id) ? "Switch to " + m.replacement.display + " when Steam closes" : "Switch to " + m.replacement.display,
-                          run: function () { compatAction("switch_compat_tool", { app_id: mm.app_id, name: mm.replacement.name }) } }
-                      : { label: "Open the game", run: function () { openGame(mm.app_id) } }] })
-        }
-        // A new GE-Proton: it doesn't update itself, and nobody opens ProtonUp-Qt every day.
-        const ge = o.ge_news
-        if (ge) {
-            add({ id: "ge-proton", key: ge.latest, kind: "info", noticeOnly: true, title: ge.latest + " is out",
-                  text: "You have " + ge.installed + ". Install it with ProtonUp-Qt (sudo pacman -S protonup-qt) and restart Steam. Games that work keep the Proton they're on.",
-                  actions: [{ label: "What's new", run: function () { openUrl(ge.url) } }] })
-        }
-        const dismissed = o.dismissed || {}
-        const shown = out.filter(b => !b.id || dismissed[b.id] !== b.key)
-        hiddenNotices = out.length - shown.length
-        return shown
-    }
-
-    function dismissNotice(id, key) {
-        call("dismiss_notice", { id: id, key: key }).then(function () {
-            const d = Object.assign({}, overview.dismissed || {})
-            d[id] = key
-            overview.dismissed = d
-            touch()
-        }, fail)
-    }
-
-    function showDismissedNotices() {
-        return call("show_dismissed_notices").then(function () {
-            overview.dismissed = {}
-            touch()
-        }, fail)
-    }
-
-    function dismissCrash() {
-        lastCrash = null
-        call("dismiss_crash").catch(function () {})
-        touch()
-    }
-
     /* ---------- actions ---------- */
     function afterChange(appId) {
         if (appId) forget(appId)
@@ -472,7 +233,7 @@ QtObject {
     function compatAction(cmd, args) {
         const go = function () {
             let p
-            if (canQueueNow() && !viaTool(args.app_id)) {
+            if (Facts.canQueueNow() && !Facts.viaTool(args.app_id)) {
                 const action = cmd === "undo_compat_tool" ? { action: "undo_tool", app_id: args.app_id }
                                                           : { action: "switch_tool", app_id: args.app_id, tool: args.name }
                 p = call("queue_action", { action: action }).then(m => toast(m, "success", { label: "Apply now", run: applyNow }), fail)
@@ -487,7 +248,7 @@ QtObject {
             // Back to a Proton the game already crashed on: say so before switching.
             const crashed = ((insights[args.app_id] || {}).crashed_protons || []).find(c => c[0] === args.name)
             if (!crashed) return go()
-            const g = gameById(args.app_id)
+            const g = Facts.gameById(args.app_id)
             return ui.confirm("Switch to a Proton it crashed on?",
                 Words.possessives((g ? g.name : "This game") + " already crashed on " + args.name + " " + Words.times(crashed[1]) + ", so it's unlikely to help. Switch anyway?"),
                 "Switch anyway").then(ok2 => ok2 ? go() : null)
@@ -520,7 +281,7 @@ QtObject {
         return ask.then(function (ok) {
             if (!ok) return
             let p
-            if (cmd === "reset_prefix" && canQueueNow()) {
+            if (cmd === "reset_prefix" && Facts.canQueueNow()) {
                 p = call("queue_action", { action: { action: "reset_prefix", app_id: appId } })
                     .then(m => toast(m, "success", { label: "Apply now", run: applyNow }))
             } else if (cmd === "reset_prefix") {
@@ -539,7 +300,7 @@ QtObject {
         busy = true
         touch()
         let p
-        if (canQueueNow() && !fromOtherLauncher(appId)) {
+        if (Facts.canQueueNow() && !Facts.fromOtherLauncher(appId)) {
             p = call("queue_action", { action: { action: on ? "enable" : "disable", app_id: appId } })
                 .then(m => toast(m, "success", { label: "Apply now", run: applyNow }))
         } else {
@@ -554,7 +315,7 @@ QtObject {
         busy = true
         touch()
         let p
-        if (canQueueNow()) {
+        if (Facts.canQueueNow()) {
             p = call("queue_action", { action: { action: keep ? "keep_in_steam" : "undo_keep_in_steam", app_id: appId } })
                 .then(m => toast(m, "success", { label: "Apply now", run: applyNow }))
         } else {
@@ -832,8 +593,8 @@ QtObject {
             const p = ins && ins.progress
             if (!p || p.playing_secs === null || p.playing_secs === undefined) return
             if (["testing", "seems_to_work", "not_working"].indexOf(p.stage) < 0) return
-            const secs = app.livePlaying(id)
-            const running = app.runsOf(ins).find(r => r.running)
+            const secs = Facts.livePlaying(id)
+            const running = Facts.runsOf(ins).find(r => r.running)
             const key = id + ":" + (running ? running.start : "")
             if (p.playing_counts && secs >= p.needed_secs && !app.runNoticed[key]) {
                 app.runNoticed[key] = true

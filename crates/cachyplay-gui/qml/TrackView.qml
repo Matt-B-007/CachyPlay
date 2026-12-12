@@ -16,7 +16,7 @@ RowLayout {
     readonly property var steps: {
         void App.rev
         if (!shown) return []
-        const runs = App.runsOf(ins)
+        const runs = Facts.runsOf(ins)
         const firstBad = runs.slice().reverse().find(r => r.outcome === "crash" || r.outcome === "problem")
         const fix = p.fix_label
         return [

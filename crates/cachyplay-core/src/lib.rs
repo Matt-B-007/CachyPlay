@@ -33,6 +33,7 @@ pub mod notes;
 pub mod notices;
 pub mod obs;
 pub mod oldlogs;
+pub mod os;
 pub mod outreach;
 pub mod paths;
 pub mod pccheck;

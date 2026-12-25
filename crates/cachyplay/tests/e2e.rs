@@ -49,7 +49,10 @@ fn cmd(f: &FakeSteam, args: &[&str]) -> Command {
     let mut c = Command::new(BIN);
     c.args(args)
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("HOME", f.home())
+        .env(cachyplay_core::os::TEST_OS_RELEASE, f.os_release())
         .env("PATH", "/usr/bin:/bin")
         .env("CACHYPLAY_PROC_ROOT", f.home().join("proc"))
         .env("CACHYPLAY_NO_NOTIFY", "1");
@@ -82,6 +85,22 @@ fn fake_game(dir: &Path) -> PathBuf {
     p
 }
 
+/// The crash test data was written on 23 November 2026, and CachyPlay only looks back 30 days: a
+/// copy moved to yesterday keeps these tests from ageing out.
+fn recent(text: &str) -> String {
+    let y = cachyplay_core::clock::now_local() - cachyplay_core::clock::days(1);
+    text.replace("2026-11-23", &y.strftime("%Y-%m-%d").to_string())
+        .replace("Nov 23", &y.strftime("%b %e").to_string())
+}
+
+/// The short kernel log fixture, moved to yesterday (see [`recent`]).
+fn recent_kernel_log(f: &FakeSteam) -> String {
+    let text = include_str!("../../cachyplay-core/tests/fixtures/kernel-warnings-short.log");
+    let p = f.home().join("kernel-warnings-recent.log");
+    fs::write(&p, recent(text)).unwrap();
+    p.to_string_lossy().into_owned()
+}
+
 /// Run a launch-options string the way Steam does: substitute %command%, run through sh.
 fn steam_launch(
     f: &FakeSteam,
@@ -96,7 +115,10 @@ fn steam_launch(
     c.arg("-c")
         .arg(&line)
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("HOME", f.home())
+        .env(cachyplay_core::os::TEST_OS_RELEASE, f.os_release())
         .env("PATH", "/usr/bin:/bin")
         .env("OUT", &out)
         .env("SteamAppId", "1240440")
@@ -206,7 +228,10 @@ fn install_then_uninstall() {
     let out = ok(Command::new(&dl)
         .args(["install"])
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("HOME", f.home())
+        .env(cachyplay_core::os::TEST_OS_RELEASE, f.os_release())
         .env("PATH", "/usr/bin:/bin")
         .output_fresh()
         .unwrap());
@@ -219,7 +244,10 @@ fn install_then_uninstall() {
         Command::new(&installed)
             .args(args)
             .env_clear()
+            // The same time zone as the test, so "yesterday" means the same day to both.
+            .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
             .env("HOME", f.home())
+            .env(cachyplay_core::os::TEST_OS_RELEASE, f.os_release())
             .env("PATH", "/usr/bin:/bin")
             .env("CACHYPLAY_PROC_ROOT", f.home().join("proc"))
             .output_fresh()
@@ -245,6 +273,8 @@ fn uninstall_works_without_steam_or_account() {
     let out = Command::new(BIN)
         .args(["uninstall", "--yes"])
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("HOME", dir.path())
         .env("PATH", "/usr/bin:/bin")
         .output()
@@ -275,21 +305,18 @@ fn general_report_names_the_crashing_games() {
     fs::create_dir_all(root.join("logs")).unwrap();
     fs::write(
         root.join("logs/console_log.txt"),
-        "[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 235300, IP 0.0.0.0:0\n\
+        recent("[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 235300, IP 0.0.0.0:0\n\
          [2026-11-23 18:36:00] Game process removed: AppID 5335510 \"x\", ProcID 235300\n\
-         [2026-11-23 18:37:15] Game process added : AppID 1240440 \"x\", ProcID 236800, IP 0.0.0.0:0\n",
+         [2026-11-23 18:37:15] Game process added : AppID 1240440 \"x\", ProcID 236800, IP 0.0.0.0:0\n"),
     )
     .unwrap();
-    let fixture = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../cachyplay-core/tests/fixtures/kernel-warnings-short.log"
-    );
+    let fixture = recent_kernel_log(&f);
     // Plus a display engine error (a monitor waking) after the last crash, with no program named.
     let log = f.home().join("kernel.log");
     fs::write(
         &log,
         fs::read_to_string(fixture).unwrap()
-            + "Nov 23 19:00:00 <hostname> kernel: NVRM: Xid (PCI:0000:02:00): 56, pid='<unknown>', name=<unknown>, CMDre 00000001 00000080 00000000 00000005 00000000\n",
+            + &recent("Nov 23 19:00:00 <hostname> kernel: NVRM: Xid (PCI:0000:02:00): 56, pid='<unknown>', name=<unknown>, CMDre 00000001 00000080 00000000 00000005 00000000\n"),
     )
     .unwrap();
 
@@ -398,9 +425,11 @@ fn suggests_and_applies_the_vulkan_addon_fix() {
     fs::create_dir_all(root.join("logs")).unwrap();
     fs::write(
         root.join("logs/console_log.txt"),
-        "[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 1\n\
+        recent(
+            "[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 1\n\
          [2026-11-23 18:36:00] Game process removed: AppID 5335510 \"x\", ProcID 1\n\
          [2026-11-23 18:37:15] Game process added : AppID 1240440 \"x\", ProcID 2\n",
+        ),
     )
     .unwrap();
     // An always-on third-party Vulkan add-on, like AFMF on Matt's PC.
@@ -411,13 +440,10 @@ fn suggests_and_applies_the_vulkan_addon_fix() {
         r#"{"file_format_version":"1.0.0","layer":{"name":"VK_LAYER_ZZTEST_framegen","description":"Test frame generation layer"}}"#,
     )
     .unwrap();
-    let log = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../cachyplay-core/tests/fixtures/kernel-warnings-short.log"
-    );
+    let log = recent_kernel_log(&f);
     let run = |args: &[&str]| {
         cmd(&f, args)
-            .env("CACHYPLAY_KERNEL_LOG_FILE", log)
+            .env("CACHYPLAY_KERNEL_LOG_FILE", &log)
             .env("CACHYPLAY_DEV", "1")
             .output()
             .unwrap()
@@ -462,7 +488,10 @@ fn suggests_and_applies_the_vulkan_addon_fix() {
         .arg("-c")
         .arg(lo.replace("%command%", &game.display().to_string()))
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("HOME", f.home())
+        .env(cachyplay_core::os::TEST_OS_RELEASE, f.os_release())
         .env("PATH", "/usr/bin:/bin")
         .env("OUT", &out_file)
         .env("SteamAppId", "5335510")
@@ -493,9 +522,11 @@ fn uninstall_can_keep_the_settings_that_made_a_game_work() {
     fs::create_dir_all(root.join("logs")).unwrap();
     fs::write(
         root.join("logs/console_log.txt"),
-        "[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 1\n\
+        recent(
+            "[2026-11-23 18:33:59] Game process added : AppID 5335510 \"x\", ProcID 1\n\
          [2026-11-23 18:36:00] Game process removed: AppID 5335510 \"x\", ProcID 1\n\
          [2026-11-23 18:37:15] Game process added : AppID 1240440 \"x\", ProcID 2\n",
+        ),
     )
     .unwrap();
     let layers = f.home().join(".local/share/vulkan/implicit_layer.d");
@@ -505,13 +536,10 @@ fn uninstall_can_keep_the_settings_that_made_a_game_work() {
         r#"{"layer":{"name":"VK_LAYER_ZZTEST_framegen","description":"Test frame generation"}}"#,
     )
     .unwrap();
-    let log = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../cachyplay-core/tests/fixtures/kernel-warnings-short.log"
-    );
+    let log = recent_kernel_log(&f);
     let run = |args: &[&str]| {
         cmd(&f, args)
-            .env("CACHYPLAY_KERNEL_LOG_FILE", log)
+            .env("CACHYPLAY_KERNEL_LOG_FILE", &log)
             .env("CACHYPLAY_DEV", "1")
             .output()
             .unwrap()
@@ -555,6 +583,8 @@ fn uninstall_can_keep_the_settings_that_made_a_game_work() {
         .arg("-c")
         .arg(lo.replace("%command%", &game.display().to_string()))
         .env_clear()
+        // The same time zone as the test, so "yesterday" means the same day to both.
+        .envs(std::env::var_os("TZ").map(|tz| ("TZ", tz)))
         .env("PATH", "/usr/bin:/bin")
         .env("OUT", &out_file)
         .status()
@@ -1001,4 +1031,74 @@ fn display_settings_start_the_game_inside_gamescope() {
     let opts = fs::read_to_string(f.home().join("game-output.gamescope"))
         .expect("started inside gamescope");
     assert_eq!(opts.trim(), "-W 2560 -H 1440 -w 1280 -h 720 -F nis -r 60");
+}
+
+/// A pretend /etc/os-release for Arch Linux: Arch-based, but not CachyOS.
+fn arch_os_release(f: &FakeSteam) -> std::path::PathBuf {
+    let p = f.home().join("os-release-arch");
+    fs::write(
+        &p,
+        "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n",
+    )
+    .unwrap();
+    p
+}
+
+#[test]
+fn on_another_system_commands_say_its_made_for_cachyos() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    let arch = arch_os_release(&f);
+    let original = fs::read_to_string(f.localconfig()).unwrap();
+    for args in [&["list"][..], &["apply", "1240440"], &["doctor"]] {
+        let o = cmd(&f, args)
+            .env(cachyplay_core::os::TEST_OS_RELEASE, &arch)
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(
+            err.contains("CachyPlay is made for CachyOS, and this is Arch Linux."),
+            "{args:?}: {err}"
+        );
+    }
+    // Nothing changed, and nothing of CachyPlay's was written.
+    assert_eq!(fs::read_to_string(f.localconfig()).unwrap(), original);
+    assert!(!f.home().join(".local/state/cachyplay").exists());
+    // The version, help and the quick self-test (GitHub's release build runs it) still answer.
+    for args in [&["--version"][..], &["--help"], &["--self-test", "--quick"]] {
+        ok(cmd(&f, args)
+            .env(cachyplay_core::os::TEST_OS_RELEASE, &arch)
+            .output()
+            .unwrap());
+    }
+}
+
+#[test]
+fn on_another_system_a_game_still_starts_untouched() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    // Set up on CachyOS, with a fix that adds an environment variable…
+    ok(cmd(&f, &["apply", "1240440"])
+        .env("CACHYPLAY_DEV", "1")
+        .output()
+        .unwrap());
+    let lo = launch_options(&f);
+    assert!(lo.contains(" run "), "{lo}");
+    let game = fake_game(f.home());
+    let state = f.home().join(".local/state/cachyplay");
+    let _ = fs::remove_dir_all(&state);
+    // …then started on Arch: the game runs as Steam asked, with its arguments, and CachyPlay
+    // writes no record.
+    let arch = arch_os_release(&f);
+    let arch = arch.to_str().unwrap();
+    let (code, out) = steam_launch(
+        &f,
+        &lo,
+        &game,
+        &[(cachyplay_core::os::TEST_OS_RELEASE, arch)],
+    );
+    assert_eq!(code, 0);
+    assert!(out.contains("-nosplash"), "{out}");
+    assert!(!state.join("launches").exists(), "a record was written");
 }

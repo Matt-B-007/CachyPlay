@@ -74,8 +74,8 @@ commands!(
         cover_file(app_id: String)
     ];
     plain: [
-        app_info(), whats_new(), quit_app(), restart_app(), set_visible(visible: bool),
+        app_info(), whats_new(), restart_app(), set_visible(visible: bool),
         set_focused(focused: bool), last_crash(), dismiss_crash(), log_ui_error(message: String),
-        desktop_notice(title: String, body: String), desktop_theme()
+        desktop_notice(title: String, body: String)
     ]
 );

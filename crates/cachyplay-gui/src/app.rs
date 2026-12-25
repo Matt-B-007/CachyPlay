@@ -18,6 +18,10 @@ pub(super) fn app_info() -> serde_json::Value {
         // The window writes times the way the core does: 12- or 24-hour from the system's language.
         "hour12": cachyplay_core::clock::uses_12_hour(),
         "window_check": WINDOW_CHECK.load(Ordering::Relaxed),
+        "system": {
+            "cachyos": SYSTEM.cachyos,
+            "name": SYSTEM.name,
+        },
     })
 }
 
@@ -35,11 +39,6 @@ pub(super) fn skip_version(tag: Option<String>) -> CmdResult<()> {
     let mut s = update::Settings::load(&p);
     s.skipped_version = tag;
     s.save(&p).map_err(|e| format!("{e:#}"))
-}
-
-/// Ctrl+Q: close normally.
-pub(super) fn quit_app() {
-    crate::shell::quit();
 }
 
 /// Open a folder in the file manager.

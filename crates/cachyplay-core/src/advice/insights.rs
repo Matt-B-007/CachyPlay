@@ -589,6 +589,19 @@ pub fn settle(ctx: &crate::manage::Ctx, game: &crate::steam::Game) {
     }
 }
 
+/// The first-pick Proton for a game set to CachyPlay in Steam that has none yet, worked out just
+/// before it starts: only that, and quickly (no kernel log, no recordings). The rest of
+/// [`settle`] happens after the game closes.
+pub fn settle_first_pick(ctx: &crate::manage::Ctx, game: &crate::steam::Game) {
+    if crate::compattool::first_pick(&ctx.paths, &game.app_id).is_some() {
+        return;
+    }
+    let ev = super::summary::gather_quick(ctx, game);
+    if let Some(pick) = proton_pick(ctx, game, &ev) {
+        let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
+    }
+}
+
 /// [`settle`] for every game set to CachyPlay in Steam: their first-pick Proton, after the
 /// installed Protons change.
 pub fn settle_cachyplay_games(ctx: &crate::manage::Ctx) {

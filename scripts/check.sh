@@ -232,8 +232,18 @@ check_window() {
     walk_window "normal text"
     # Text half as big again (as with a larger font setting): what fits only at one size shows up.
     walk_window "text 1.5x larger" CACHYPLAY_TEXT_SCALE=1.5
-    echo "ok  every page opened, nothing overlaps, at normal and larger text"
+    # On another system the window is one screen saying CachyPlay is made for CachyOS.
+    walk_window "another system (not CachyOS), text 1.5x larger" CACHYPLAY_TEST_OS_RELEASE="$PWD/target/os-release-arch" CACHYPLAY_TEXT_SCALE=1.5
+    echo "ok  every page opened, nothing overlaps, at normal and larger text, and on another system"
 }
+
+# CachyPlay runs only on CachyOS. These checks also run on Ubuntu and Arch (GitHub), so the
+# programs and tests they start are told this is CachyOS, through a file only the checks write.
+mkdir -p target
+printf 'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS"\nID=cachyos\nID_LIKE=arch\n' >target/os-release-cachyos
+printf 'NAME="Arch Linux"\nPRETTY_NAME="Arch Linux"\nID=arch\n' >target/os-release-arch
+CACHYPLAY_TEST_OS_RELEASE="$PWD/target/os-release-cachyos"
+export CACHYPLAY_TEST_OS_RELEASE
 
 case "$PART" in
 all | tests | window) ;;

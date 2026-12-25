@@ -3,6 +3,7 @@ target/
 *.tar.zst
 packaging/*/src/
 packaging/*/pkg/
+__pycache__/
 
 # Secrets: never commit these (added by StowLock)
 .env

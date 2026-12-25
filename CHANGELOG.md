@@ -2,6 +2,75 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.57]
+
+A fix for tests only; the app is the same as beta.56.
+
+### Fixed (tests)
+- **Two end-to-end tests failed in the check's second time zone on a PC set to Pacific time.**
+  Since beta.55 they place their crash data "yesterday", worked out in the test's time zone (Tokyo
+  in that run), but the programs they start had their environment cleared, `TZ` included, and ran
+  in the PC's own time zone, where part of "yesterday" in Tokyo was still to come. The programs now
+  get the test's time zone. Checked with the PC on Pacific time and the tests in Tokyo, UTC+14 and
+  UTC-11.
+
+## [0.1.0-beta.56]
+
+A fix for tests only; the app is the same as beta.55.
+
+### Fixed (tests)
+- **Two sets of test data aged out with the calendar.** The Nov 23 and Nov 24 crash data in the
+  advice tests left out the time they are read at, so the advice used today's date: from 24
+  December the Nov 24 crashes were over 30 days old and the summary test saw a game that runs
+  fine. Both now carry their own time, as the Nov 27 data already did, and pass on any date
+  (checked with the clock moved to 2027).
+
+## [0.1.0-beta.55]
+
+Two parts, checked separately: first a tidy-up and three fixes that change nothing you see, then
+the visible changes.
+
+### Changed (tidy-up and fixes: nothing you see changes)
+- **Unused code removed:** `heroic_running`, Words `minSec`, and the window commands `quit_app`
+  and `desktop_theme` (with the desktop-theme reader only they used). Nothing called them; Ctrl+Q
+  and the theme work as before.
+- **Qt's warnings go to CachyPlay's log** (and so into bug reports): QML errors, binding loops,
+  images that didn't load, each different one once per run, at most 500. They still go to the
+  terminal as before.
+- **README:** the launch wrapper starts instantly because it doesn't load Qt (it said WebKit).
+- **The old testing checklists** (beta.25 to beta.42) moved to `docs/testing/archive/`.
+- **`assets/renders/__pycache__`** deleted, and ignored from now on.
+- **proton-cachyos updates are noticed.** The window's watcher now also watches
+  `/usr/share/steam/compatibilitytools.d`, where CachyOS's proton-cachyos package installs, and a
+  Proton updated in place (same folder name) counts as a change for the Proton suggestion.
+- **A game's first start on CachyPlay's compatibility tool is quick.** Only the Proton to start
+  on is worked out before the game launches (no kernel log, no recordings); the rest happens in the
+  background after it closes.
+- **One background step at a time.** When two games close close together, the second
+  after-start step waits for the first instead of writing the same files at once.
+
+### Changed
+- **CachyPlay runs only on CachyOS** (`ID=cachyos` in `/etc/os-release`). On any other system,
+  Arch-based ones included: `install.sh` stops and installs nothing; the window is one screen
+  saying CachyPlay is made for CachyOS (and how to uninstall), and loads nothing else; the command
+  line answers only `--help`, `--version`, `uninstall` and the quick self-test. A game whose launch
+  options still go through CachyPlay always starts, exactly as Steam asked, and CachyPlay writes
+  nothing.
+- **A newer GE-Proton comes first.** When a game crashed on an older GE-Proton and a newer one is
+  installed, "Try GE-Proton N (newer than the GE-Proton it crashed on)" is the first suggestion,
+  with why. The notice when a new GE-Proton is out (once a day, with the update check; install it
+  with ProtonUp-Qt) was already there and is unchanged. Games that run fine are never moved.
+- **For a game that needs fixing, the brief with "Fix it" comes first** on its Overview, before
+  the questions and heads-up cards. Every game's status and next step stay where they were, in the
+  line under its title. The rest of the tab is unchanged.
+
+### Fixed (tests and checks)
+- **Three end-to-end tests aged out.** Their crash data was dated 23 November 2026 and CachyPlay
+  looks back 30 days, so from 23 December they found no crashes. They now use the same data moved
+  to yesterday.
+- The checks tell the programs they start that this is CachyOS (`CACHYPLAY_TEST_OS_RELEASE`, a file
+  they write in `target/`), and the window check also opens the "made for CachyOS" screen.
+
 ## [0.1.0-beta.54]
 
 A fix for GitHub's build only; the app is the same as beta.53.

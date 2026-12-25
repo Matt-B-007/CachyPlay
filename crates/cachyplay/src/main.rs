@@ -176,7 +176,9 @@ fn main() -> ExitCode {
         .is_some_and(|a| a == cachyplay_core::wrapper::SETTLE_ARG)
     {
         if let (Ok(p), Some(id)) = (Paths::from_env(), args.get(2).and_then(|a| a.to_str())) {
-            cachyplay_core::wrapper::settle_now(&p, id);
+            if cachyplay_core::os::is_cachyos() {
+                cachyplay_core::wrapper::settle_now(&p, id);
+            }
         }
         return ExitCode::SUCCESS;
     }
@@ -189,6 +191,29 @@ fn main() -> ExitCode {
         }
         let rest: Vec<OsString> = rest.iter().skip_while(|a| *a == "--").cloned().collect();
         return run_wrapper(rest);
+    }
+    // CachyOS only (games above still start anywhere). Help, the version and uninstalling work
+    // everywhere, so someone who moved to another system can take CachyPlay off again; so does the
+    // quick self-test, which changes nothing (GitHub's release build runs it, on Ubuntu).
+    let first = args.get(1).and_then(|a| a.to_str()).unwrap_or("");
+    let second = args.get(2).and_then(|a| a.to_str()).unwrap_or("");
+    let anywhere = [
+        "",
+        "-h",
+        "--help",
+        "help",
+        "-V",
+        "--version",
+        "uninstall",
+        "--uninstall",
+    ];
+    let quick_self_test = first == "--self-test" && second == "--quick";
+    if !anywhere.contains(&first) && !quick_self_test {
+        let system = cachyplay_core::os::system();
+        if !system.cachyos {
+            eprintln!("{}", cachyplay_core::os::not_cachyos_message(&system));
+            return ExitCode::from(2);
+        }
     }
     match real_main(standard_flags(args)) {
         Ok(code) => code,

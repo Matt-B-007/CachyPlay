@@ -74,6 +74,9 @@ fn tool_from_vdf(dir: &Path) -> Option<Tool> {
     })
 }
 
+/// Where Arch packages (CachyOS's proton-cachyos) install compatibility tools for the whole PC.
+pub const SYSTEM_TOOLS: &str = "/usr/share/steam/compatibilitytools.d";
+
 /// Compatibility tools installed on this PC: Proton Experimental (from Steam) and everything in the
 /// compatibilitytools.d folders (GE-Proton, proton-cachyos, …).
 pub fn installed(steam_root: &Path, libraries: &[PathBuf]) -> Vec<Tool> {
@@ -94,7 +97,7 @@ pub fn installed(steam_root: &Path, libraries: &[PathBuf]) -> Vec<Tool> {
     }
     for dir in [
         steam_root.join("compatibilitytools.d"),
-        PathBuf::from("/usr/share/steam/compatibilitytools.d"),
+        PathBuf::from(SYSTEM_TOOLS),
     ] {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
         let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();

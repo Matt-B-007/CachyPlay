@@ -120,11 +120,6 @@ QtObject {
         return (secs / 3600).toFixed(1) + " h"
     }
 
-    function minSec(t) {
-        const m = Math.floor(t / 60), s = Math.floor(t % 60)
-        return m + ":" + (s < 10 ? "0" : "") + s
-    }
-
     function statusText(g) {
         if (g.waiting) return "Waiting for Steam to close"
         // Working games say when they last ran: "Runs fine · Mar 3".

@@ -13,6 +13,25 @@ pub fn gather(
     game: &crate::steam::Game,
     logs: &crate::evidence::KernelLogs,
 ) -> Evidence {
+    gather_with(ctx, game, logs, true)
+}
+
+/// [`gather`] without the slow parts, for a decision made just before a game starts: no kernel
+/// log (crashes come from CachyPlay's saved history only) and no performance recordings.
+pub fn gather_quick(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Evidence {
+    let no_kernel_log = crate::evidence::KernelLogs {
+        this_boot: None,
+        previous_boot: None,
+    };
+    gather_with(ctx, game, &no_kernel_log, false)
+}
+
+fn gather_with(
+    ctx: &crate::manage::Ctx,
+    game: &crate::steam::Game,
+    logs: &crate::evidence::KernelLogs,
+    with_performance: bool,
+) -> Evidence {
     let paths = &ctx.paths;
     let now = crashmatch::now_local();
     let events = crate::evidence::crash_events(paths, Some(ctx), logs, now);
@@ -75,7 +94,9 @@ pub fn gather(
         &crate::evidence::all_launches(paths),
         &crate::compattool::runs(paths),
     );
-    let performance = {
+    let performance = if !with_performance {
+        Vec::new()
+    } else {
         let mine: Vec<&crate::crashmatch::Session> = sessions
             .iter()
             .filter(|s| s.app_id == game.app_id)

@@ -24,6 +24,9 @@ Conditions can test `gpu.vendor`, `gpu.count`, `session`, `cpu.level` and `ntsyn
 
 - Run `sh scripts/check.sh` before opening a pull request. It runs exactly what CI runs (formatting,
   clippy, tests, shell script checks, `cargo audit`, release self-test).
+- CachyPlay runs only on CachyOS. The checks also run on Ubuntu and Arch (GitHub), so they point
+  `CACHYPLAY_TEST_OS_RELEASE` at a pretend CachyOS `os-release` file they write in `target/`; the
+  end-to-end tests do the same with one in their fake home. Nothing else should set it.
 - Anything that writes to Steam's files goes through `manage.rs`, which keeps the snapshot, backup and verification rules in one place.
 - The launch wrapper must stay fail-open. Any new step in `wrapper::prepare` must not be able to stop a game from launching.
 

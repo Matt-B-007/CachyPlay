@@ -283,6 +283,22 @@ pub(crate) fn compat_suggestion(
             .collect();
         same.iter().any(|x| *x < v) && same.iter().any(|x| *x > v)
     };
+    // It crashed on an older GE-Proton and a newer one is installed: that goes first. Each GE
+    // release brings newer DXVK and VKD3D-Proton (the Direct3D layers), Wine fixes and fixes for
+    // single games, so a newer one often just works.
+    let ge_crashed = crashed
+        .iter()
+        .filter(|(f, _)| crate::compat::family(f) == "ge-proton")
+        .map(|(f, _)| (crate::compat::version_key(f), f.clone()))
+        .max();
+    let newer_ge = ge_crashed.as_ref().and_then(|(v, _)| {
+        candidates
+            .iter()
+            .filter(|t| crate::compat::family(&t.name) == "ge-proton")
+            .filter(|t| crate::compat::version_key(&t.name) > *v)
+            .max_by_key(|t| crate::compat::version_key(&t.name))
+            .map(|t| t.name.clone())
+    });
     // Newest first within each family: GE-Proton11-12 before GE-Proton10-25.
     candidates.sort_by(|a, b| {
         sandwiched(a)
@@ -293,7 +309,26 @@ pub(crate) fn compat_suggestion(
             })
     });
 
+    if let Some(n) = &newer_ge {
+        if let Some(i) = candidates.iter().position(|t| &t.name == n) {
+            let t = candidates.remove(i);
+            candidates.insert(0, t);
+        }
+    }
     if let Some(next) = candidates.first() {
+        let newer_ge_first = newer_ge.as_deref() == Some(next.name.as_str());
+        if newer_ge_first {
+            let older = ge_crashed
+                .as_ref()
+                .map(|(_, f)| crate::compat::friendly(f))
+                .unwrap_or_default();
+            why.push(format!(
+                "{} is newer than {older}, which it crashed on. Each GE-Proton brings newer \
+                 Direct3D layers (DXVK, VKD3D-Proton), Wine fixes and fixes for single games, so \
+                 a newer one often just works.",
+                next.display
+            ));
+        }
         if !crashed_names.is_empty() && why.is_empty() {
             why.push(format!("It crashed on: {}.", crashed_names.join(", ")));
         }
@@ -327,10 +362,24 @@ pub(crate) fn compat_suggestion(
         }
         Some(Suggestion {
             id: "compat_tool".into(),
-            title: format!("Try {} for this game", next.display),
+            title: if newer_ge_first {
+                format!(
+                    "Try {} (newer than the GE-Proton it crashed on)",
+                    next.display
+                )
+            } else {
+                format!("Try {} for this game", next.display)
+            },
             why,
             steps: switch_steps(&next.display),
-            priority: if long_shot { 55 } else { 22 },
+            // A newer GE-Proton after crashes on an older one is the first thing to try.
+            priority: if newer_ge_first {
+                2
+            } else if long_shot {
+                55
+            } else {
+                22
+            },
             // Lutris's Wine version is changed in Lutris: no Switch button there.
             switch_tool: (!crate::launchers::is_other(&ev.app_id)
                 || crate::launchers::can_switch(&ev.app_id))

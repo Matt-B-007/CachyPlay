@@ -2,6 +2,8 @@
 #include "cachyplay/app.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QMutex>
+#include <QtCore/QStringList>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QFont>
@@ -12,8 +14,45 @@
 #include <QtQuickControls2/QQuickStyle>
 #include <QtWidgets/QApplication>
 
+// Qt's warnings, kept for CachyPlay's log until the window's watcher takes them.
+namespace {
+QMutex warningsLock;
+QStringList pendingWarnings;
+// At most this many per run reach the log (a warning repeating every frame mustn't fill it).
+int warningsLeft = 500;
+QtMessageHandler previousHandler = nullptr;
+
+void keepWarning(QtMsgType type, const QMessageLogContext &where, const QString &text)
+{
+    if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) {
+        QMutexLocker lock(&warningsLock);
+        if (warningsLeft > 0) {
+            --warningsLeft;
+            QString line = text;
+            // QML warnings already start with their file; others get it when Qt knows it.
+            if (where.file && !text.startsWith(QStringLiteral("qrc:"))) {
+                line = QStringLiteral("%1:%2: %3").arg(QString::fromUtf8(where.file)).arg(where.line).arg(text);
+            }
+            pendingWarnings << line.simplified();
+        }
+    }
+    if (previousHandler) {
+        previousHandler(type, where, text);
+    }
+}
+} // namespace
+
+QString takeWindowWarnings()
+{
+    QMutexLocker lock(&warningsLock);
+    const QString out = pendingWarnings.join(QLatin1Char('\n'));
+    pendingWarnings.clear();
+    return out;
+}
+
 int runWindow()
 {
+    previousHandler = qInstallMessageHandler(keepWarning);
     static int argc = 1;
     static char name[] = "cachyplay-gui";
     static char *argv[] = {name, nullptr};
@@ -45,7 +84,11 @@ int runWindow()
         app.setFont(f);
     }
     QQmlApplicationEngine engine;
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/CachyPlay/Main.qml")));
+    // Main.qml, or NotCachyOS.qml on a system CachyPlay isn't made for (set by main.rs).
+    const QString root = qEnvironmentVariable("CACHYPLAY_WINDOW") == QStringLiteral("NotCachyOS.qml")
+        ? QStringLiteral("NotCachyOS.qml")
+        : QStringLiteral("Main.qml");
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/CachyPlay/") + root));
     if (engine.rootObjects().isEmpty()) {
         return 3;
     }

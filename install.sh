@@ -62,6 +62,19 @@ done
 
 [ "$(id -u)" -ne 0 ] || die "Run this as your normal user, without sudo. CachyPlay installs into your home folder."
 
+# CachyOS only (ID=cachyos in /etc/os-release). Uninstalling works anywhere.
+os_id() {
+    # shellcheck disable=SC1090,SC1091
+    (. "${CACHYPLAY_TEST_OS_RELEASE:-/etc/os-release}" 2>/dev/null && printf '%s\n' "${ID:-}")
+}
+os_name() {
+    # shellcheck disable=SC1090,SC1091
+    (. "${CACHYPLAY_TEST_OS_RELEASE:-/etc/os-release}" 2>/dev/null && printf '%s\n' "${PRETTY_NAME:-${NAME:-another system}}")
+}
+if [ "$UNINSTALL" != 1 ] && [ "$(os_id)" != cachyos ]; then
+    die "CachyPlay is made for CachyOS, and this is $(os_name). Nothing was installed."
+fi
+
 if [ "$UNINSTALL" = 1 ]; then
     bin="$HOME/.local/bin/cachyplay"
     [ -x "$bin" ] || die "CachyPlay isn't installed in ~/.local/bin. (Installed from the AUR? Use: sudo pacman -Rns cachyplay)"

@@ -587,18 +587,6 @@ pub fn restore_tool(o: &Other, previous: &str) -> Result<()> {
     write_heroic_settings(o, s)
 }
 
-/// Whether a launcher is open (Heroic keeps settings in memory and may write them back).
-pub fn heroic_running(proc_root: &Path) -> bool {
-    fs::read_dir(proc_root)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| {
-            fs::read_to_string(e.path().join("comm"))
-                .is_ok_and(|c| c.trim().eq_ignore_ascii_case("heroic"))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

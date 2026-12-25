@@ -11,3 +11,7 @@ void applyColorScheme(const QString &which);
 
 // Whether a file is built into the program (":/qt/qml/CachyPlay/Main.qml").
 bool resourceExists(const QString &path);
+
+// Qt's warnings since the last call (QML errors, binding loops, images that didn't load), one per
+// line, for CachyPlay's log. They still go to the terminal as before. Safe from any thread.
+QString takeWindowWarnings();

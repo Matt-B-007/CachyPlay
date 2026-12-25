@@ -322,6 +322,17 @@ fn prepare(paths: &Paths, app_id: Option<&str>) -> anyhow::Result<Plan> {
 }
 
 /// Run the game. Returns the exit code to hand back to Steam.
+/// Run a game's command as given and return its exit code (CachyPlay on a system it isn't made for).
+pub fn run_untouched(command: &[OsString]) -> i32 {
+    match Command::new(&command[0]).args(&command[1..]).status() {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("couldn't start {}: {e}", command[0].to_string_lossy());
+            127
+        }
+    }
+}
+
 /// The command-line argument that runs [`settle_now`] (handled by the `cachyplay` binary before
 /// its other arguments).
 pub const SETTLE_ARG: &str = "settle-after-start";
@@ -344,8 +355,18 @@ fn settle_later(app_id: &str) {
         .spawn();
 }
 
-/// What `cachyplay settle-after-start <app_id>` does: [`crate::advice::settle`] for the game.
+/// What `cachyplay settle-after-start <app_id>` does: [`crate::advice::settle`] for the game. One
+/// at a time: a second one (another game closed meanwhile) waits for the first, so they don't
+/// write the same files together.
 pub fn settle_now(paths: &Paths, app_id: &str) {
+    let _ = std::fs::create_dir_all(&paths.state);
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(paths.state.join("settle.lock"));
+    // Held until this returns (closing the file lets it go). Without a lock file, it goes ahead.
+    let _held = lock.and_then(|f| f.lock().map(|_| f));
     if let Ok(ctx) = crate::manage::Ctx::new(paths.clone()) {
         if let Some(g) = ctx.steam.find_game(app_id) {
             crate::advice::settle(&ctx, &g);
@@ -357,6 +378,10 @@ pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
     if command.is_empty() {
         eprintln!("cachyplay run: no command given (expected `cachyplay run -- %command%`)");
         return 2;
+    }
+    // Not CachyOS: the game starts exactly as Steam asked, and CachyPlay writes nothing.
+    if !crate::os::is_cachyos() {
+        return run_untouched(&command);
     }
     let app_id = app_id_from_env();
     let started_at = now();
@@ -732,6 +757,28 @@ pub fn recent_launches(paths: &Paths, app_id: &str, max: usize) -> Vec<LaunchRec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settling_waits_for_one_already_running() {
+        let t = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(t.path());
+        std::fs::create_dir_all(&p.state).unwrap();
+        let held = std::fs::File::create(p.state.join("settle.lock")).unwrap();
+        held.lock().unwrap();
+        let p2 = p.clone();
+        let started = std::time::Instant::now();
+        let other = std::thread::spawn(move || {
+            settle_now(&p2, "4242");
+            started.elapsed()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        held.unlock().unwrap();
+        let waited = other.join().unwrap();
+        assert!(
+            waited >= std::time::Duration::from_millis(250),
+            "{waited:?}"
+        );
+    }
 
     #[test]
     fn the_proton_or_wine_in_a_heroic_or_lutris_command_is_named() {

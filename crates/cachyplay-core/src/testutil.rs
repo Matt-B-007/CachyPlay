@@ -51,8 +51,18 @@ impl FakeSteam {
         }
         fs::create_dir_all(home.join("proc/1")).unwrap();
         fs::write(home.join("proc/1/comm"), "systemd\n").unwrap();
+        // CachyPlay runs only on CachyOS; tests that start the programs point them here.
+        w(
+            home.join("os-release"),
+            "NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\nID=cachyos\nID_LIKE=arch\n",
+        );
         fs::create_dir_all(home.join("Desktop")).unwrap();
         FakeSteam { dir }
+    }
+
+    /// A pretend /etc/os-release saying CachyOS, for `CACHYPLAY_TEST_OS_RELEASE`.
+    pub fn os_release(&self) -> PathBuf {
+        self.home().join("os-release")
     }
 
     pub fn home(&self) -> &Path {

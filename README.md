@@ -21,6 +21,8 @@ CachyPlay sits between Steam and your game. It applies known fixes for that game
 
 ## Install
 
+CachyPlay is made for CachyOS and runs only there (`ID=cachyos` in `/etc/os-release`). On any other system, plain Arch and other Arch-based ones included, the installer stops, the window says so and changes nothing, and the command line only answers `--help`, `--version` and `uninstall`. A game whose launch options still go through CachyPlay always starts, just without its fixes.
+
 One command in a terminal. While the repository is private it uses the GitHub CLI, so sign in once first with `gh auth login` (CachyOS: `sudo pacman -S github-cli` if you don't have it):
 
 ```bash
@@ -45,7 +47,7 @@ After a fix, a game moves through **Testing a fix · 0 of 3 → 1 of 3 → 2 of 
 
 ### Proton versions
 
-When CachyPlay suggests another Proton, it picks the newest build of each kind you have (proton-cachyos first, then GE-Proton, then Proton Experimental). If a game is set to a Proton that's been removed (ProtonUp-Qt clears old ones), Notices says so and offers the closest one you have. GE-Proton doesn't update itself, so when it's installed CachyPlay checks GE-Proton's releases once a day (with the daily update check) and says when a newer one is out; it never moves a working game onto it.
+When CachyPlay suggests another Proton, it picks the newest build of each kind you have (proton-cachyos first, then GE-Proton, then Proton Experimental). After crashes on an older GE-Proton, a newer GE-Proton you've installed comes first: each release brings newer Direct3D layers, Wine fixes and fixes for single games, so it often just works. If a game is set to a Proton that's been removed (ProtonUp-Qt clears old ones), Notices says so and offers the closest one you have. GE-Proton doesn't update itself, so when it's installed CachyPlay checks GE-Proton's releases once a day (with the daily update check) and says when a newer one is out; it never moves a working game onto it.
 
 ### Steam compatibility tool (experimental)
 
@@ -215,7 +217,7 @@ cargo build --workspace --release             # target/release/cachyplay and cac
 
 **Releasing:** bump `version` in `Cargo.toml` and push to `main`. GitHub runs the tests and, if they pass, tags and publishes the release by itself. See [RELEASING.md](RELEASING.md).
 
-The desktop app is a separate program on purpose: the launch wrapper runs before every game, so it stays small and starts instantly without loading WebKit.
+The desktop app is a separate program on purpose: the launch wrapper runs before every game, so it stays small and starts instantly without loading Qt.
 
 ## Roadmap
 

@@ -5,9 +5,10 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The Overview tab: questions first, then Stability and Performance (every game has both), then
-// the latest starts. A broken game also gets the brief with "Fix it", and Up next / Ruled out; a
-// working game keeps "Keep in Steam". Nothing is said twice.
+// The Overview tab: for a broken game the brief with "Fix it" first, then questions, Stability and
+// Performance (every game has both), then the latest starts. A broken game also gets Up next /
+// Ruled out; a working game keeps "Keep in Steam". The status and next step are the header's line
+// under the title. Nothing is said twice.
 ColumnLayout {
     id: tab
     property var d: null
@@ -29,6 +30,10 @@ ColumnLayout {
         visible: !tab.hasSummary
         Para { muted: true; say: !tab.ins ? "Loading…" : (tab.ins.error || "CachyPlay couldn't read this game's history.") }
     }
+
+    // A game that needs fixing: what happened, why, the next step and "Fix it", first. (Every game's
+    // status and next step are also the header's line under the title.)
+    BriefCard { visible: tab.broken; d: tab.d; ins: tab.ins }
 
     // Which Proton to start on, before a start has shown which works.
     ProtonPickCard {
@@ -100,8 +105,6 @@ ColumnLayout {
         QQC2.Label { text: "CachyPlay changed " + (changedLine.items.length === 1 ? "1 thing" : changedLine.items.length + " things") + " for this game." }
         NavLink { text: "See or undo"; run: () => { App.tab = "fixes"; App.touch() } }
     }
-
-    BriefCard { visible: tab.broken; d: tab.d; ins: tab.ins }
 
     GridLayout {
         visible: tab.broken && (upNext.visible || ruledOut.visible)

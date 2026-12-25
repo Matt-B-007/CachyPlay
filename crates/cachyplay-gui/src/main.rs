@@ -153,6 +153,9 @@ fn close_on_signals() {
 /// `--check-window`: open the window, go through every page once, and close (scripts/check.sh
 /// runs it with the demo games and fails on any QML error it prints).
 static WINDOW_CHECK: AtomicBool = AtomicBool::new(false);
+/// This system, from /etc/os-release: CachyPlay runs only on CachyOS.
+static SYSTEM: std::sync::LazyLock<cachyplay_core::os::System> =
+    std::sync::LazyLock::new(cachyplay_core::os::system);
 
 fn main() {
     if let Some(code) = answer_flags() {
@@ -160,6 +163,11 @@ fn main() {
     }
     let checking = std::env::args().any(|a| a == "--check-window");
     WINDOW_CHECK.store(checking, Ordering::Relaxed);
+    // Not CachyOS: one screen saying so, and nothing else runs (no Steam, settings, tray or updates).
+    if !SYSTEM.cachyos {
+        std::env::set_var("CACHYPLAY_WINDOW", "NotCachyOS.qml");
+        std::process::exit(qtapp::ffi::run_window());
+    }
     // A second start brings the open window to the front instead.
     if !checking && single::hand_over() {
         return;

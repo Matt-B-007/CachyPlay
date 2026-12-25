@@ -465,11 +465,19 @@ pub fn run(paths: &Paths, args: Vec<OsString>) -> i32 {
     let libraries = steam.library_folders();
     let tools = crate::compat::installed(&steam.root, &libraries);
     let app_id = crate::wrapper::app_id_from_env().unwrap_or_default();
-    // A game never settled yet (see advice::settle) gets its first-pick Proton worked out now.
-    if verb == "waitforexitandrun" && !app_id.is_empty() && first_pick(paths, &app_id).is_none() {
+    // Not CachyOS: the game still starts, on the Proton it would get, but without CachyPlay's
+    // fixes, records or first pick.
+    let cachyos = crate::os::is_cachyos();
+    // A game never settled yet (see advice::settle) gets its first-pick Proton worked out now,
+    // quickly: the rest waits until the game closes.
+    if cachyos
+        && verb == "waitforexitandrun"
+        && !app_id.is_empty()
+        && first_pick(paths, &app_id).is_none()
+    {
         if let Ok(ctx) = crate::manage::Ctx::new(paths.clone()) {
             if let Some(g) = ctx.steam.find_game(&app_id) {
-                crate::advice::settle(&ctx, &g);
+                crate::advice::settle_first_pick(&ctx, &g);
             }
         }
     }
@@ -494,12 +502,15 @@ pub fn run(paths: &Paths, args: Vec<OsString>) -> i32 {
     }
     std::env::set_var("STEAM_COMPAT_TOOL_PATHS", tool_paths.join(":"));
     std::env::set_var(TOOL_ENV, &tool.folder);
-    if verb == "waitforexitandrun" && !app_id.is_empty() {
+    if cachyos && verb == "waitforexitandrun" && !app_id.is_empty() {
         let _ = record_run(paths, &app_id, &tool.folder);
     }
     // The game itself goes through the launch helper (fixes, records, crash checks), unless the
     // launch options already put CachyPlay in front of Steam's command.
-    if verb == "waitforexitandrun" && std::env::var_os(crate::wrapper::WRAPPED_ENV).is_none() {
+    if cachyos
+        && verb == "waitforexitandrun"
+        && std::env::var_os(crate::wrapper::WRAPPED_ENV).is_none()
+    {
         return crate::wrapper::run(paths, cmd);
     }
     match std::process::Command::new(&cmd[0]).args(&cmd[1..]).status() {

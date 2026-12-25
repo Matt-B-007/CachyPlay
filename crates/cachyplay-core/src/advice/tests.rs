@@ -192,6 +192,48 @@ fn opening_a_game_page_writes_nothing() {
 }
 
 #[test]
+fn the_first_start_only_works_out_the_proton() {
+    let f = crate::testutil::FakeSteam::new();
+    set_to_cachyplay(&f);
+    let ctx = f.ctx();
+    let g = ctx.steam.find_game("1240440").unwrap();
+    // Being tested (a fix is on), so a Proton is suggested.
+    crate::fixes::apply(
+        &ctx.paths,
+        "1240440",
+        fix(
+            "unity_d3d12",
+            "Start in Direct3D 12",
+            &[],
+            &["-force-d3d12"],
+            false,
+        ),
+    )
+    .unwrap();
+    let before = snapshot(f.home());
+    settle_first_pick(&ctx, &g);
+    let picked = crate::compattool::first_pick(&ctx.paths, "1240440");
+    assert!(picked.is_some());
+    assert_eq!(picked, insights(&ctx, &g).proton_pick.map(|p| p.tool));
+    // Only the first pick was written; the rest waits for settle after the game closes.
+    let after = snapshot(f.home());
+    let changed: Vec<_> = after
+        .iter()
+        .filter(|a| !before.iter().any(|b| b == *a))
+        .map(|a| a.0.clone())
+        .collect();
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert!(
+        crate::fsutil::read_capped(&changed[0], 200, 200)
+            .is_some_and(|t| t.contains(picked.as_deref().unwrap())),
+        "{changed:?}"
+    );
+    // Kept: a second call leaves it alone.
+    settle_first_pick(&ctx, &g);
+    assert_eq!(crate::compattool::first_pick(&ctx.paths, "1240440"), picked);
+}
+
+#[test]
 fn a_fix_on_when_the_game_crashed_is_listed_to_rule_out() {
     // The SHRED A BILLION case: Direct3D 12 forced, the log shows it can't work.
     let log = "Initialize engine version: 6000.0.74f1\nForcing GfxDevice: Direct3D 12\nKernel 'MainUploadScatterInstances' not found\n";
@@ -244,6 +286,8 @@ fn matt(log: &str) -> Evidence {
     Evidence {
         app_id: "5335510".into(),
         game_name: "Moon Sweepers".into(),
+        // The time this evidence is read at, so the test means the same on any day.
+        now: Some(now),
         game_updated: Some(at(2026, 11, 21, 9, 0, 0)),
         events,
         names: [
@@ -497,6 +541,8 @@ fn matt_nov24() -> Evidence {
     Evidence {
         app_id: "5335510".into(),
         game_name: "Moon Sweepers".into(),
+        // The time this evidence is read at, so the test means the same on any day.
+        now: Some(now),
         game_updated: Some(at(2026, 11, 18, 18, 47, 5)),
         events,
         names: [
@@ -693,6 +739,48 @@ fn never_offers_or_counts_a_switch_to_the_proton_it_crashed_on() {
     assert!(same_tool("GE-Proton11-11-x86_64", "GE-Proton11-11"));
     assert!(same_tool("proton-cachyos-slr", "proton-cachyos-slr"));
     assert!(!same_tool("proton-cachyos", "proton-cachyos-slr"));
+}
+
+#[test]
+fn after_crashes_on_an_older_ge_a_newer_installed_ge_comes_first() {
+    // The Nov 27 Halo crashes (on GE-Proton11-11 and proton-cachyos), with GE-Proton11-19 since
+    // installed: trying it is the first suggestion.
+    let mut ev = halo_nov27(false);
+    ev.tools.push(crate::compat::Tool {
+        name: "GE-Proton11-19".into(),
+        folder: "GE-Proton11-19".into(),
+        display: "GE-Proton11-19".into(),
+        ..Default::default()
+    });
+    let s = suggest(&ev);
+    let c = s.iter().find(|x| x.id == "compat_tool").unwrap();
+    assert_eq!(
+        c.switch_tool.as_ref().map(|t| t.name.as_str()),
+        Some("GE-Proton11-19")
+    );
+    assert_eq!(
+        c.title,
+        "Try GE-Proton11-19 (newer than the GE-Proton it crashed on)"
+    );
+    assert!(
+        c.why
+            .join(" ")
+            .contains("newer than GE-Proton11-11, which it crashed on"),
+        "{:?}",
+        c.why
+    );
+    assert_eq!(
+        s[0].id,
+        "compat_tool",
+        "{:?}",
+        s.iter().map(|x| &x.id).collect::<Vec<_>>()
+    );
+    // Without a newer GE installed, the order is as before: no GE-Proton is put first.
+    let s = suggest(&halo_nov27(false));
+    if let Some(c) = s.iter().find(|x| x.id == "compat_tool") {
+        assert!(!c.title.contains("newer than the GE-Proton"), "{}", c.title);
+        assert_ne!(c.priority, 2);
+    }
 }
 
 #[test]

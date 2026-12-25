@@ -66,9 +66,20 @@ pub(super) fn set_focused(focused: bool) {
     }
 }
 
-/// When each folder Protons are installed in last changed (a Proton added or removed changes it).
+/// When each folder Protons are installed in last changed (a Proton added or removed changes it),
+/// and each Proton in the system-wide folder (CachyOS's proton-cachyos package updates in place,
+/// keeping its folder's name).
 fn proton_folders(c: &Ctx) -> Vec<Option<std::time::SystemTime>> {
+    let system = PathBuf::from(cachyplay_core::compat::SYSTEM_TOOLS);
+    let system_tools: Vec<PathBuf> = std::fs::read_dir(&system)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     std::iter::once(c.steam.root.join("compatibilitytools.d"))
+        .chain([system])
+        .chain(system_tools)
         .chain(
             c.steam
                 .library_folders()
@@ -132,6 +143,8 @@ pub(super) fn watch() {
             continue;
         }
         last_look = Instant::now();
+        // What Qt complained about since the last look, into CachyPlay's log (and bug reports).
+        crate::qtapp::log_window_warnings();
         let stale = kept_ctx
             .as_ref()
             .is_none_or(|(at, c)| c.is_err() || at.elapsed() >= Duration::from_secs(60));

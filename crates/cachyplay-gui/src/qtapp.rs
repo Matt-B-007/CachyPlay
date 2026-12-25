@@ -16,6 +16,29 @@ pub mod ffi {
 
         #[cxx_name = "resourceExists"]
         fn resource_exists(path: &QString) -> bool;
+
+        #[cxx_name = "takeWindowWarnings"]
+        fn take_window_warnings() -> QString;
+    }
+}
+
+/// Write Qt's warnings since the last call to CachyPlay's log, each different one once per run, so a
+/// bug report shows what the window complained about. Called by the watcher thread.
+pub fn log_window_warnings() {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static LOGGED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let text = ffi::take_window_warnings().to_string();
+    if text.is_empty() {
+        return;
+    }
+    let mut logged = LOGGED.lock().unwrap_or_else(|e| e.into_inner());
+    let logged = logged.get_or_insert_with(HashSet::new);
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        if logged.insert(line.to_string()) {
+            let line: String = line.chars().take(2000).collect();
+            crate::shell::log(&format!("window warning: {line}"));
+        }
     }
 }
 

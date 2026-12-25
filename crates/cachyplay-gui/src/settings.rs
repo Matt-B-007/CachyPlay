@@ -96,12 +96,6 @@ pub(super) fn set_app_setting(key: String, value: serde_json::Value) -> CmdResul
     Ok(())
 }
 
-/// "dark" or "light" from the desktop's own settings, or None if it doesn't say.
-pub(super) fn desktop_theme() -> Option<String> {
-    let p = paths().ok()?;
-    cachyplay_core::sys::desktop_theme(&p.home).map(str::to_string)
-}
-
 pub(super) fn open_url(url: String) -> CmdResult<()> {
     if !(url.starts_with("https://") || url.starts_with("steam://")) {
         return Err("Only web and Steam links can be opened.".into());

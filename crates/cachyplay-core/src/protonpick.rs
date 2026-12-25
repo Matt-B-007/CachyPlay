@@ -140,10 +140,18 @@ pub fn game_files_at(install_dir: &Path, build_id: &str) -> GameFiles {
 pub fn suggest(i: &Inputs) -> Option<ProtonPick> {
     type Picks = HashMap<String, Option<ProtonPick>>;
     static PICKS: Mutex<Option<Picks>> = Mutex::new(None);
+    // A Proton updated in place (a package update keeps the folder's name) counts as a change.
     let tools: Vec<String> = i
         .tools
         .iter()
-        .map(|t| format!("{}={}", t.name, t.path.display()))
+        .map(|t| {
+            let changed = fs::metadata(&t.path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos());
+            format!("{}={}@{changed:?}", t.name, t.path.display())
+        })
         .collect();
     let key = format!(
         "{}|{}|{}|{tools:?}|{:?}|{:?}|{:?}",
@@ -345,6 +353,39 @@ mod tests {
         assert_eq!(p.tool, "GE-Proton11-17");
         assert_eq!(p.sure, "no evidence");
         assert!(p.reasons[0].contains("Nothing points"), "{:?}", p.reasons);
+    }
+
+    #[test]
+    fn a_proton_updated_in_place_is_looked_at_again() {
+        // A package update keeps the folder's name (CachyOS's proton-cachyos), so the suggestion
+        // must notice the folder itself changed, not only its name.
+        let t = tempfile::tempdir().unwrap();
+        let game = t.path().join("game");
+        fs::create_dir_all(&game).unwrap();
+        let tools = [
+            tool(t.path(), "proton-cachyos-slr"),
+            tool(t.path(), "GE-Proton11-17"),
+        ];
+        let before = suggest(&inputs(&game, &tools, &[])).unwrap();
+        assert!(!before
+            .reasons
+            .iter()
+            .any(|r| r.contains("fixes written for this game")));
+        // The update brings a fix written for this game.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::create_dir_all(tools[0].path.join("protonfixes/gamefixes-steam")).unwrap();
+        fs::write(
+            tools[0].path.join("protonfixes/gamefixes-steam/4242.py"),
+            "",
+        )
+        .unwrap();
+        let after = suggest(&inputs(&game, &tools, &[])).unwrap();
+        assert_eq!(after.tool, "proton-cachyos-slr");
+        assert!(
+            after.reasons[0].contains("fixes written for this game"),
+            "{:?}",
+            after.reasons
+        );
     }
 
     #[test]

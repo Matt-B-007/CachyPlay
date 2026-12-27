@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Controls as QQC2
 import CachyPlay
 
 // For --check-window: on the page showing, look for things drawn on top of each other or spilling
@@ -135,7 +136,52 @@ Item {
     }
     function scanNow() {
         scan(lc.win.contentItem)
-        if (lc.win.overlay) scan(lc.win.overlay)
+        // Dialogs and popups live in the window's overlay.
+        const over = lc.QQC2.Overlay.overlay
+        if (over && over.visible) scan(over)
+    }
+
+    // Every button in sight takes a real mouse press at its middle (let go outside it, so nothing
+    // is clicked). One that doesn't is covered by something, seen or not.
+    // Only buttons and the like. A scroll bar, number field, drop-down or text field is drawn by the
+    // desktop's style, which may put mouse areas of its own inside (Plasma's scroll bar has one that
+    // covers it and lets clicks through): those aren't buttons, so they aren't pressed.
+    function pressAll(item, clip) {
+        if (!item || !item.visible || !item.enabled) return
+        if (/^(ScrollBar|ScrollIndicator|SpinBox|ComboBox|TextField|TextArea|Slider)/.test(typeName(item))) return
+        const r = item.mapToItem(null, 0, 0, item.width, item.height)
+        if (item.clip) clip = { x: Math.max(clip.x, r.x), y: Math.max(clip.y, r.y),
+                                right: Math.min(clip.right, r.x + r.width), bottom: Math.min(clip.bottom, r.y + r.height),
+                                // At a scrolling area's very edge, its scroll bar may take the press.
+                                edge: 20 }
+        if (isControl(item) && item.pressed !== undefined && item.clicked !== undefined && item.width > 4 && item.height > 4) {
+            const x = r.x + r.width / 2, y = r.y + r.height / 2
+            if (x > clip.x + clip.edge && x < clip.right - clip.edge && y > clip.y + clip.edge && y < clip.bottom - clip.edge) {
+                // Twice before calling it covered: a page still settling isn't a dead button.
+                let took = false
+                for (let n = 0; n < 2 && !took; n++) {
+                    Backend.press(x, y, true)
+                    took = item.pressed
+                    Backend.press(0, 0, false)
+                }
+                lc.pressed++
+                if (!took) note(describe(item) + " doesn't take a mouse click at " + Math.round(x) + "," + Math.round(y) + " (window " + Math.round(lc.win.width) + "×" + Math.round(lc.win.height) + "): something is over it")
+            }
+            return // a button's own insides aren't buttons
+        }
+        for (let i = 0; i < item.children.length; i++) pressAll(item.children[i], clip)
+    }
+    property int pressed: 0
+    function pressNow() {
+        const all = { x: 0, y: 0, right: lc.win.width, bottom: lc.win.height, edge: 2 }
+        const over = lc.QQC2.Overlay.overlay
+        let open = null
+        // A dialog blocks what's behind it on purpose: then only its own buttons.
+        for (let i = 0; over && over.visible && i < over.children.length; i++) {
+            const c = over.children[i]
+            if (c.visible && c.width > 100 && c.height > 60) open = c
+        }
+        pressAll(open || lc.win.contentItem.parent, all)
     }
 
     // Check the page at each width, then put the width back and call `then`.
@@ -153,6 +199,7 @@ Item {
         interval: 400
         onTriggered: {
             lc.scanNow()
+            if (lc.widthAt === 0) lc.pressNow()
             lc.widthAt++
             if (lc.widthAt < lc.widths.length) {
                 lc.win.width = lc.widths[lc.widthAt]

@@ -23,6 +23,7 @@ fn driver_timeline_points_at_the_update_before_the_first_crash() {
             start: t("2026-11-07 16:06"),
             end: Some(t("2026-11-07 16:14")),
             source: "Steam",
+            through: String::new(),
             tool: None,
             settings: vec![],
             args: vec![],

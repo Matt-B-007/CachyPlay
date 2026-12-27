@@ -39,6 +39,52 @@ pub struct Session {
     pub settings: Vec<String>,
     /// The game's own options in Steam's launch command, like `-dx12` (CachyPlay's own aren't here).
     pub args: Vec<String>,
+    /// Programs the launch options start the game through ("gamemoderun", "gamescope -W 2560 --"),
+    /// or "" (CachyPlay's own part isn't here).
+    pub through: String,
+}
+
+/// The programs before Steam's own part of the launch command, as written.
+pub fn programs_in_command(line: &str) -> String {
+    let Some(cmd) = line
+        .split_once("AppID ")
+        .and_then(|(_, r)| r.split_once('"'))
+        .map(|(_, c)| c)
+    else {
+        return String::new();
+    };
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    let name = |w: &str| {
+        let w = w.trim_matches(|c| c == '\'' || c == '"');
+        w.rsplit('/').next().unwrap_or(w).to_string()
+    };
+    // Steam's part, or CachyPlay's ("sh -c '[ -x …' /usr/bin/cachyplay"), whichever is first.
+    let Some(end) = words.iter().enumerate().position(|(i, w)| {
+        matches!(
+            name(w).as_str(),
+            "reaper" | "steam-launch-wrapper" | "cachyplay"
+        ) || *w == "sh"
+            && words[i..].iter().take(4).any(|x| x.contains("["))
+            && cmd.contains("/cachyplay ")
+    }) else {
+        return String::new();
+    };
+    words[..end]
+        .iter()
+        .skip_while(|w| {
+            w.split_once('=').is_some_and(|(k, _)| {
+                !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+        })
+        .map(|w| {
+            if w.contains('/') {
+                name(w)
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The game's own options (`-dx12`, `-force-d3d12`) in Steam's launch command. Steam's helpers use
@@ -238,6 +284,7 @@ pub fn parse_steam_sessions(text: &str) -> Vec<Session> {
                         tool: tool_in_command(line),
                         settings: settings_in_command(line),
                         args: args_in_command(line),
+                        through: programs_in_command(line),
                     });
                 }
             }
@@ -269,6 +316,7 @@ pub fn sessions_from_launches(records: &[LaunchRecord]) -> Vec<Session> {
                 start,
                 end,
                 source: "CachyPlay",
+                through: String::new(),
                 tool: r.tool.clone(),
                 settings: vec![],
                 args: vec![],
@@ -429,6 +477,7 @@ mod tests {
             start: t("2026-12-05 08:56:34"),
             end: None,
             source: "Steam",
+            through: String::new(),
             tool: None,
             settings: vec![],
             args: vec![],
@@ -463,6 +512,32 @@ mod tests {
 [2026-11-23 18:36:00] Game process removed: AppID 5335510 \"…\", ProcID 235300
 [2026-11-23 18:37:15] Game process added : AppID 1240440 \"…\", ProcID 236800
 ";
+
+    #[test]
+    fn programs_in_steams_command() {
+        let through = |before: &str| {
+            programs_in_command(&format!("[2026-11-26 20:00:00] Game process added : AppID 7 \"{before}/home/x/.local/share/Steam/ubuntu12_32/reaper SteamLaunch AppId=7 -- '/x/Proton 10.0'/proton waitforexitandrun /x/Game.exe -dx12\", ProcID 1"))
+        };
+        assert_eq!(through(""), "");
+        assert_eq!(through("PROTON_LOG=1 "), "");
+        assert_eq!(through("gamemoderun "), "gamemoderun");
+        assert_eq!(
+            through("PROTON_LOG=1 /usr/bin/gamemoderun mangohud "),
+            "gamemoderun mangohud"
+        );
+        assert_eq!(through("gamescope -W 2560 -- "), "gamescope -W 2560 --");
+        // CachyPlay's own part doesn't count.
+        let own =
+            "sh -c '[ -x \"$0\" ] && exec \"$0\" run -- \"$@\"; exec \"$@\"' /usr/bin/cachyplay ";
+        assert_eq!(through(own), "");
+        assert_eq!(through(&format!("gamemoderun {own}")), "gamemoderun");
+        assert_eq!(
+            programs_in_command(
+                "[2026-11-26 20:00:00] Game process added : AppID 7 \"…\", ProcID 1"
+            ),
+            ""
+        );
+    }
 
     #[test]
     fn game_options_in_steams_command() {

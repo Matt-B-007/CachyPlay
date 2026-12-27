@@ -52,6 +52,10 @@ with its box. Nothing is sent: you choose where the report goes.
   Turning the setting off removes them. The Proton chosen for each game set to CachyPlay is saved
   in CachyPlay's own data folder.
 
+**Help a friend** keeps what was understood from what they sent (card, driver, errors, readings and
+the tests you wrote down) in `~/.local/share/cachyplay/friends`, one file per friend. PC names,
+network addresses and IDs aren't kept, it isn't part of your own bug reports, and nothing is sent.
+
 ## What goes over the network
 
 - **Checking for updates**: CachyPlay asks GitHub for its newest release. If your system can't

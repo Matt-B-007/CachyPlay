@@ -85,7 +85,7 @@ QtObject {
     function back(win) {
         const top = win.topPopup()
         if (top) { top.close(); return }
-        if (win.settingsOpen) { win.settingsOpen = false; return }
+        if (win.settingsOpen || win.friendsOpen) { win.showGames(); return }
         if (App.selected) App.goHome()
     }
 
@@ -101,7 +101,7 @@ QtObject {
         }
         if (button === "b") return back(win)
         if (win.topPopup()) return // the rest wait until the dialog is answered
-        if (button === "x") { win.settingsOpen = false; App.goHome() }
+        if (button === "x") { win.showGames(); App.goHome() }
         else if (button === "y") App.ui.openReport(App.selected ? { appId: App.selected } : {})
         else if (button === "start") { if (win.settingsOpen) win.settingsOpen = false; else App.ui.openSettings("") }
         else if (button === "back") App.ui.openNotices()

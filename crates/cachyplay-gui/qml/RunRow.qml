@@ -87,6 +87,8 @@ ColumnLayout {
         visible: row.isRun && row.open
         Layout.fillWidth: true
         Para { visible: !!row.entry.crash_detail; say: row.entry.crash_detail || "" }
+        Para { visible: !!row.entry.card; say: row.entry.card || "" }
+        Para { visible: !!row.entry.in_game; muted: true; say: "In-game settings: " + (row.entry.in_game || "") }
         Para {
             muted: true
             say: !row.isRun ? "" : [

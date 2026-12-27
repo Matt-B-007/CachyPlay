@@ -158,6 +158,22 @@ pub(super) fn pc_check() -> CmdResult<Vec<cachyplay_core::pccheck::Check>> {
     Ok(checks)
 }
 
+/// "Check this game": everything read again, with one answer.
+pub(super) fn check_game(app_id: String) -> CmdResult<cachyplay_core::checkup::Checkup> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = c
+        .steam
+        .find_game(&app_id)
+        .ok_or_else(|| format!("Game {app_id} is not installed"))?;
+    let problems: Vec<String> = pc_check()?
+        .into_iter()
+        .filter(|x| x.level == cachyplay_core::pccheck::Level::Bad)
+        .map(|x| x.title)
+        .collect();
+    Ok(cachyplay_core::checkup::run(&c, &g, &problems))
+}
+
 /// "Delete them" on the PC check's old Proton logs (the window asks first).
 pub(super) fn delete_proton_logs() -> CmdResult<String> {
     let p = paths()?;

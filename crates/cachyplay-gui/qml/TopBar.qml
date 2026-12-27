@@ -202,6 +202,7 @@ QQC2.ToolBar {
             QQC2.Menu {
                 id: helpMenu
                 QQC2.MenuItem { text: "Report a problem"; icon.name: "tools-report-bug"; onTriggered: App.ui.openReport({ appId: App.selected }) }
+                QQC2.MenuItem { text: "Help a friend"; icon.name: "system-users"; onTriggered: App.ui.openFriends() }
                 QQC2.MenuItem { text: "What's new"; icon.name: "view-pim-news"; onTriggered: App.ui.openWhatsNew() }
                 QQC2.MenuItem { text: "Keyboard shortcuts (?)"; icon.name: "input-keyboard"; onTriggered: App.ui.openShortcuts() }
                 QQC2.MenuItem { text: "Show the tour"; icon.name: "help-hint"; onTriggered: App.ui.startTour() }

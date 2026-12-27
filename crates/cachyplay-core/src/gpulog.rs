@@ -19,7 +19,7 @@ const SAMPLE_SECS: u64 = 2;
 const FALLBACK_SECS: u64 = 5;
 /// Recording stops after 6 hours of one game.
 const MAX_RECORD: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
-const HEADER: &str = "timestamp, temperature.gpu, power.draw [W], clocks.current.graphics [MHz], clocks.current.memory [MHz]\n";
+const HEADER: &str = "timestamp, temperature.gpu, power.draw [W], clocks.current.graphics [MHz], clocks.current.memory [MHz], memory.used [MiB], memory.total [MiB]\n";
 const TS: &str = "%Y/%m/%d %H:%M:%S%.3f";
 
 pub struct Recorder {
@@ -52,7 +52,17 @@ fn prune(paths: &Paths) {
         .flatten()
         .map(|e| e.path())
         .collect();
-    files.sort();
+    // Oldest first, whichever game: the name is the game's number, then when it started.
+    files.sort_by_cached_key(|f| {
+        let name = f
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        name.split_once('-')
+            .map(|(_, at)| at.to_string())
+            .unwrap_or(name)
+    });
     if files.len() > KEEP {
         for f in &files[..files.len() - KEEP] {
             let _ = fs::remove_file(f);
@@ -87,7 +97,7 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
         // next sample, so nothing is left running. stdbuf makes it hand over each line at once,
         // so the last samples before a hang aren't stuck in a buffer.
         let flag = stop.clone();
-        let fields = "--query-gpu=timestamp,temperature.gpu,power.draw,clocks.gr,clocks.mem";
+        let fields = "--query-gpu=timestamp,temperature.gpu,power.draw,clocks.gr,clocks.mem,memory.used,memory.total";
         std::thread::Builder::new()
             .name("gpulog".into())
             .spawn(move || {
@@ -147,15 +157,12 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
         return Some(Recorder { stop });
     }
     // AMD (and Intel cards with hwmon): read the sensor files ourselves.
-    let hw = fs::read_dir(
-        Path::new("/sys/class/drm")
-            .join(&card.card)
-            .join("device/hwmon"),
-    )
-    .ok()?
-    .flatten()
-    .next()?
-    .path();
+    let device = Path::new("/sys/class/drm").join(&card.card).join("device");
+    let hw = fs::read_dir(device.join("hwmon"))
+        .ok()?
+        .flatten()
+        .next()?
+        .path();
     let flag = stop.clone();
     std::thread::Builder::new()
         .name("gpulog".into())
@@ -169,10 +176,21 @@ pub fn start(paths: &Paths, app_id: &str, started_at: &str) -> Option<Recorder> 
                     .ok()
                     .and_then(|v| v.trim().parse::<f64>().ok())
             };
+            // The card's own memory, in bytes (amdgpu).
+            let memory = |name: &str| {
+                fs::read_to_string(device.join(name))
+                    .ok()
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .map(|b| b / 1_048_576.0)
+            };
             let started = std::time::Instant::now();
             while !flag.load(Ordering::Relaxed) && started.elapsed() < MAX_RECORD {
+                let vram = memory("mem_info_vram_used")
+                    .zip(memory("mem_info_vram_total"))
+                    .map(|(u, t)| format!(", {u:.0} MiB, {t:.0} MiB"))
+                    .unwrap_or_default();
                 let line = format!(
-                    "{}, {:.0}, {:.2} W, {:.0} MHz, {:.0} MHz\n",
+                    "{}, {:.0}, {:.2} W, {:.0} MHz, {:.0} MHz{vram}\n",
                     crate::clock::now().strftime(TS),
                     num("temp1_input").unwrap_or(0.0) / 1000.0,
                     num("power1_average")
@@ -196,6 +214,8 @@ pub struct Sample {
     pub temp: f64,
     pub watts: f64,
     pub clock: f64,
+    /// Graphics memory in MiB: (used, all of it). Recordings from before beta.59 don't have it.
+    pub memory: Option<(f64, f64)>,
 }
 
 pub fn parse(text: &str) -> Vec<Sample> {
@@ -204,7 +224,10 @@ pub fn parse(text: &str) -> Vec<Sample> {
             let c: Vec<&str> = l.split(',').map(str::trim).collect();
             let at = crate::clock::parse(c.first()?, TS)?;
             let n = |s: &str| s.split_whitespace().next()?.parse::<f64>().ok();
+            // The two cells in MiB, wherever they are (a friend's recording has fewer columns).
+            let mut mib = c.iter().filter(|x| x.ends_with("MiB")).filter_map(|x| n(x));
             Some(Sample {
+                memory: mib.next().zip(mib.next()),
                 at,
                 temp: n(c.get(1)?)?,
                 watts: n(c.get(2)?)?,
@@ -232,8 +255,27 @@ pub fn latest(paths: &Paths, app_id: &str) -> Option<(PathBuf, String)> {
     Some((p, t))
 }
 
-/// One plain sentence about the card, ideally around a crash.
-pub fn describe(samples: &[Sample], crash_at: Option<DateTime>) -> Option<String> {
+/// From here on a card slows itself down or worse.
+const HOT: f64 = 85.0;
+/// This share of the card's memory in use counts as full.
+const FULL: f64 = 0.95;
+
+/// What the readings say about heat, power and memory.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Verdict {
+    /// Nothing in the readings points at the card.
+    pub fine: bool,
+    /// "Heat, power and memory look fine (at most 71 °C, 136 W, 7.6 of 12.0 GB), so they
+    /// probably weren't the cause."
+    pub text: String,
+}
+
+fn gb(mib: f64) -> String {
+    format!("{:.1}", mib / 1024.0)
+}
+
+/// The plain verdict on a recording: heat, power and memory. None with too few readings.
+pub fn verdict(samples: &[Sample], crash_at: Option<DateTime>) -> Option<Verdict> {
     let s: Vec<&Sample> = samples
         .iter()
         .filter(|x| x.watts > 0.0 || x.temp > 0.0)
@@ -243,33 +285,108 @@ pub fn describe(samples: &[Sample], crash_at: Option<DateTime>) -> Option<String
     }
     let max_t = s.iter().map(|x| x.temp).fold(0.0, f64::max);
     let max_w = s.iter().map(|x| x.watts).fold(0.0, f64::max);
-    let mut out =
-        format!("During the start the card reached at most {max_t:.0} °C and {max_w:.0} W.");
-    if let Some(c) = crash_at {
-        let before: Vec<&&Sample> = s
-            .iter()
-            .filter(|x| x.at <= c && x.at >= c - crate::clock::secs(30))
-            .collect();
-        if let (Some(first), Some(last)) = (before.first(), before.last()) {
-            let hot = before.iter().any(|x| x.temp >= 85.0);
-            let stalled = last.watts < first.watts * 0.6 && last.clock >= first.clock * 0.9;
-            out.push_str(&format!(
-                " In the 30 seconds before the crash: {:.0}–{:.0} °C, {:.0}–{:.0} W.",
-                before.iter().map(|x| x.temp).fold(f64::MAX, f64::min),
-                before.iter().map(|x| x.temp).fold(0.0, f64::max),
-                before.iter().map(|x| x.watts).fold(f64::MAX, f64::min),
-                before.iter().map(|x| x.watts).fold(0.0, f64::max),
-            ));
-            out.push_str(if hot {
-                " The card was hot; check its cooling and fans."
-            } else if stalled {
-                " Power fell while the clock stayed high: the card was waiting on stuck work, not overheating or short of power."
-            } else {
-                " It was cool and steady, so overheating or power is unlikely."
-            });
+    let memory = s
+        .iter()
+        .filter_map(|x| x.memory)
+        .filter(|(_, all)| *all > 0.0)
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    let mut most = format!("at most {max_t:.0} °C, {max_w:.0} W");
+    if let Some((used, all)) = memory {
+        most.push_str(&format!(", {} of {} GB", gb(used), gb(all)));
+    }
+    let mut bad: Vec<String> = Vec::new();
+    if max_t >= HOT {
+        bad.push(format!(
+            "The card got hot ({max_t:.0} °C): check its cooling and fans."
+        ));
+    }
+    if let Some((used, all)) = memory.filter(|(u, a)| u / a >= FULL) {
+        bad.push(format!(
+            "The card's memory was full ({} of {} GB): lower the texture quality, which can stop crashes and stutter.",
+            gb(used),
+            gb(all)
+        ));
+    }
+    let what = if memory.is_some() {
+        "Heat, power and memory"
+    } else {
+        "Heat and power"
+    };
+    Some(if bad.is_empty() {
+        Verdict {
+            fine: true,
+            text: format!(
+                "{what} look fine ({most}){}",
+                if crash_at.is_some() {
+                    ", so they probably weren't the cause."
+                } else {
+                    "."
+                }
+            ),
+        }
+    } else {
+        Verdict {
+            fine: false,
+            text: format!("{} ({most}.)", bad.join(" ")),
+        }
+    })
+}
+
+/// A plain sentence or two about the card, ideally around a crash.
+pub fn describe(samples: &[Sample], crash_at: Option<DateTime>) -> Option<String> {
+    let mut out = verdict(samples, crash_at)?.text;
+    let Some(c) = crash_at else {
+        return Some(out);
+    };
+    let before: Vec<&Sample> = samples
+        .iter()
+        .filter(|x| x.watts > 0.0 || x.temp > 0.0)
+        .filter(|x| x.at <= c && x.at >= c - crate::clock::secs(30))
+        .collect();
+    if let (Some(first), Some(last)) = (before.first(), before.last()) {
+        let stalled = last.watts < first.watts * 0.6 && last.clock >= first.clock * 0.9;
+        let span = |f: &dyn Fn(&&Sample) -> f64| {
+            (
+                before.iter().map(f).fold(f64::MAX, f64::min),
+                before.iter().map(f).fold(0.0, f64::max),
+            )
+        };
+        let (t0, t1) = span(&|x| x.temp);
+        let (w0, w1) = span(&|x| x.watts);
+        out.push_str(&format!(
+            " In the 30 seconds before the crash: {t0:.0}–{t1:.0} °C, {w0:.0}–{w1:.0} W."
+        ));
+        if stalled {
+            out.push_str(" Power fell while the clock stayed high: the card was waiting on stuck work, not overheating or short of power.");
         }
     }
     Some(out)
+}
+
+/// Every recording of a game: (when that start began, the readings), oldest first.
+pub fn for_game(paths: &Paths, app_id: &str) -> Vec<(DateTime, PathBuf)> {
+    let mut out: Vec<(DateTime, PathBuf)> = fs::read_dir(dir(paths))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stamp = name
+                .strip_prefix(&format!("{app_id}-"))?
+                .strip_suffix(".csv")?;
+            let at = crate::clock::parse(stamp, "%Y-%m-%dT%H-%M-%S")?;
+            Some((at, e.path()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The recording of the start that began at `start`, if there is one.
+pub fn of_start(logs: &[(DateTime, PathBuf)], start: DateTime) -> Option<&Path> {
+    logs.iter()
+        .find(|(at, _)| crate::clock::between(*at, start).as_secs().abs() < 90)
+        .map(|(_, p)| p.as_path())
 }
 
 /// The newest MangoHud recording written after `since` ("Record performance").
@@ -359,8 +476,44 @@ mod tests {
         assert_eq!(s.len(), 8);
         let crash = crate::clock::parse("2026-11-25 17:29:29", "%Y-%m-%d %H:%M:%S").unwrap();
         let d = describe(&s, Some(crash)).unwrap();
-        assert!(d.contains("at most 58 °C and 247 W"), "{d}");
+        assert!(
+            d.contains("Heat and power look fine (at most 58 °C, 247 W)"),
+            "{d}"
+        );
         assert!(d.contains("waiting on stuck work"), "{d}");
+    }
+
+    #[test]
+    fn says_whether_heat_power_or_memory_could_be_the_cause() {
+        // The columns a player gets from the nvidia-smi command CachyPlay gives a friend.
+        let log = |temp: f64, used: u32| {
+            (0..5)
+                .map(|i| {
+                    format!("2026/12/27 10:18:{:02}.562, {temp}, 134.96 W, 1912 MHz, {used} MiB, 12288 MiB\n", 10 + i)
+                })
+                .collect::<String>()
+        };
+        let at = crate::clock::parse("2026-12-27 10:18:15", "%Y-%m-%d %H:%M:%S");
+        let v = verdict(&parse(&log(70.6, 7737)), at).unwrap();
+        assert!(v.fine);
+        assert_eq!(
+            v.text,
+            "Heat, power and memory look fine (at most 71 °C, 135 W, 7.6 of 12.0 GB), so they probably weren't the cause."
+        );
+        // No crash: nothing to blame, so no "weren't the cause".
+        assert!(verdict(&parse(&log(70.6, 7737)), None)
+            .unwrap()
+            .text
+            .ends_with("GB)."));
+        let v = verdict(&parse(&log(70.0, 12100)), at).unwrap();
+        assert!(
+            !v.fine && v.text.contains("memory was full (11.8 of 12.0 GB)"),
+            "{}",
+            v.text
+        );
+        let v = verdict(&parse(&log(91.0, 4000)), at).unwrap();
+        assert!(!v.fine && v.text.contains("got hot (91 °C)"), "{}", v.text);
+        assert!(verdict(&[], at).is_none());
     }
 
     #[test]
@@ -374,5 +527,22 @@ mod tests {
         prune(&p);
         assert_eq!(fs::read_dir(dir(&p)).unwrap().count(), KEEP);
         assert!(latest(&p, "1").unwrap().0.ends_with("1-024.csv"));
+    }
+
+    #[test]
+    fn a_new_recording_outlives_older_ones_of_other_games() {
+        let t = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(t.path());
+        fs::create_dir_all(dir(&p)).unwrap();
+        let file =
+            |app: &str, day: u32| dir(&p).join(format!("{app}-2026-12-{day:02}T10-00-00.csv"));
+        for d in 1..=20 {
+            fs::write(file("292030", d), "x").unwrap();
+        }
+        // Halo's number sorts first, but it's the newest.
+        fs::write(file("1240440", 27), "x").unwrap();
+        prune(&p);
+        assert!(file("1240440", 27).exists());
+        assert!(!file("292030", 1).exists() && file("292030", 2).exists());
     }
 }

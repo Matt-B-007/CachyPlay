@@ -78,6 +78,151 @@ pub(crate) fn failed_generations(ev: &Evidence) -> BTreeMap<u64, BTreeSet<String
     out
 }
 
+/// A Proton the game runs well on by itself: nothing in the launch options, no fix from CachyPlay.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ByItself {
+    /// "Proton 10.0-4"
+    pub proton: String,
+    pub starts: usize,
+    pub minutes: i64,
+    /// What's in the game's launch options now, though it ran well without.
+    pub extra: Vec<String>,
+    /// Crashes since, each with something added or on another Proton.
+    pub crashed: usize,
+    /// What was different in those: "PROTON_ENABLE_WAYLAND=1", "GE-Proton11-12".
+    pub crashed_with: Vec<String>,
+}
+
+impl ByItself {
+    /// "It works on Proton 10.0-4 by itself, so nothing needs adding."
+    pub fn line(&self) -> String {
+        let mut s = if self.crashed == 0 {
+            format!(
+                "It works on {} by itself, so nothing needs adding.",
+                self.proton
+            )
+        } else {
+            format!(
+                "It ran well on {} with nothing added, and crashed {} since then with: {}. Try it without that first.",
+                self.proton,
+                if self.crashed == 1 { "once".to_string() } else { format!("{} times", self.crashed) },
+                self.crashed_with.join(", ")
+            )
+        };
+        if !self.extra.is_empty() && self.crashed == 0 {
+            s.push_str(&format!(
+                " In Steam's launch options now, though it ran well without: {}.",
+                self.extra.join(" ")
+            ));
+        }
+        s
+    }
+}
+
+/// Two clean runs, or an hour in all, on one build of one Proton with nothing added, and no failure
+/// that way since the first of them.
+pub fn works_by_itself(ev: &Evidence) -> Option<ByItself> {
+    const ENOUGH_SECS: i64 = 3600;
+    if ev.native_linux.is_some() {
+        return None;
+    }
+    let needed = crate::progress::progress(ev, ev.now()).needed_secs;
+    let froze = ev.froze();
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    let runs = ev.runs(&all);
+    // What was added to a start: launch options, programs, fixes.
+    let added = |s: &crashmatch::Session| -> Vec<String> {
+        let mut out: Vec<String> = s.settings.iter().chain(&s.args).cloned().collect();
+        if !s.through.is_empty() {
+            out.push(s.through.clone());
+        }
+        for l in ev.launches.iter().filter(|l| {
+            crate::clock::wall(&l.started_at)
+                .is_some_and(|t| crate::clock::between(s.start, t).as_secs().abs() < 60)
+        }) {
+            out.extend(l.applied.iter().cloned());
+            // Only CachyPlay's own record of that start: Steam's launch command isn't known.
+            if s.source == "CachyPlay" && l.applied.is_empty() {
+                out.extend(l.settings.iter().cloned());
+            }
+        }
+        out
+    };
+    let named = |s: &crashmatch::Session| s.tool.as_deref().map(|t| ev.builds.exact(t, s.start));
+    // Starts with nothing added, newest first.
+    let bare: Vec<_> = runs
+        .iter()
+        .rev()
+        .filter(|r| r.session.end.is_some() && added(r.session).is_empty())
+        .collect();
+    let newest = bare.first()?.session;
+    // The exact build: "Proton Experimental" is another Proton after each update.
+    let proton = named(newest)?;
+    let mut starts = 0;
+    let mut secs = 0;
+    for r in bare
+        .iter()
+        .filter(|r| named(r.session).as_ref() == Some(&proton))
+        .take_while(|r| r.outcome != history::Outcome::Crashed)
+    {
+        let note = ev
+            .notes
+            .get(r.session.start)
+            .map_or("", |n| n.kind.as_str());
+        let long = r.session.duration().map_or(0, |d| d.as_secs());
+        // The player's word where it's needed, and never against it.
+        let fine = note == "fine" || (note.is_empty() || note == "quit") && !froze;
+        if fine && long >= needed {
+            starts += 1;
+            secs += long;
+        }
+    }
+    if starts < 2 && secs < ENOUGH_SECS {
+        return None;
+    }
+    let mut crashed_with: Vec<String> = Vec::new();
+    let since: Vec<_> = runs
+        .iter()
+        .filter(|r| r.session.start > newest.start && r.outcome == history::Outcome::Crashed)
+        .collect();
+    for r in &since {
+        let other = named(r.session).filter(|t| *t != proton);
+        for x in added(r.session).into_iter().chain(other) {
+            if !crashed_with.contains(&x) {
+                crashed_with.push(x);
+            }
+        }
+    }
+    Some(ByItself {
+        proton,
+        starts,
+        minutes: secs / 60,
+        extra: ev
+            .user_options
+            .split_whitespace()
+            .filter(|w| *w != "%command%")
+            .map(str::to_string)
+            .collect(),
+        crashed: since.len(),
+        crashed_with,
+    })
+}
+
+/// It works with nothing added and nothing has gone wrong since: no reason to add or switch
+/// anything. A crash, stutter or glitch brings the suggestions back.
+pub(crate) fn needs_nothing(ev: &Evidence) -> bool {
+    let month = ev.now() - crate::clock::days(30);
+    let complaint = ev.sessions.iter().any(|s| {
+        s.app_id == ev.app_id
+            && s.start > month
+            && ev
+                .notes
+                .get(s.start)
+                .is_some_and(|n| n.graphics_problem() && !n.stopped())
+    });
+    !complaint && works_by_itself(ev).is_some_and(|b| b.crashed == 0)
+}
+
 /// The game's newest finished start ran properly, on a Proton it never failed on, after failing on
 /// others: this one works, so there's nothing to switch.
 pub(crate) fn settled_on_a_good_one(ev: &Evidence, crashed: &[(String, usize)]) -> bool {

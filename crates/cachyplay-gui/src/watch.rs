@@ -96,6 +96,46 @@ fn keep_proton_builds(p: &Paths, c: &Ctx) {
     cachyplay_core::protonbuilds::record(p, &tools);
 }
 
+/// The card's readings for a start that doesn't go through CachyPlay's launch helper (which
+/// records its own): which start, and the recorder. Dropped readings cost nothing but the file.
+struct Recording {
+    app_id: String,
+    start: cachyplay_core::clock::DateTime,
+    recorder: cachyplay_core::gpulog::Recorder,
+}
+
+/// Start or stop recording as games start and end, CachyPlay on or off for them.
+fn keep_recording(p: &Paths, c: &Ctx, now: &mut Option<Recording>) {
+    use cachyplay_core::{clock, frozen, gpulog, notes};
+    let sessions = c.sessions();
+    let at = clock::now_local();
+    // Playing, for long enough that the launch helper would have started its own recording.
+    let playing = sessions.iter().rev().find(|s| {
+        let ran = clock::between(s.start, at);
+        s.end.is_none() && ran > clock::secs(10) && ran < clock::hours(12)
+    });
+    if let Some(r) = now.take() {
+        if playing.is_some_and(|s| s.app_id == r.app_id && s.start == r.start) {
+            *now = Some(r);
+            return;
+        }
+        r.recorder.stop();
+    }
+    let Some(s) = playing else { return };
+    if gpulog::of_start(&gpulog::for_game(p, &s.app_id), s.start).is_some()
+        || frozen::game_processes(&c.proc_root, &s.app_id).is_empty()
+    {
+        return;
+    }
+    if let Some(recorder) = gpulog::start(p, &s.app_id, &notes::key(s.start)) {
+        *now = Some(Recording {
+            app_id: s.app_id.clone(),
+            start: s.start,
+            recorder,
+        });
+    }
+}
+
 /// The newest start just ended: write down what it showed, on a thread of its own (long
 /// performance recordings take a while to sum up).
 fn settle_ended(p: &Paths, c: &Ctx) {
@@ -153,6 +193,7 @@ pub(super) fn watch() {
     let mut protons_seen: Option<Vec<Option<std::time::SystemTime>>> = None;
     // Games started and ended, to write down what a start showed even with CachyPlay off for it.
     let mut starts_seen: Option<u128> = None;
+    let mut recording: Option<Recording> = None;
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(p) = paths() else { continue };
@@ -223,6 +264,9 @@ pub(super) fn watch() {
                 }
                 starts_seen = Some(starts);
             }
+        }
+        if let Ok(c) = &c {
+            keep_recording(&p, c, &mut recording);
         }
         let token = c.as_ref().map(|c| live::token(c)).unwrap_or_default();
 

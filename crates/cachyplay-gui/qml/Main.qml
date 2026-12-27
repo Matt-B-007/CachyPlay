@@ -21,7 +21,11 @@ Kirigami.ApplicationWindow {
     Kirigami.Theme.highlightedTextColor: Colors.accentInk
     Kirigami.Theme.focusColor: Colors.accent
 
+    // What's in place of the games: Settings, Help a friend, or neither.
     property bool settingsOpen: false
+    property bool friendsOpen: false
+    onSettingsOpenChanged: if (settingsOpen) friendsOpen = false
+    function showGames() { settingsOpen = false; friendsOpen = false }
     property bool padMode: false
 
     header: TopBar { id: topBar }
@@ -31,7 +35,7 @@ Kirigami.ApplicationWindow {
         globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
         StackLayout {
             anchors.fill: parent
-            currentIndex: win.settingsOpen ? 1 : 0
+            currentIndex: win.friendsOpen ? 2 : win.settingsOpen ? 1 : 0
             RowLayout {
                 spacing: 0
                 Rail {
@@ -51,6 +55,7 @@ Kirigami.ApplicationWindow {
                 }
             }
             SettingsPage { id: settingsPage }
+            FriendsPage { id: friendsPage }
         }
     }
 
@@ -61,6 +66,7 @@ Kirigami.ApplicationWindow {
     Toasts { id: toasts }
     AskDialog { id: ask }
     ReportDialog { id: reportDialog }
+    CheckDialog { id: checkDialog }
     UpdateDialog { id: updateDialog }
     UninstallDialog { id: uninstallDialog }
     ShortcutsDialog { id: shortcutsDialog }
@@ -80,9 +86,10 @@ Kirigami.ApplicationWindow {
         function confirm(title, text, okLabel) { return ask.confirm(title, text, okLabel) }
         function choose(title, text, choices, cancelLabel) { return ask.choose(title, text, choices, cancelLabel || "Cancel") }
         function openReport(opts) { reportDialog.openFor(opts || {}) }
+        function openCheck(appId, name) { checkDialog.openFor(appId, name) }
         /* The popup on top (for the controller), or null. */
     function topPopup() {
-        const all = [tour, searchEverything, ask, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+        const all = [tour, searchEverything, ask, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
                      whatsNewDialog, aboutDialog].concat(topBar.popups())
         let top = null
         for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
@@ -90,9 +97,10 @@ Kirigami.ApplicationWindow {
     }
 
     function openSettings(section) { win.openSettings(section) }
-        function closeSettings() { win.settingsOpen = false }
+        function closeSettings() { win.showGames() }
         function clearSearch() { topBar.clearSearch() }
-        function showGames() { win.settingsOpen = false }
+        function showGames() { win.showGames() }
+        function openFriends() { win.openFriends() }
         function openUpdateDialog(opts) { updateDialog.openFor(opts || {}) }
         function openWhatsNew() { whatsNewDialog.openNotes() }
         function openShortcuts() { shortcutsDialog.open() }
@@ -103,7 +111,7 @@ Kirigami.ApplicationWindow {
         function startTour() { tour.begin() }
         function startTourSoon() { tourSoon.start() }
         function copyText(text, done, action) { win.copyText(text, done, action) }
-        function blocked() { return win.typing() || ask.visible || reportDialog.visible || updateDialog.visible || uninstallDialog.visible }
+        function blocked() { return win.typing() || ask.visible || reportDialog.visible || checkDialog.visible || updateDialog.visible || uninstallDialog.visible }
         function happened(name, data) { win.happened(name, data) }
         function scrollTo(item) { win.scrollTo(item) }
         property alias padMode: win.padMode
@@ -130,13 +138,26 @@ Kirigami.ApplicationWindow {
             // A game that froze (its question about the last start), its fixes, and one being played
             // ("It's frozen: close it" and what that asks first).
             () => App.openGame("7770010"),
+            () => checkDialog.openFor("7770010", "Harbor Lights"),
+            () => {}, // the same, with its answer
+            () => checkDialog.close(),
             () => { App.tab = "fixes"; App.touch() },
             () => { const g = Facts.games().find(x => Facts.livePlaying(x.app_id) >= 0); if (g) App.openGame(g.app_id) },
             () => { App.closeFrozen("", "a game") },
             () => { ask.close(); App.goHome() },
             () => win.openSettings(""),
-            () => win.openSettings("about"),
-            () => { win.settingsOpen = false; searchEverything.openFresh() },
+            () => {
+                win.openSettings("about")
+                // Someone to help, for the page after this one.
+                const sent = "2026/12/27 10:16:47.548, 69.00, 128.96 W, 1912 MHz, 7561 MiB, 12288 MiB\n2026/12/27 10:18:42.564, 70.22, 133.75 W, 1912 MHz, 7557 MiB, 12288 MiB\n2026/12/27 10:20:42.564, 70.22, 133.75 W, 1912 MHz, 7557 MiB, 12288 MiB\nNVIDIA GeForce RTX 3060, 620.85.02\n7.4.0-6-cachyos\nDec 27 09:37:19 kernel: NVRM: Xid (PCI:0000:06:00): 109, CTX SWITCH TIMEOUT"
+                App.call("friend_new", { name: "Sam", app_id: "1240440", game: "Halo Infinite" })
+                    .then(r => App.call("friend_paste", { id: r.friend.id, text: sent }))
+                    .then(r => App.call("friend_test", { id: r.friend.id, test: { at: "", proton: "GE-Proton11-12", settings: "async compute on", result: "froze", minutes: 14 } }))
+                    .catch(App.fail)
+            },
+            () => win.openFriends(),
+            () => { friendsPage.v = null },
+            () => { win.showGames(); searchEverything.openFresh() },
             () => { searchEverything.close(); reportDialog.openFor({ appId: Facts.games().length ? Facts.games()[0].app_id : "" }) },
             () => { reportDialog.close(); whatsNewDialog.openNotes() },
             () => { whatsNewDialog.close(); aboutDialog.open() },
@@ -150,14 +171,14 @@ Kirigami.ApplicationWindow {
                     console.warn("window check: " + layoutCheck.problems.length + " layout problem(s)")
                     Qt.exit(4)
                 } else {
-                    console.info("window check: done")
+                    console.info("window check: done, " + layoutCheck.pressed + " buttons pressed")
                     Qt.exit(0)
                 }
             }
         ]
         readonly property var names: ["a game's Overview", "Fixes", "Setup", "History", "Overview", "another game",
-            "a game waiting for Steam", "a game that froze", "its Fixes", "a game being played", "the question before closing a frozen game",
-            "Library", "Settings", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
+            "a game waiting for Steam", "a game that froze", "checking a game", "the finished check", "after the check", "its Fixes", "a game being played", "the question before closing a frozen game",
+            "Library", "Settings", "Settings › About", "a friend's case", "Help a friend", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
             "the tour", "the tour, step 2", "after the tour"]
         onTriggered: {
             const i = Math.min(step++, steps.length - 1)
@@ -178,6 +199,13 @@ Kirigami.ApplicationWindow {
         let top = null
         for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
         return top
+    }
+
+    function openFriends() {
+        if (!App.overview) return
+        settingsOpen = false
+        friendsOpen = true
+        friendsPage.opened()
     }
 
     function openSettings(section) {
@@ -261,13 +289,13 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: StandardKey.Quit; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "F1"; onActivated: topBar.openHelp() }
     Shortcut { sequence: "?"; enabled: !win.typing(); onActivated: shortcutsDialog.open() }
-    Shortcut { sequence: "/"; enabled: !win.typing(); onActivated: { win.settingsOpen = false; topBar.focusSearch() } }
+    Shortcut { sequence: "/"; enabled: !win.typing(); onActivated: { win.showGames(); topBar.focusSearch() } }
     Shortcut {
         sequence: "Esc"
-        enabled: !win.typing() || win.settingsOpen
+        enabled: !win.typing() || win.settingsOpen || win.friendsOpen
         onActivated: {
             if (tour.active) tour.finish()
-            else if (win.settingsOpen) win.settingsOpen = false
+            else if (win.settingsOpen || win.friendsOpen) win.showGames()
         }
     }
 

@@ -97,6 +97,7 @@ pub fn current_name(applied: &str) -> String {
 pub fn plain_label(id: &str) -> Option<&'static str> {
     match id {
         "nvidia_raw_access_chains" => Some("New NVIDIA graphics feature off"),
+        SINGLE_QUEUE => Some("Direct3D 12 work in one line"),
         NVIDIA_GENERATED_COMMANDS => Some("NVIDIA generated commands off"),
         "disable_vulkan_layers" => Some("Graphics add-ons off"),
         // It's taken off as the start it's for begins: "temporary" didn't say for how long.
@@ -123,6 +124,8 @@ pub fn reported_setting(k: &str) -> bool {
         && std::env::var(k).map_or(true, |v| v.len() <= 200)
 }
 
+/// Makes VKD3D-Proton use one queue for graphics and compute work.
+pub const SINGLE_QUEUE: &str = "vkd3d_single_queue";
 /// Turns off one NVIDIA feature VKD3D-Proton uses for some Direct3D 12 games.
 pub const NVIDIA_GENERATED_COMMANDS: &str = "nvidia_generated_commands";
 pub const NVIDIA_GENERATED_COMMANDS_SETTING: &str =

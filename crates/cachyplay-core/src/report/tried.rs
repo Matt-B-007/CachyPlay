@@ -24,6 +24,14 @@ pub(super) fn protons_section(ctx: &Ctx, ev: &Evidence) -> String {
         crate::advice::set_to(ctx, ev),
         crate::advice::last_ran(ev).unwrap_or_else(|| "not in Steam's log".into())
     ));
+    if let Some(b) = crate::advice::works_by_itself(ev) {
+        s.push_str(&format!(
+            "- By itself: {} ({}, {} in all, nothing in the launch options and no fixes)\n",
+            b.line(),
+            plural(b.starts, "clean start"),
+            crate::progress::mins_text(b.minutes * 60),
+        ));
+    }
     let crashes: Vec<&crashmatch::CrashEvent> = ev.events.iter().collect();
     // Exact build → [starts, driver crashes, said it froze or crashed, ran 3 minutes or more
     // without either].

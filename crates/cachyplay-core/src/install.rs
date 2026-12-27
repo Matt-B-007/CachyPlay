@@ -244,7 +244,15 @@ pub fn remove_user_files(
     if delete_settings {
         dirs.push(paths.state.clone());
         dirs.push(paths.config.clone());
-        for sub in ["snapshots", "changes", "fixes", "tries", "notes"] {
+        for sub in [
+            "snapshots",
+            "changes",
+            "fixes",
+            "tries",
+            "notes",
+            "run-notes",
+            "friends",
+        ] {
             dirs.push(paths.data.join(sub));
         }
     }

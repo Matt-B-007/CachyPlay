@@ -10,6 +10,9 @@
 #include <QtGui/QPalette>
 #include <QtCore/QUrl>
 #include <QtGui/QIcon>
+#include <QtGui/QMouseEvent>
+#include <QtGui/QPointingDevice>
+#include <QtGui/QWindow>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuickControls2/QQuickStyle>
 #include <QtWidgets/QApplication>
@@ -98,6 +101,31 @@ int runWindow()
 bool resourceExists(const QString &path)
 {
     return QFile::exists(path);
+}
+
+void pressAt(double x, double y, bool down)
+{
+    QWindow *window = nullptr;
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (w->isVisible() && w->inherits("QQuickWindow")) {
+            window = w;
+            break;
+        }
+    if (!window)
+        return;
+    const auto send = [window](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons held) {
+        QMouseEvent e(type, at, at, window->mapToGlobal(at), button, held, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    if (down) {
+        const QPointF at(x, y);
+        send(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton);
+        send(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+    } else {
+        const QPointF away(-50, -50);
+        send(QEvent::MouseMove, away, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, away, Qt::LeftButton, Qt::NoButton);
+    }
 }
 
 // One colour from a Plasma colour scheme file ("r,g,b").

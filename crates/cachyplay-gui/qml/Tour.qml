@@ -97,7 +97,9 @@ QQC2.Popup {
     // The outline around what this step is about.
     Rectangle {
         id: outline
-        parent: tour.parent
+        // In the overlay only while the tour runs: anything left in there, even hidden, keeps the
+        // overlay above the window, where it took clicks meant for buttons with a hint.
+        parent: tour.active ? tour.parent : null
         visible: tour.active && !!tour.target
         z: 999
         color: "transparent"

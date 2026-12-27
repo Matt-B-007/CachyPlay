@@ -382,6 +382,9 @@ QtObject {
     function addMyChange(appId, text) {
         return call("add_my_change", { app_id: appId, text: text }).catch(fail).then(() => afterChange(appId))
     }
+    function setInGame(appId, text) {
+        return call("set_in_game", { app_id: appId, text: text }).then(() => toast(text.trim() ? "Saved. Starts from now on carry these." : "Cleared.", "success"), fail).then(() => afterChange(appId))
+    }
     function removeMyChange(appId, at) {
         return call("remove_my_change", { app_id: appId, at: at }).catch(fail).then(() => afterChange(appId))
     }

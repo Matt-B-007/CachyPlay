@@ -6,6 +6,13 @@ use super::*;
 /// Everything the game page shows, worked out in one go.
 #[derive(Debug, Clone, Serialize)]
 pub struct Insights {
+    /// The Proton it runs well on with nothing added, once it has shown that.
+    pub by_itself: Option<super::proton::ByItself>,
+    /// Two or more things that changed since the last start (or between the last two), in a game
+    /// with recent trouble: a warning that the next result won't say which one did it.
+    pub changed_at_once: Vec<String>,
+    /// The game's own settings, as the player last wrote them.
+    pub in_game: String,
     /// "Set to: Proton 10.0-4 · Last start: proton-cachyos-slr (11.0-20261015)".
     pub proton_line: String,
     /// What other players found for this game, and where each stands here.
@@ -495,6 +502,14 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
                 .and_then(|s| s.tool.as_deref().map(crate::compat::friendly))
         });
     Insights {
+        by_itself: super::proton::works_by_itself(&ev),
+        changed_at_once: changed_at_once(&ev),
+        in_game: ev
+            .notes
+            .in_game
+            .last()
+            .map(|g| g.text.clone())
+            .unwrap_or_default(),
         proton_line: proton_line(ctx, &ev),
         players: players_found(&ev),
         players_read_up_to: crate::knownfixes::day(crate::knownfixes::read_up_to()),
@@ -600,6 +615,25 @@ pub fn set_to(ctx: &crate::manage::Ctx, ev: &Evidence) -> String {
             }
             _ => "Steam's default".into(),
         },
+    }
+}
+
+/// See [`Insights::changed_at_once`]. Only in a game that crashed or froze in the last 30 days.
+fn changed_at_once(ev: &Evidence) -> Vec<String> {
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    let runs = ev.runs(&all);
+    let month = ev.now() - crate::clock::days(30);
+    let trouble = runs
+        .iter()
+        .any(|r| r.outcome == history::Outcome::Crashed && r.session.start > month);
+    let Some(last) = runs.last().filter(|_| trouble) else {
+        return vec![];
+    };
+    let since = crate::progress::changed_between(ev, last.session.start, None);
+    if since.len() > 1 {
+        since
+    } else {
+        vec![]
     }
 }
 

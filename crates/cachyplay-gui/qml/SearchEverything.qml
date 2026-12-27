@@ -62,7 +62,10 @@ QQC2.Popup {
         const actions = [["Library", "home all games overview", () => { App.ui.closeSettings(); App.goHome() }]]
         if (sel && home && !home.in_steam && Facts.isWorking(sel))
             actions.push(["Keep this fix in Steam (" + game.name + ")", "launch options without cachyplay", () => { App.ui.closeSettings(); App.keepInSteam(sel, true) }])
+        if (sel && game)
+            actions.push(["Check this game (" + game.name + ")", "diagnose everything find out what's wrong information", () => { App.ui.closeSettings(); App.ui.openCheck(sel, game.name) }])
         actions.push(["Report a problem", "bug report send", () => App.ui.openReport({ appId: sel })],
+                     ["Help a friend", "friend someone else pc diagnose logs paste report", () => App.ui.openFriends()],
                      ["Check for updates", "update new version", () => { App.ui.openSettings("updates"); App.checkUpdates(false) }],
                      ["Run the PC check", "problems", () => { App.ui.openSettings("pc"); App.runPcCheck() }],
                      ["Close Steam for me", "steam exit quit", App.closeSteam],

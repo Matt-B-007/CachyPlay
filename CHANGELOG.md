@@ -2,6 +2,81 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.60]
+
+Fixes only.
+
+### Fixed
+- **The newest recordings of the graphics card are kept.** CachyPlay keeps about 20, but deleted
+  them by the game's number instead of by age, so Halo Infinite's newest could go first.
+- **"Works on Proton … by itself"**:
+  - A program in the launch options (`gamemoderun`, `mangohud`, `gamescope`) counts as something
+    added. It was missed, so the note could say nothing was there.
+  - When the game has crashed since, with a setting added or on another Proton, the note says so and
+    names it, instead of only "Works".
+  - Only starts on the same build count, for Protons that update in place (Proton Experimental,
+    proton-cachyos).
+  - No other fix or Proton switch is suggested while it holds, not only other players' settings. A
+    crash, stutter or glitch brings the suggestions back.
+  - **Check this game** says it too.
+- **Help a friend**: what you typed for one friend is cleared when you open another, and after a
+  test is saved.
+
+### Checks
+- **The button check presses only buttons.** It also pressed a mouse area inside Plasma's own scroll
+  bar, which isn't a button, and failed on a PC with Plasma's look. It still finds the dead buttons
+  of beta.58.
+
+## [0.1.0-beta.59]
+
+Built from helping someone else with the same Halo Infinite freeze.
+
+### Added
+- **Check this game**: one button on every game's page. It reads everything again (driver errors,
+  starts, heat, power and memory, the Proton, what changed, Proton's log, this PC), asks only what
+  no log can tell (how the last start ended, online or offline, the settings inside the game), and
+  gives one answer with how sure it is and the next step. It says what's missing, and the same
+  check can be saved as a bug report. Checking changes nothing in the game or on the PC.
+- **Help a friend** (Help menu, or Ctrl+K). They don't need CachyPlay: copy a message with one
+  command that leaves out their PC's name, network addresses and card ID, paste back what it
+  prints, or open their CachyPlay bug report. CachyPlay explains it, says what's missing, picks one
+  next thing to try, writes the reply, remembers every test, and compares it with your own game.
+  What they send is only read, never run; it stays on your PC, apart from your games, and is
+  deleted with one button.
+- **The game's own settings** (Setup tab): write down what CachyPlay can't see ("async compute off,
+  max frame rate 240"). Each start from then on carries it, in History and in bug reports.
+- **"3 things changed since the last start"**: a driver or kernel update, another Proton or build,
+  fixes, a game update and your own changes, when two or more came at once in a game with trouble.
+  History marks it between two starts that went differently.
+- **"Works on Proton 10.0-4 by itself"**: once a game has run well twice, or for an hour, with
+  nothing in its launch options and no fixes, its page says so, names launch options it ran well
+  without, and stops suggesting other players' settings. **Copy to share** gives one line for a
+  friend or ProtonDB. The bug report and Help a friend say it too.
+- **Heat, power and memory in plain words** for each recorded start: "look fine, so they probably
+  weren't the cause", or what to do when the card got hot or its memory was full.
+- **The card is recorded with CachyPlay off for a game too**, while CachyPlay's window or tray icon
+  is open, and recordings now include graphics memory.
+- **A last resort for hangs in Direct3D 12 games**, marked as a long shot: `VKD3D_CONFIG=single_queue`.
+
+### Changed
+- **The Xid 109 advice isn't only for RTX 50 cards.** Other NVIDIA cards get their own, after the
+  Proton suggestions.
+
+### Fixed
+- **Buttons that didn't react to a click**, "Back to games" among them. The outline the tour draws
+  stayed over the window, invisible, when no tour was running, and could take a click meant for a
+  button with a hint or the one clicked right after it. Tabs, the game list and Settings were
+  affected too, now and then. Esc and the keyboard always worked.
+- **Uninstalling with "Also delete my settings and logs"** now also deletes your answers about
+  starts and the friends you helped. Your answers were left behind before.
+
+### Checks
+- **The window check now presses every button in sight with a real mouse press** (let go outside it,
+  so nothing is clicked) and fails when one doesn't take it. With the tour's outline put back it
+  finds the dead buttons; with the fix, all of them take it.
+- **The window check now looks at dialogs and popups too.** It meant to before, but Qt 6 doesn't
+  offer them the way it asked, so it silently skipped them. All of them pass.
+
 ## [0.1.0-beta.58]
 
 Built from what the Halo Infinite freezes showed: CachyPlay sees more of what goes wrong, tries

@@ -42,6 +42,26 @@ ColumnLayout {
         Para { visible: !tab.s.enabled; color: Colors.warn; say: "CachyPlay is off for this game, so these aren't used until it's on." }
     }
 
+    // The game's own settings, written down: CachyPlay can't read them.
+    Card {
+        title: "The game's own settings"
+        Para { muted: true; say: "CachyPlay can't see what you set inside the game, and it can decide whether it crashes. Write down what matters: each start from now on carries it, in History and in bug reports." }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.TextField {
+                id: inGame
+                readonly property string stored: tab.ins ? tab.ins.in_game || "" : ""
+                Layout.fillWidth: true
+                maximumLength: 300
+                text: stored
+                placeholderText: "For example: async compute off, max frame rate 240"
+                Accessible.name: Words.possessives(tab.s.name + "'s own settings")
+                onAccepted: App.setInGame(tab.appId, text)
+            }
+            CButton { text: "Save"; enabled: inGame.text.trim() !== inGame.stored; run: () => App.setInGame(tab.appId, inGame.text) }
+        }
+    }
+
     AppliedCard { d: tab.d; ins: tab.ins }
 
     // What CachyPlay changes (or would change), next to the stock setting.

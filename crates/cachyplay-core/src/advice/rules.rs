@@ -271,7 +271,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                     ev.gpu_model.clone().unwrap_or_default()
                 ),
                 "Game settings rarely fix it for good; a driver update from NVIDIA does. Until then, the setup around the card can make it rarer.".into(),
-                rtx_50_checked(ev),
+                xid109_checked(ev),
             ],
             steps: vec![
                 "Test with fewer or slower screens: turn off the screens you don't need while playing, and set the main one to 144 Hz or less. If it holds, you've found what triggers it.".into(),
@@ -280,6 +280,35 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
             ],
             priority: 6,
             confidence: Confidence::Likely,
+            ..Default::default()
+        });
+    }
+
+    // 0d. The same hang on any other NVIDIA card: it isn't only an RTX 50 problem.
+    let nvidia_hangs = ev
+        .game_events()
+        .iter()
+        .any(|e| e.faults.iter().any(|f| f.xid == Some(109)));
+    if let Some(card) = ev
+        .gpu_model
+        .as_deref()
+        .filter(|_| nvidia_hangs && !blackwell_hangs)
+    {
+        out.push(Suggestion {
+            id: "nvidia_xid109".into(),
+            title: "A known kind of NVIDIA driver hang".into(),
+            why: vec![
+                format!("Your {card} hung with NVIDIA Xid 109 (CTX SWITCH TIMEOUT): the game's graphics work got stuck and the driver gave up on it. The game can keep running with a frozen picture."),
+                "It's reported on RTX 30 and RTX 50 cards, in many games run through Proton, so it says little about your card being faulty.".into(),
+                xid109_checked(ev),
+            ],
+            steps: vec![
+                "Try another Proton generation first (see the suggestions): that changes how the game talks to the driver.".into(),
+                "Take off any overclock or undervolt while testing.".into(),
+                "Right after the next hang, before restarting, save a CachyPlay bug report: its NVIDIA part is written for forums.developer.nvidia.com (Linux category).".into(),
+            ],
+            priority: 27,
+            confidence: Confidence::Possible,
             ..Default::default()
         });
     }
@@ -978,6 +1007,16 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         ];
         out.retain(|s| !PROTON_ONLY.contains(&s.id.as_str()));
     }
+    // It works on its Proton with nothing added: nothing to add or switch. What's already on stays
+    // listed, and so does what the game's own launch options or a recording point at.
+    if out.iter().any(|s| s.status == Status::New) && super::proton::needs_nothing(ev) {
+        const STILL: [&str; 3] = ["proton_missing", "launch_options_order", "frame_cap"];
+        out.retain(|s| {
+            s.status != Status::New
+                || STILL.contains(&s.id.as_str())
+                || !(s.fix.is_some() || s.switch_tool.is_some() || s.heads_up || s.big_step)
+        });
+    }
     out.sort_by_key(|s| (s.big_step, s.priority));
     out
 }
@@ -1037,8 +1076,8 @@ fn base_version(v: &str) -> &str {
     v.rsplit_once('-').map_or(v, |(a, _)| a)
 }
 
-/// How the RTX 50 advice was checked, and against which drivers: it goes out of date.
-fn rtx_50_checked(ev: &Evidence) -> String {
+/// How the Xid 109 advice was checked, and against which drivers: it goes out of date.
+fn xid109_checked(ev: &Evidence) -> String {
     /// Drivers players still reported the hang on when this was checked.
     const HANGS: [&str; 4] = ["595", "610.43.02", "615.71.09", "620.85.02"];
     /// One player's test: this one ran for over an hour where 620.85.02 hung.

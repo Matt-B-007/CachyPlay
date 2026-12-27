@@ -2,6 +2,7 @@
 //! CachyPlay core library. Every feature lives here so the CLI and the GUI stay thin.
 
 pub mod advice;
+pub mod checkup;
 pub mod clock;
 pub mod compat;
 pub mod compattool;
@@ -13,6 +14,7 @@ pub mod engine;
 pub mod evidence;
 pub mod fixes;
 pub mod fixpacks;
+pub mod friend;
 pub mod frozen;
 pub mod fsutil;
 pub mod gamescope;

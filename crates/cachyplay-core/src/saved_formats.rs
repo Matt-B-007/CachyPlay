@@ -21,6 +21,7 @@ fn older_saved_files_still_load() {
     let _: crate::tries::Tries = loads(r#"{}"#);
     let _: crate::keep::KeptInSteam = loads(r#"{"app_id":"1","before":"","after":"%command%"}"#);
     let _: crate::notes::RunNotes = loads(r#"{}"#);
+    let _: crate::friend::Friend = loads(r#"{"id":"1"}"#);
     let _: crate::obs::ObsSettings = loads(r#"{}"#);
     let _: crate::gpus::CardSettings = loads(r#"{}"#);
     let _: crate::install::Manifest = loads(r#"{"version":"0.1.0-beta.1"}"#);

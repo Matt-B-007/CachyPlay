@@ -72,6 +72,13 @@ outside CachyPlay (removed a texture pack, changed a driver option, a BIOS setti
 **Changed something yourself?** at the bottom of History: it shows in the list with CachyPlay's
 own changes and in bug reports, so later starts are read with it in mind.
 
+### Check this game
+
+The button under a game's name reads everything CachyPlay can find out, again: driver errors, the
+last starts, heat, power and memory, the Proton, recent changes, Proton's log and this PC. It asks
+what no log can tell, then says what it looks like, how sure it is and what to do next. **Save it as
+a bug report** puts the same check in a file.
+
 ### When the picture freezes
 
 If the picture stops and the sound keeps going, open CachyPlay (Alt+Tab, or another desktop) and
@@ -120,6 +127,17 @@ developer and CachyPlay on GitHub. After saving, **Copy the part for** copies on
 It also lists CachyPlay's settings for the game, every idea it had, the PC check, and CachyPlay's
 own health and update history.
 [PRIVACY.md](PRIVACY.md) lists what is read and what is hidden.
+
+## Help a friend
+
+Help › **Help a friend**. Pick a name for them and the game, and copy the message: it has a command
+to run while they play, one to run right after it goes wrong, and four questions. Paste back what
+it prints, or drop their CachyPlay bug report on the page. Write down each thing they try and how
+it went: CachyPlay suggests one thing at a time and stops when it works.
+
+What they send is only read as text, never run. PC names, network addresses and IDs aren't kept.
+It all stays on your PC, under `~/.local/share/cachyplay/friends`, apart from your own games, and
+**Delete this friend** removes it.
 
 ## Heroic and Lutris games
 

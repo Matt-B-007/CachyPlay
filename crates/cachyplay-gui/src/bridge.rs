@@ -35,6 +35,11 @@ pub mod qobject {
         #[qinvokable]
         fn activation(self: &Backend, token: &QString);
 
+        /// For --check-window only: a real mouse press at a point of the window (`down`), or its
+        /// release away from it, so nothing is clicked. Does nothing otherwise.
+        #[qinvokable]
+        fn press(self: &Backend, x: f64, y: f64, down: bool);
+
         #[qsignal]
         fn answered(self: Pin<&mut Backend>, id: i32, ok: bool, data: QString);
 
@@ -106,6 +111,12 @@ impl qobject::Backend {
         if !token.is_empty() {
             // Qt's Wayland support hands this to KWin with the next activation request.
             std::env::set_var("XDG_ACTIVATION_TOKEN", token);
+        }
+    }
+
+    fn press(&self, x: f64, y: f64, down: bool) {
+        if crate::WINDOW_CHECK.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::qtapp::ffi::press_at(x, y, down);
         }
     }
 

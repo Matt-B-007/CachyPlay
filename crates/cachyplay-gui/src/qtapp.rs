@@ -17,6 +17,9 @@ pub mod ffi {
         #[cxx_name = "resourceExists"]
         fn resource_exists(path: &QString) -> bool;
 
+        #[cxx_name = "pressAt"]
+        fn press_at(x: f64, y: f64, down: bool);
+
         #[cxx_name = "takeWindowWarnings"]
         fn take_window_warnings() -> QString;
     }

@@ -99,6 +99,35 @@ ColumnLayout {
         }
     }
 
+    // It needs nothing but its Proton: say so, so nobody adds settings it doesn't need.
+    Card {
+        id: alone
+        readonly property var b: tab.ins ? tab.ins.by_itself || null : null
+        visible: !!b
+        edge: b && b.crashed > 0 ? Colors.warn : Colors.good
+        title: !b ? "" : b.crashed > 0 ? "It ran well on " + b.proton + " by itself" : "Works on " + b.proton + " by itself"
+        Para { say: alone.b ? Words.plural(alone.b.starts, "clean start") + ", " + Words.duration(alone.b.minutes * 60) + " in all, with nothing in the launch options and no fixes." + (alone.b.crashed > 0 ? "" : " It needs nothing else.") : "" }
+        Para {
+            visible: !!alone.b && alone.b.crashed > 0
+            say: alone.b ? "It has crashed " + Words.times(alone.b.crashed) + " since then, with: " + alone.b.crashed_with.join(", ") + ". Try it without that first." : ""
+        }
+        Para {
+            visible: !!alone.b && alone.b.crashed === 0 && alone.b.extra.length > 0
+            say: alone.b ? "You have this in Steam's launch options, though it ran well without: " + alone.b.extra.join(" ") + ". You can take it out, unless you want it for something else." : ""
+        }
+        CButton { visible: !!alone.b && alone.b.crashed === 0; text: "Copy to share"; tip: "One line for a friend or ProtonDB"; run: () => App.ui.copyText(tab.s.name + " works for me on " + alone.b.proton + " with empty launch options (" + Words.duration(alone.b.minutes * 60) + " played without a crash).", "Copied.") }
+    }
+
+    // Several things changed since the last start: whatever happens next, nobody can say which did it.
+    Card {
+        readonly property var what: tab.ins ? tab.ins.changed_at_once || [] : []
+        visible: what.length > 1
+        edge: Colors.warn
+        title: what.length + " things changed since the last start"
+        Repeater { model: App.keep(parent, "OverviewTab.qml:changed", tab.ins ? tab.ins.changed_at_once || [] : []); Para { required property var modelData; say: "• " + modelData } }
+        Para { muted: true; say: "If it runs better or worse now, it won't be clear which one did it. That's fine if you only want it to work. To find the cause, change one thing at a time from here." }
+    }
+
     // "CachyPlay changed 2 things for this game. See or undo."
     RowLayout {
         id: changedLine

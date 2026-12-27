@@ -773,6 +773,7 @@ fn played(ev: &mut Evidence, start: DateTime, mins: i64, tool: &str, crashed: bo
         start,
         end: Some(end),
         source: "Steam",
+        through: String::new(),
         tool: Some(tool.into()),
         settings: vec![],
         args: vec![],
@@ -1205,6 +1206,7 @@ fn shred_nov28() -> Evidence {
         start: t(at),
         end: Some(t(at) + crate::clock::secs(secs)),
         source: "Steam",
+        through: String::new(),
         tool: Some(tool.into()),
         settings: vec![],
         args: args.iter().map(|a| a.to_string()).collect(),
@@ -1279,6 +1281,8 @@ fn a_proton_switch_played_on_for_hours_is_not_untried() {
 fn earlier_tries_through_cachyplay_are_mentioned() {
     let mut ev = shred_nov28();
     ev.user_options = "%command%".into();
+    // Without the five-hour run: with nothing added, that alone means nothing needs adding.
+    ev.sessions.pop();
     for s in ev.sessions.iter_mut() {
         s.args.clear();
     }
@@ -1300,6 +1304,8 @@ fn earlier_tries_through_cachyplay_are_mentioned() {
 fn direct3d_12_goes_first_when_similar_games_were_fixed_by_it() {
     let mut ev = shred_nov28();
     ev.user_options = "%command%".into();
+    // Without the five-hour run: with nothing added, that alone means nothing needs adding.
+    ev.sessions.pop();
     for s in ev.sessions.iter_mut() {
         s.args.clear();
     }
@@ -1343,6 +1349,7 @@ fn a_game_that_never_crashed_gets_no_crash_advice_only_a_heads_up() {
         start: at(2026, 11, 28, 17, 3, 1),
         end: Some(at(2026, 11, 28, 17, 37, 0)),
         source: "Steam",
+        through: String::new(),
         tool: Some("proton_experimental".into()),
         settings: vec![],
         args: vec![],
@@ -1454,6 +1461,7 @@ fn halo_dec5() -> Evidence {
         start,
         end: Some(start + crate::clock::mins(3)),
         source: "Steam",
+        through: String::new(),
         tool: Some("GE-Proton11-16-x86_64".into()),
         settings: vec![],
         args: vec![],
@@ -1647,4 +1655,141 @@ fn a_game_running_its_linux_version_gets_no_proton_advice() {
     }
     // Advice about the driver and the card still applies.
     assert!(ids.iter().any(|i| i == "report_nvidia"), "{ids:?}");
+}
+
+/// The hang isn't only an RTX 50 problem: other NVIDIA cards get their own advice, after the
+/// Proton suggestion, and the last resort comes after that.
+#[test]
+fn other_nvidia_cards_hear_about_the_same_hang() {
+    let mut ev = halo_nov27(false);
+    ev.now = Some(at(2026, 12, 27, 12, 0, 0));
+    ev.gpu_model = Some("NVIDIA GeForce RTX 3060".into());
+    ev.nvidia_driver = Some("620.85.02".into());
+    let all = suggest(&ev);
+    let pos = |id: &str| all.iter().position(|x| x.id == id);
+    let known = &all[pos("nvidia_xid109").expect("offered")];
+    assert!(
+        known.why.join(" ").contains("one of those"),
+        "{:?}",
+        known.why
+    );
+    assert!(pos("blackwell_xid109").is_none());
+    assert!(pos("compat_tool") < pos("nvidia_xid109"));
+    let last = pos("vkd3d_single_queue").expect("offered");
+    assert_eq!(all[last].confidence, Confidence::Unsure);
+    assert!(Some(last) > pos("nvidia_generated_commands"));
+}
+
+/// A driver update, another Proton and a setting the player changed, all between two starts.
+#[test]
+fn says_when_too_many_things_changed_at_once() {
+    let mut ev = in_another_game(halo_nov27(false));
+    ev.now = Some(at(2026, 11, 27, 8, 7, 0));
+    let from = at(2026, 11, 25, 19, 36, 5);
+    ev.driver_updates = ["nvidia-utils", "lib32-nvidia-utils", "nvidia-settings"]
+        .iter()
+        .map(|p| crate::evidence::DriverUpdate {
+            at: at(2026, 11, 26, 10, 0, 0),
+            package: p.to_string(),
+            from: "615.71.09-1".into(),
+            to: "620.85.02-1".into(),
+        })
+        .collect();
+    let one = crate::progress::changed_between(&ev, from, None);
+    assert_eq!(
+        one,
+        ["NVIDIA driver 615.71.09-1 → 620.85.02-1"],
+        "one driver, one change"
+    );
+    ev.notes.in_game = [
+        ("2026-11-20T10:00:00", "async on"),
+        ("2026-11-26T11:00:00", "async off"),
+    ]
+    .iter()
+    .map(|(a, t)| crate::notes::InGame {
+        at: a.to_string(),
+        text: t.to_string(),
+    })
+    .collect();
+    played(
+        &mut ev,
+        at(2026, 11, 26, 20, 0, 0),
+        40,
+        "Proton 10.0",
+        false,
+    );
+    let next = at(2026, 11, 26, 20, 0, 0);
+    let all = crate::progress::changed_between(&ev, from, Some(next));
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all.contains(&"proton-cachyos-slr → Proton 10.0".to_string()));
+    assert!(all.contains(&"in-game settings: async off".to_string()));
+    let story = crate::progress::timeline(&ev, ev.now(), 10);
+    assert!(story
+        .iter()
+        .any(|i| matches!(i, crate::progress::Item::Event { text, .. }
+        if text.starts_with("3 things changed since the start before"))));
+}
+
+/// "Works on Proton 10.0 by itself": only after it has really shown that, with nothing added, and
+/// then no settings are suggested and the ones it doesn't need are named.
+#[test]
+fn a_proton_that_works_by_itself_is_noted() {
+    let mut ev = halo_nov27(false);
+    ev.now = Some(at(2026, 11, 28, 12, 0, 0));
+    assert_eq!(works_by_itself(&ev), None, "it only ever crashed");
+    let on = |h| at(2026, 11, 27, h, 0, 0);
+    played(&mut ev, on(9), 25, "Proton 10.0", false);
+    assert_eq!(works_by_itself(&ev), None, "one run isn't enough");
+    // With a setting on: says nothing about the Proton alone.
+    played(&mut ev, on(11), 70, "Proton 10.0", false);
+    ev.sessions.last_mut().unwrap().settings = vec!["PROTON_NO_ESYNC=1".into()];
+    assert_eq!(works_by_itself(&ev), None);
+    played(&mut ev, on(14), 30, "Proton 10.0", false);
+    ev.user_options = "PROTON_ENABLE_WAYLAND=1 %command%".into();
+    let b = works_by_itself(&ev).unwrap();
+    assert_eq!(
+        (b.proton.as_str(), b.starts, b.minutes),
+        ("Proton 10.0", 2, 55)
+    );
+    assert_eq!(b.extra, ["PROTON_ENABLE_WAYLAND=1"]);
+    assert!(!suggest(&ev).iter().any(|s| s.id.starts_with("players_")));
+    // A program in the launch options counts as something added.
+    let mut wrapped = ev.clone();
+    for s in &mut wrapped.sessions {
+        s.through = "gamemoderun".into();
+    }
+    assert_eq!(works_by_itself(&wrapped), None);
+    // Nothing to add or switch is suggested, until something goes wrong with an addition.
+    let adds = |ev: &Evidence| {
+        suggest(ev)
+            .iter()
+            .any(|s| s.status == Status::New && (s.fix.is_some() || s.switch_tool.is_some()))
+    };
+    assert!(!adds(&ev));
+    let mut later = ev.clone();
+    played(&mut later, on(20), 5, "Proton 10.0", true);
+    later.sessions.last_mut().unwrap().settings = vec!["PROTON_ENABLE_WAYLAND=1".into()];
+    let b = works_by_itself(&later).unwrap();
+    assert_eq!(
+        (b.crashed, b.crashed_with.join(" ")),
+        (1, "PROTON_ENABLE_WAYLAND=1".into())
+    );
+    assert!(b
+        .line()
+        .contains("crashed once since then with: PROTON_ENABLE_WAYLAND=1"));
+    assert!(adds(&later));
+    // It froze lately: silence isn't enough any more, only "ran fine" is.
+    let mut quiet = ev.clone();
+    let key = crate::notes::key(at(2026, 11, 24, 13, 55, 36));
+    quiet.notes.notes.insert(
+        key,
+        crate::notes::RunNote {
+            kind: "froze".into(),
+            ..Default::default()
+        },
+    );
+    assert_eq!(works_by_itself(&quiet), None);
+    // A crash on it with nothing added takes it back.
+    played(&mut ev, on(18), 5, "Proton 10.0", true);
+    assert_eq!(works_by_itself(&ev), None);
 }

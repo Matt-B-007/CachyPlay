@@ -118,6 +118,10 @@ pub struct RunRow {
     pub exit_code: Option<i32>,
     /// The kernel this start ran on (CachyPlay starts only).
     pub kernel: Option<String>,
+    /// Heat, power and memory during this start, in plain words, when they were recorded.
+    pub card: Option<String>,
+    /// The game's own settings then, as the player wrote them.
+    pub in_game: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -421,6 +425,79 @@ fn ask_about_short(
         after: label.clone(),
         long: false,
     })
+}
+
+/// What changed between a start and the next one (or now), one line per kind of thing: the
+/// graphics driver, the kernel, the Proton, CachyPlay's fixes, the game, and what the player wrote
+/// down. Two or more, and nobody can say which made the difference.
+pub fn changed_between(ev: &Evidence, from: DateTime, to: Option<DateTime>) -> Vec<String> {
+    let within = |t: DateTime| t > from && to.is_none_or(|x| t < x);
+    let mut out: Vec<String> = Vec::new();
+    let mut updated = |label: &str, is: &dyn Fn(&str) -> bool| {
+        let mine: Vec<_> = ev
+            .driver_updates
+            .iter()
+            .filter(|u| within(u.at) && is(&u.package))
+            .collect();
+        if let (Some(a), Some(b)) = (mine.first(), mine.last()) {
+            out.push(format!("{label} {} → {}", a.from, b.to));
+        }
+    };
+    // One package stands for the driver: its parts are updated together.
+    updated("NVIDIA driver", &|p| p == "nvidia-utils");
+    updated("Mesa", &|p| p == "mesa");
+    updated("kernel", &|p| {
+        p == "linux-cachyos" || p == "linux-cachyos-lts"
+    });
+    // The Proton: another one, or the same folder with another build.
+    let mine = || ev.sessions.iter().filter(|s| s.app_id == ev.app_id);
+    let at = |t: DateTime| mine().find(|s| s.start == t).and_then(|s| s.tool.clone());
+    let before = at(from).map(|t| ev.builds.exact(&t, from));
+    let after = match to {
+        Some(t) => at(t).map(|x| ev.builds.exact(&x, t)),
+        // Not started since: the Proton it's set to now.
+        None => ev
+            .forced_tool
+            .as_deref()
+            .map(|t| ev.builds.exact(t, ev.now())),
+    };
+    if let (Some(a), Some(b)) = (before, after) {
+        if a != b {
+            out.push(format!("{a} → {b}"));
+        }
+    }
+    let mut fixes: Vec<String> = Vec::new();
+    for t in ev
+        .tries
+        .tries
+        .iter()
+        .filter(|t| !t.id.starts_with("proton:"))
+    {
+        if t.on().is_some_and(within) && t.off().is_none_or(|off| !within(off)) {
+            fixes.push(format!("{} on", t.label));
+        } else if t.off().is_some_and(within) && t.on().is_none_or(|on| !within(on)) {
+            fixes.push(format!("{} off", t.label));
+        }
+    }
+    out.extend(fixes);
+    if ev.game_updated.is_some_and(within) {
+        out.push("the game was updated".into());
+    }
+    let wrote = |at: &str| at.parse::<DateTime>().is_ok_and(within);
+    out.extend(
+        ev.notes
+            .my_changes
+            .iter()
+            .filter(|c| wrote(&c.at))
+            .map(|c| c.text.clone()),
+    );
+    // Writing the settings down for the first time isn't a change.
+    for pair in ev.notes.in_game.windows(2) {
+        if wrote(&pair[1].at) && !pair[0].text.is_empty() && !pair[1].text.is_empty() {
+            out.push(format!("in-game settings: {}", pair[1].text));
+        }
+    }
+    out
 }
 
 /// Every change made between the last start before the newest change and now. More than one means

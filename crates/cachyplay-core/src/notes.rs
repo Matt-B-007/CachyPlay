@@ -40,6 +40,15 @@ pub struct MyChange {
     pub text: String,
 }
 
+/// The game's own settings as the player wrote them down ("async compute off, 240 FPS limit"),
+/// from this time on: CachyPlay can't read them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct InGame {
+    /// "2026-12-06T08:30:00"
+    pub at: String,
+    pub text: String,
+}
+
 impl RunNote {
     /// A problem with the game's graphics (network lag doesn't count against a graphics fix).
     pub fn graphics_problem(&self) -> bool {
@@ -78,11 +87,25 @@ pub struct RunNotes {
     /// Changes you made yourself, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub my_changes: Vec<MyChange>,
+    /// The game's own settings over time, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_game: Vec<InGame>,
 }
 
 impl RunNotes {
     pub fn get(&self, start: crate::clock::DateTime) -> Option<&RunNote> {
         self.notes.get(&key(start))
+    }
+
+    /// The game's own settings as they were for a start, as the player wrote them.
+    pub fn in_game_at(&self, start: crate::clock::DateTime) -> Option<&str> {
+        let at = key(start);
+        self.in_game
+            .iter()
+            .rev()
+            .find(|g| g.at <= at)
+            .map(|g| g.text.as_str())
+            .filter(|t| !t.is_empty())
     }
 }
 
@@ -156,6 +179,20 @@ pub fn add_my_change(paths: &Paths, app_id: &str, text: &str) -> Result<()> {
     write_json(&file(paths, app_id), &n)
 }
 
+/// Write down the game's own settings from now on (empty: not known any more).
+pub fn set_in_game(paths: &Paths, app_id: &str, text: &str) -> Result<()> {
+    let text: String = text.trim().chars().take(300).collect();
+    let mut n = load(paths, app_id);
+    if n.in_game.last().map_or("", |g| g.text.as_str()) == text {
+        return Ok(());
+    }
+    let at = key(crate::clock::now_local());
+    n.in_game.push(InGame { at, text });
+    let extra = n.in_game.len().saturating_sub(50);
+    n.in_game.drain(..extra);
+    write_json(&file(paths, app_id), &n)
+}
+
 pub fn remove_my_change(paths: &Paths, app_id: &str, at: &str) -> Result<()> {
     let mut n = load(paths, app_id);
     n.my_changes.retain(|c| c.at != at);
@@ -194,6 +231,36 @@ mod tests {
         assert_eq!(n.my_changes.len(), 1);
         remove_my_change(&p, "1", &n.my_changes[0].at.clone()).unwrap();
         assert!(load(&p, "1").my_changes.is_empty());
+    }
+
+    #[test]
+    fn in_game_settings_belong_to_the_starts_after_them() {
+        let t = tempfile::tempdir().unwrap();
+        let p = Paths::isolated(t.path());
+        set_in_game(&p, "1", " async compute on ").unwrap();
+        set_in_game(&p, "1", "async compute on").unwrap();
+        assert_eq!(
+            load(&p, "1").in_game.len(),
+            1,
+            "the same again adds nothing"
+        );
+        let n = RunNotes {
+            in_game: vec![
+                InGame {
+                    at: "2026-12-27T09:00:00".into(),
+                    text: "async compute on".into(),
+                },
+                InGame {
+                    at: "2026-12-27T12:00:00".into(),
+                    text: "async compute off".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        let at = |h| crate::clock::at(2026, 12, 27, h, 0, 0);
+        assert_eq!(n.in_game_at(at(8)), None);
+        assert_eq!(n.in_game_at(at(10)), Some("async compute on"));
+        assert_eq!(n.in_game_at(at(13)), Some("async compute off"));
     }
 
     #[test]

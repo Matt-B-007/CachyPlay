@@ -858,6 +858,7 @@ mod tests {
             start: at(start),
             end: Some(at(end)),
             source: "Steam",
+            through: String::new(),
             tool: None,
             settings: vec![],
             args: vec![],

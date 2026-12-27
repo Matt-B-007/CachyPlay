@@ -355,6 +355,12 @@ pub(super) fn game_overview(s: &mut String, i: &Inputs) {
                                 {
                                     bits.push(format!("you saw: \"{said}\""));
                                 }
+                                if let Some(t) = &r.in_game {
+                                    bits.push(format!("in-game settings: {t}"));
+                                }
+                                if let Some(c) = &r.card {
+                                    bits.push(c.trim_end_matches('.').to_string());
+                                }
                                 if let Some(k) = &r.kernel {
                                     bits.push(format!("kernel {k}"));
                                 }

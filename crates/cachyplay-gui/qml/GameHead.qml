@@ -97,6 +97,16 @@ GridLayout {
             }
         }
 
+        // One button for everything CachyPlay can find out about this game.
+        CButton {
+            objectName: "checkGame"
+            visible: !!head.d && !!head.ins
+            icon.name: "search"
+            text: "Check this game"
+            tip: "Reads everything again (errors, heat, Proton, updates, this PC), asks what only you know, and says what to do"
+            run: () => App.ui.openCheck(head.appId, head.s ? head.s.name : "this game")
+        }
+
         // The setup line, then the engine. The line takes the width its words need (up to the whole
         // width, wrapping beyond that); the engine goes after it, or below when there's no room.
         Flow {

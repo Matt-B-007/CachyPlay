@@ -85,6 +85,12 @@ pub(super) fn add_my_change(app_id: String, text: String) -> CmdResult<()> {
     cachyplay_core::notes::add_my_change(&p, &app_id, &text).map_err(|e| format!("{e:#}"))
 }
 
+/// The game's own settings, as the player writes them.
+pub(super) fn set_in_game(app_id: String, text: String) -> CmdResult<()> {
+    let p = paths()?;
+    cachyplay_core::notes::set_in_game(&p, &app_id, &text).map_err(|e| format!("{e:#}"))
+}
+
 pub(super) fn remove_my_change(app_id: String, at: String) -> CmdResult<()> {
     let p = paths()?;
     cachyplay_core::notes::remove_my_change(&p, &app_id, &at).map_err(|e| format!("{e:#}"))

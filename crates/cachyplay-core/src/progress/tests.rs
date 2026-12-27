@@ -35,6 +35,7 @@ fn session(start: &str, mins: i64) -> Session {
         start: t(start),
         end: Some(t(start) + crate::clock::mins(mins)),
         source: "Steam",
+        through: String::new(),
         tool: Some("proton-cachyos".into()),
         settings: vec![],
         args: vec![],

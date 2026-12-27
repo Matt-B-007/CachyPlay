@@ -95,6 +95,15 @@ fn gather_with(
         &crate::evidence::all_launches(paths),
         &crate::compattool::runs(paths),
     );
+    // Heat, power and memory of recorded starts (each file read once; it doesn't change after).
+    let cards = if with_performance {
+        crate::gpulog::for_game(paths, &game.app_id)
+            .into_iter()
+            .filter_map(|(at, file)| Some((at, card_verdict(&file, &game.app_id, &events)?)))
+            .collect()
+    } else {
+        vec![]
+    };
     let performance = if !with_performance {
         Vec::new()
     } else {
@@ -196,6 +205,7 @@ fn gather_with(
         ),
         sessions,
         user_options: status.map(|s| s.user_options).unwrap_or_default(),
+        cards,
         builds: crate::protonbuilds::Builds::read(paths, &tools),
         // Set to CachyPlay in Steam: the Proton it runs on is CachyPlay's choice.
         forced_tool: match ctx.steam.compat_tool(&game.app_id) {
@@ -218,6 +228,39 @@ fn gather_with(
         working,
     };
     ev
+}
+
+/// The verdict on one recording, kept in memory until the file or the crash it's about changes.
+fn card_verdict(
+    file: &std::path::Path,
+    app_id: &str,
+    events: &[CrashEvent],
+) -> Option<crate::gpulog::Verdict> {
+    type Kept = BTreeMap<(std::path::PathBuf, u64, usize), Option<crate::gpulog::Verdict>>;
+    static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(BTreeMap::new());
+    let size = std::fs::metadata(file).ok()?.len();
+    let mine: Vec<DateTime> = events
+        .iter()
+        .filter(|e| e.app_id.as_deref() == Some(app_id))
+        .map(|e| e.at)
+        .collect();
+    let key = (file.to_path_buf(), size, mine.len());
+    let kept = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = kept().get(&key) {
+        return v.clone();
+    }
+    let samples = crate::gpulog::parse(&std::fs::read_to_string(file).ok()?);
+    let (first, last) = (samples.first()?.at, samples.last()?.at);
+    let crash = mine
+        .into_iter()
+        .find(|t| *t >= first && *t <= last + crate::clock::secs(10));
+    let v = crate::gpulog::verdict(&samples, crash);
+    let mut all = kept();
+    if all.len() > 200 {
+        all.clear();
+    }
+    all.insert(key, v.clone());
+    v
 }
 
 /// Green: runs fine. Yellow: works with a fix, or not sure yet. Red: broken right now. Grey:

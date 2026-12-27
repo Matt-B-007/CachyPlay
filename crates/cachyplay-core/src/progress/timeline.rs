@@ -148,6 +148,12 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 crash_detail,
                 exit_code: launch.and_then(|l| l.exit_code),
                 kernel: launch.and_then(|l| l.kernel.clone()),
+                card: ev
+                    .cards
+                    .iter()
+                    .find(|(at, _)| crate::clock::between(*at, st).as_secs().abs() < 90)
+                    .map(|(_, v)| v.text.clone()),
+                in_game: ev.notes.in_game_at(st).map(str::to_string),
             })),
         ));
     }
@@ -248,6 +254,36 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
     for c in &ev.notes.my_changes {
         if let Ok(at) = c.at.parse::<DateTime>() {
             events.push((at, "mine", format!("You changed: {}", c.text)));
+        }
+    }
+    for g in &ev.notes.in_game {
+        if let Ok(at) = g.at.parse::<DateTime>() {
+            let text = if g.text.is_empty() {
+                "You cleared the in-game settings you had written down".to_string()
+            } else {
+                format!("In-game settings: {}", g.text)
+            };
+            events.push((at, "mine", text));
+        }
+    }
+    // Two or more different things changed between two starts, and the game behaved differently
+    // after: neither start says which of them did it.
+    for pair in by_time.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a.bad() == b.bad() {
+            continue;
+        }
+        let what = super::changed_between(ev, a.session.start, Some(b.session.start));
+        if what.len() > 1 {
+            events.push((
+                b.session.start - crate::clock::secs(1),
+                "many",
+                format!(
+                    "{} things changed since the start before ({}), so it isn't clear which one made the difference",
+                    what.len(),
+                    what.join("; ")
+                ),
+            ));
         }
     }
     for u in &ev.driver_updates {

@@ -596,6 +596,30 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
         });
     }
 
+    // One queue instead of several: a last resort, after the Protons. It got one player of another
+    // game past a similar hang on an RTX 3060; nobody has reported it for this one.
+    if hangs && ev.uses_proton && layer.as_deref() != Some("dxvk") {
+        let id = crate::fixes::SINGLE_QUEUE;
+        out.push(Suggestion {
+            id: id.into(),
+            title: "Send Direct3D 12 work in one line instead of several".into(),
+            why: vec![
+                "Games send graphics and compute work to the card side by side, and a hang can come from the two waiting on each other. This makes them take turns.".into(),
+                "A last resort: it helped with a similar hang in another game, isn't proven here, and can cost some FPS.".into(),
+            ],
+            fix: Some(fix(
+                id,
+                crate::fixes::plain_label(id).unwrap_or_default(),
+                &[("VKD3D_CONFIG", "single_queue")],
+                false,
+            )),
+            status: status(id),
+            priority: 58,
+            confidence: Confidence::Unsure,
+            ..Default::default()
+        });
+    }
+
     // What other players of this game set, when it has trouble here: low down, one click, undoable.
     if (!mine.is_empty() || ev.froze()) && ev.uses_proton {
         let settings = known
@@ -864,6 +888,7 @@ mod tests {
             start: t(start),
             end: Some(t(end)),
             source: "Steam",
+            through: String::new(),
             tool: Some(tool.into()),
             settings: set.iter().map(|x| x.to_string()).collect(),
             args: vec![],

@@ -17,8 +17,8 @@ mod tests;
 
 pub use driver::*;
 pub use insights::*;
-pub use proton::same_tool;
 use proton::*;
+pub use proton::{same_tool, works_by_itself, ByItself};
 pub use rules::*;
 pub use summary::*;
 
@@ -108,6 +108,8 @@ pub struct Evidence {
     pub now: Option<DateTime>,
     /// Fixes that worked for other games on this PC: (game name, fix id, why they're similar).
     pub worked_elsewhere: Vec<(String, String, String)>,
+    /// The graphics card during recorded starts: (when the start began, heat, power and memory).
+    pub cards: Vec<(DateTime, crate::gpulog::Verdict)>,
     /// The exact builds each Proton had, and since when.
     pub builds: crate::protonbuilds::Builds,
     /// Every change tried for this game, including undone ones.

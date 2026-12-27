@@ -699,9 +699,39 @@ fn main() {
     for (app, n) in &d.notes {
         jwrite(
             &data.join(format!("run-notes/{app}.json")),
-            &json!({ "notes": n }),
+            &if *app == F {
+                // Several things changed since its last start, and settings written down.
+                let at = |h| d.ago(0, h, 0).strftime("%Y-%m-%dT%H:%M:%S").to_string();
+                json!({
+                    "notes": n,
+                    "my_changes": [
+                        { "at": at(3), "text": "Updated the BIOS" },
+                        { "at": at(2), "text": "Removed the high-res texture pack" }
+                    ],
+                    "in_game": [{ "at": at(72), "text": "async compute off, max frame rate 240" }]
+                })
+            } else {
+                json!({ "notes": n })
+            },
         );
     }
+    // The graphics card during Harbor Lights' last start.
+    let start = d.ago(0, 5, 0);
+    let mut card = String::from("timestamp, temperature.gpu\n");
+    for i in 0..20 {
+        card.push_str(&format!(
+            "{}.000, 70.{i}, 134.96 W, 1912 MHz, 7000 MHz, {} MiB, 12288 MiB\n",
+            (start + clock::mins(i)).strftime("%Y/%m/%d %H:%M:%S"),
+            7000 + i * 30
+        ));
+    }
+    write(
+        &state.join(format!(
+            "gpu-logs/{F}-{}.csv",
+            start.strftime("%Y-%m-%dT%H-%M-%S")
+        )),
+        &card,
+    );
     jwrite(
         &state.join("performance/choices.json"),
         &json!({ "every_start": [H], "next_start": [] }),

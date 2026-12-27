@@ -6,9 +6,9 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
 // The Overview tab: for a broken game the brief with "Fix it" first, then questions, Stability and
-// Performance (every game has both), then the latest starts. A broken game also gets Up next /
-// Ruled out; a working game keeps "Keep in Steam". The status and next step are the header's line
-// under the title. Nothing is said twice.
+// Performance (every game has both), then the latest starts. A working game keeps "Keep in Steam".
+// What else to try, what's ruled out and the comparison with other games are on the Fixes tab.
+// Nothing is said twice.
 ColumnLayout {
     id: tab
     property var d: null
@@ -31,8 +31,8 @@ ColumnLayout {
         Para { muted: true; say: !tab.ins ? "Loading…" : (tab.ins.error || "CachyPlay couldn't read this game's history.") }
     }
 
-    // A game that needs fixing: what happened, why, the next step and "Fix it", first. (Every game's
-    // status and next step are also the header's line under the title.)
+    // A game that needs fixing: what happened, why, the next step and "Fix it", first. (The
+    // header then keeps to the status.)
     BriefCard { visible: tab.broken; d: tab.d; ins: tab.ins }
 
     // Which Proton to start on, before a start has shown which works.
@@ -82,15 +82,19 @@ ColumnLayout {
         readonly property var ask: tab.p ? tab.p.ask : null
         visible: !!ask
         lead: true
-        title: ask ? tab.s.name + " closed after " + Words.duration(ask.secs) + ". What happened?" : ""
-        Para { muted: true; say: askCard.ask ? askCard.ask.when + ", right after \"" + askCard.ask.after + "\" went on. Your answer decides whether this start counts against that change. Older starts can be answered in History." : "" }
+        title: !ask ? "" : ask.long ? tab.s.name + " ran " + Words.duration(ask.secs) + ". How did it end?"
+             : tab.s.name + " closed after " + Words.duration(ask.secs) + ". What happened?"
+        Para { muted: true; say: !askCard.ask ? "" : askCard.ask.long ? askCard.ask.when + ". A frozen picture often leaves nothing in the logs, so CachyPlay can't tell by itself. Your answer decides whether this start counts as a clean run. Older starts can be answered in History."
+            : askCard.ask.when + ", right after \"" + askCard.ask.after + "\" went on. Your answer decides whether this start counts against that change. Older starts can be answered in History." }
         Flow {
             Layout.fillWidth: true
             Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
+            CButton { visible: !!askCard.ask && askCard.ask.long; text: "It ran fine"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "fine") }
+            CButton { text: "The picture froze, sound kept going"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "froze") }
             CButton { text: "It crashed"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "crash") }
             CButton { text: "The screen stayed black"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "black_screen") }
-            CButton { text: "I closed it myself"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "quit") }
+            CButton { visible: !askCard.ask || !askCard.ask.long; text: "I closed it myself"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "quit") }
             CButton { text: "Something else"; run: () => { App.openRuns[tab.p.ask.start] = true; App.tab = "history"; App.touch() } }
         }
     }
@@ -104,16 +108,6 @@ ColumnLayout {
         Kirigami.Icon { source: "checkmark"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth; color: Colors.good }
         QQC2.Label { text: "CachyPlay changed " + (changedLine.items.length === 1 ? "1 thing" : changedLine.items.length + " things") + " for this game." }
         NavLink { text: "See or undo"; run: () => { App.tab = "fixes"; App.touch() } }
-    }
-
-    GridLayout {
-        visible: tab.broken && (upNext.visible || ruledOut.visible)
-        Layout.fillWidth: true
-        columns: (parent ? parent.width : width) > Kirigami.Units.gridUnit * 40 ? 2 : 1
-        columnSpacing: Kirigami.Units.gridUnit
-        rowSpacing: Kirigami.Units.gridUnit
-        UpNextCard { id: upNext; d: tab.d; ins: tab.ins; Layout.alignment: Qt.AlignTop }
-        RuledOutCard { id: ruledOut; ins: tab.ins; Layout.alignment: Qt.AlignTop }
     }
 
     GridLayout {
@@ -182,9 +176,4 @@ ColumnLayout {
         Para { visible: recent.items.length === 0; muted: true; say: "No starts yet." }
     }
 
-    // This game next to games that run fine on the same PC.
-    CompareCard {
-        visible: tab.broken && !!tab.ins && !!tab.ins.working && tab.ins.working.length > 0 && tab.ins.summary.light === "red"
-        ins: tab.ins
-    }
 }

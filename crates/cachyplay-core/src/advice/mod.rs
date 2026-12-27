@@ -108,6 +108,8 @@ pub struct Evidence {
     pub now: Option<DateTime>,
     /// Fixes that worked for other games on this PC: (game name, fix id, why they're similar).
     pub worked_elsewhere: Vec<(String, String, String)>,
+    /// The exact builds each Proton had, and since when.
+    pub builds: crate::protonbuilds::Builds,
     /// Every change tried for this game, including undone ones.
     pub tries: crate::tries::Tries,
     /// Games (any, on this PC) that run once NVIDIA's raw access chains are switched off.
@@ -193,8 +195,40 @@ impl Evidence {
         crate::history::runs_noted(&self.sessions, &self.app_id, crashes, &self.notes)
     }
 
+    /// An NVIDIA card (its driver answered, or its crashes are NVIDIA's).
+    pub fn nvidia(&self) -> bool {
+        self.nvidia_driver.is_some()
+            || self
+                .gpu_model
+                .as_deref()
+                .is_some_and(|m| m.to_ascii_lowercase().contains("nvidia"))
+            || self
+                .game_events()
+                .iter()
+                .any(|e| e.faults.iter().any(|f| f.xid.is_some()))
+    }
+
+    /// What other players found for this game (see knownfixes.rs).
+    pub fn known(&self) -> Vec<crate::knownfixes::Known> {
+        crate::knownfixes::for_game(&self.app_id, self.nvidia())
+    }
+
+    /// The player said it froze, in the last 30 days.
+    pub fn froze(&self) -> bool {
+        self.notes.notes.iter().any(|(at, n)| {
+            n.kind == "froze"
+                && crate::clock::parse(at, "%Y-%m-%dT%H:%M:%S")
+                    .is_some_and(|t| crate::clock::between(t, self.now()) < crate::clock::days(30))
+        })
+    }
+
     pub fn now(&self) -> DateTime {
         self.now.unwrap_or_else(crate::clock::now_local)
+    }
+
+    /// This game's graphics driver crashes.
+    pub fn game_events_seen(&self) -> Vec<&CrashEvent> {
+        self.game_events()
     }
 
     fn game_events(&self) -> Vec<&CrashEvent> {
@@ -314,12 +348,15 @@ impl Evidence {
                 .iter()
                 .any(|e| e.at > t && before_cut(e.at))
         });
+        let froze = self.froze();
         // Starts in Steam's log count too, even when CachyPlay was off for them.
         let steam_runs: Vec<&crashmatch::Session> = self
             .sessions
             .iter()
             .filter(|s| s.app_id == self.app_id && applied_at.is_some_and(|t| s.start > t))
             .filter(|s| s.duration().is_some_and(|d| d.as_secs() >= history::SHORT))
+            // In a game that froze, a start nobody answered for proves nothing.
+            .filter(|s| !froze || self.notes.get(s.start).is_some_and(|n| n.kind == "fine"))
             .collect();
         // A short start without a crash proves nothing (the player may have closed it); only a
         // crash, or the player saying it went wrong, counts against the fix.
@@ -335,9 +372,10 @@ impl Evidence {
         if crashed_since || bad_note {
             Status::DidntHelp
         } else if !steam_runs.is_empty()
-            || since
-                .iter()
-                .any(|l| l.runtime_secs >= history::SHORT as f64)
+            || !froze
+                && since
+                    .iter()
+                    .any(|l| l.runtime_secs >= history::SHORT as f64)
         {
             Status::Worked
         } else {

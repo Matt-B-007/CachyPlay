@@ -939,7 +939,9 @@ pub(super) fn details_sections(i: &Inputs) -> Details {
             let tools = crate::compat::installed(&c.steam.root, &c.steam.library_folders());
             let build = tools
                 .iter()
-                .find(|x| x.folder == t || x.name == t)
+                .find(|x| {
+                    crate::advice::same_tool(&x.folder, &t) || crate::advice::same_tool(&x.name, &t)
+                })
                 .and_then(|x| details::proton_build(&x.path));
             let name = format!(
                 "{}{}",

@@ -741,11 +741,122 @@ fn never_offers_or_counts_a_switch_to_the_proton_it_crashed_on() {
     assert!(!same_tool("proton-cachyos", "proton-cachyos-slr"));
 }
 
+/// The same crashes in a game other players have said nothing about.
+fn in_another_game(mut ev: Evidence) -> Evidence {
+    for s in ev.sessions.iter_mut().filter(|s| s.app_id == "1240440") {
+        s.app_id = "999".into();
+    }
+    for e in &mut ev.events {
+        if e.app_id.as_deref() == Some("1240440") {
+            e.app_id = Some("999".into());
+        }
+    }
+    ev.app_id = "999".into();
+    ev
+}
+
+fn valve(version: &str) -> crate::compat::Tool {
+    let folder = format!("Proton {version}");
+    crate::compat::Tool {
+        name: crate::compat::canonical(&folder),
+        display: format!("{folder}-4"),
+        folder,
+        ..Default::default()
+    }
+}
+
+/// A start on `tool` that ran for `mins`, with a driver crash at its end when `crashed`.
+fn played(ev: &mut Evidence, start: DateTime, mins: i64, tool: &str, crashed: bool) {
+    let end = start + crate::clock::mins(mins);
+    ev.sessions.push(crashmatch::Session {
+        app_id: ev.app_id.clone(),
+        start,
+        end: Some(end),
+        source: "Steam",
+        tool: Some(tool.into()),
+        settings: vec![],
+        args: vec![],
+    });
+    if crashed {
+        let at = end - crate::clock::secs(5);
+        ev.events.push(CrashEvent {
+            at,
+            app_id: Some(ev.app_id.clone()),
+            faults: vec![crashmatch::GpuFault {
+                at,
+                xid: Some(109),
+                ..Default::default()
+            }],
+        });
+    }
+}
+
+fn compat_of(ev: &Evidence) -> Option<Suggestion> {
+    suggest(ev).into_iter().find(|x| x.id == "compat_tool")
+}
+
+/// Halo: other NVIDIA players say newer Protons are worse, so an older generation goes before a
+/// newer GE-Proton, installed or not. Once it runs well there, nothing more is suggested.
+#[test]
+fn halo_tries_proton_10_before_a_newer_ge_and_then_stays_on_it() {
+    // Everything as on Nov 27, on Proton 10.0 instead of the last tool, with this tool set.
+    let setup = |valve_10: bool| {
+        let mut ev = halo_nov27(false);
+        ev.now = Some(at(2026, 11, 27, 8, 7, 0));
+        ev.tools.push(crate::compat::Tool {
+            name: "GE-Proton11-19".into(),
+            folder: "GE-Proton11-19".into(),
+            display: "GE-Proton11-19".into(),
+            ..Default::default()
+        });
+        if valve_10 {
+            ev.tools.push(valve("10.0"));
+        }
+        ev
+    };
+    let ev = setup(false);
+    let c = compat_of(&ev).unwrap();
+    assert_eq!(
+        c.title,
+        "Try Valve's Proton 10.0 (a different Proton generation)"
+    );
+    assert!(c.switch_tool.is_none());
+    assert!(c.steps[0].contains("tick Tools"), "{:?}", c.steps);
+    let why = c.why.join(" ");
+    assert!(
+        why.contains("4 reports from NVIDIA players, Jun 23, 2026 to Sep 14, 2026"),
+        "{why}"
+    );
+    let all = suggest(&ev);
+    assert_eq!(all[0].id, "compat_tool");
+    // NVIDIA's setting is offered after it, marked unsure.
+    let pos = |id: &str| all.iter().position(|x| x.id == id);
+    let setting = &all[pos("nvidia_generated_commands").expect("offered")];
+    assert_eq!(setting.confidence, Confidence::Unsure);
+    assert!(pos("nvidia_generated_commands") > pos("compat_tool"));
+    // Installed: one click.
+    let c = compat_of(&setup(true)).unwrap();
+    assert_eq!(
+        c.switch_tool.as_ref().map(|t| t.name.as_str()),
+        Some("proton_10")
+    );
+    // One round of 17 minutes on it without a crash, CachyPlay off: it stays there.
+    let start = at(2026, 11, 26, 20, 0, 0);
+    let mut ev = setup(true);
+    played(&mut ev, start, 17, "Proton 10.0", false);
+    assert!(compat_of(&ev).is_none());
+    // It crashed there too: the game's own result beats other players' reports.
+    let mut ev = setup(true);
+    played(&mut ev, start, 5, "Proton 10.0", true);
+    let c = compat_of(&ev).unwrap();
+    assert!(!c.title.contains("Proton 10.0"), "{}", c.title);
+}
+
 #[test]
 fn after_crashes_on_an_older_ge_a_newer_installed_ge_comes_first() {
-    // The Nov 27 Halo crashes (on GE-Proton11-11 and proton-cachyos), with GE-Proton11-19 since
-    // installed: trying it is the first suggestion.
-    let mut ev = halo_nov27(false);
+    // The Nov 27 Halo crashes (on GE-Proton11-11 and proton-cachyos) in another game, with
+    // GE-Proton11-19 since installed: trying it is the first suggestion.
+    let mut ev = in_another_game(halo_nov27(false));
     ev.tools.push(crate::compat::Tool {
         name: "GE-Proton11-19".into(),
         folder: "GE-Proton11-19".into(),
@@ -775,8 +886,26 @@ fn after_crashes_on_an_older_ge_a_newer_installed_ge_comes_first() {
         "{:?}",
         s.iter().map(|x| &x.id).collect::<Vec<_>>()
     );
+    // Once a second version of the same generation has failed, a newer one from it isn't offered
+    // any more.
+    played(
+        &mut ev,
+        at(2026, 11, 26, 20, 0, 0),
+        4,
+        "GE-Proton11-16",
+        true,
+    );
+    let c = compat_of(&ev).unwrap();
+    assert!(c.title.contains("Proton 10.0"), "{}", c.title);
+    assert!(
+        c.why
+            .join(" ")
+            .contains("2 versions of Proton 11 (GE-Proton11-11 and GE-Proton11-16)"),
+        "{:?}",
+        c.why
+    );
     // Without a newer GE installed, the order is as before: no GE-Proton is put first.
-    let s = suggest(&halo_nov27(false));
+    let s = suggest(&in_another_game(halo_nov27(false)));
     if let Some(c) = s.iter().find(|x| x.id == "compat_tool") {
         assert!(!c.title.contains("newer than the GE-Proton"), "{}", c.title);
         assert_ne!(c.priority, 2);
@@ -1345,6 +1474,14 @@ fn halo_dec5() -> Evidence {
 #[test]
 fn after_several_protons_crash_it_points_below_proton() {
     let mut ev = halo_dec5();
+    // Three versions, all Proton 11: a different generation comes before looking further.
+    let first = compat_of(&ev).unwrap();
+    assert!(first.title.contains("Proton 10.0"), "{}", first.title);
+    assert!(!first.why.join(" ").contains("isn't the cause"));
+    // Proton 10 and 9 crashed as well: now Proton probably isn't it.
+    let on = |h| at(2026, 11, 26, h, 0, 0);
+    played(&mut ev, on(21), 4, "Proton 10.0", true);
+    played(&mut ev, on(22), 4, "Proton 9.0", true);
     let s = suggest(&ev);
     let compat = s.iter().find(|x| x.id == "compat_tool").unwrap();
     // A build between two that crashed (11-14, 11-15) comes after one that's different.
@@ -1358,7 +1495,7 @@ fn after_several_protons_crash_it_points_below_proton() {
         compat
             .why
             .join(" ")
-            .contains("3 different versions crashed"),
+            .contains("5 different versions, from more than one Proton generation, crashed"),
         "{:?}",
         compat.why
     );
@@ -1413,11 +1550,25 @@ fn rtx_50_cards_hanging_with_xid_109_hear_it_is_a_known_driver_bug() {
         b.steps
     );
     assert!(b.steps[1].contains("nvidia-bug-report.sh"));
+    // It says when it was checked, against which drivers, and when that's old.
+    ev.nvidia_driver = Some("620.85.02".into());
+    let checked = |ev: &Evidence| {
+        let all = suggest(ev);
+        let b = all.iter().find(|x| x.id == "blackwell_xid109").unwrap();
+        b.why.last().cloned().unwrap()
+    };
+    ev.now = Some(at(2026, 12, 28, 0, 0, 0));
+    let now = checked(&ev);
+    assert!(now.starts_with("Checked Dec 27, 2026. Players"), "{now}");
+    assert!(now.ends_with("Yours is 620.85.02, one of those."), "{now}");
+    ev.now = Some(at(2027, 6, 28, 0, 0, 0));
+    assert!(checked(&ev).contains("6 months ago"));
 }
 
 #[test]
 fn games_on_the_cachyplay_tool_switch_with_steam_open() {
     let mut ev = halo_dec5();
+    ev.tools.push(valve("10.0"));
     ev.on_compat_tool = true;
     let c = suggest(&ev)
         .into_iter()

@@ -51,7 +51,9 @@ QQC2.Popup {
 
     function place() {
         // The overlay sits in the window's root item, which holds everything else too.
-        target = find(parent ? parent.parent : null, steps[step][0])
+        const root = parent ? parent.parent : null
+        // No brief when the game doesn't need fixing: its status is the header's line instead.
+        target = find(root, steps[step][0]) || (steps[step][0] === "brief" ? find(root, "headStatus") : null)
         const W = parent.width, H = parent.height
         if (target) {
             App.ui.scrollTo(target)

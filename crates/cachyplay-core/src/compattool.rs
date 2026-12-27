@@ -280,7 +280,7 @@ pub fn resolve(paths: &Paths, app_id: &str, tools: &[Tool]) -> Option<Tool> {
         .filter(|t| !bad.iter().any(|b| same(b, &t.folder) || same(b, &t.name)))
         .collect();
     let usable = if fresh.is_empty() { all } else { fresh };
-    for fam in ["cachyos", "ge-proton", "experimental"] {
+    for fam in ["cachyos", "ge-proton", "experimental", "valve"] {
         if let Some(t) = usable
             .iter()
             .filter(|t| family(&t.name) == fam)

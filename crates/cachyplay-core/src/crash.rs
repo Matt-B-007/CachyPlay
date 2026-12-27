@@ -55,6 +55,11 @@ fn alive(proc_root: &Path, pid: u32) -> bool {
     named && !ended
 }
 
+/// Whether CachyPlay's window is running (shown, hidden or in the tray).
+pub fn window_running(paths: &Paths, proc_root: &Path) -> bool {
+    crate::manage::read_json::<Marker>(&marker(paths)).is_some_and(|m| alive(proc_root, m.pid))
+}
+
 /// Call first thing when the app starts. Returns the previous session if it didn't close
 /// normally. Writes nothing: another copy may still be running (a second launch, or a copy that's
 /// just closing), so the marker is only claimed later with `claim`.

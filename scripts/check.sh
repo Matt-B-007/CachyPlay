@@ -93,9 +93,11 @@ check_tools() {
 
 # ---------- 2. The checks ----------
 
-# install.sh, uninstall.sh, get.sh and everything in scripts/ and tools/ that exists.
+# install.sh, uninstall.sh, get.sh and everything in scripts/ and tools/ that exists
+# (Python ones aside).
 shell_scripts() {
     for f in install.sh uninstall.sh get.sh scripts/* tools/*; do
+        case "$f" in *.py) continue ;; esac
         if [ -f "$f" ]; then
             printf '%s\n' "$f"
         fi
@@ -154,6 +156,44 @@ run_tests() {
     cargo test --workspace --locked || fail "a test failed (above)"
     step "Run all tests in another time zone (TZ=Asia/Tokyo; times must not depend on where the PC is)"
     TZ=Asia/Tokyo cargo test --workspace --locked || fail "a test failed in another time zone (above)"
+    run_tests_as_on_a_pc
+    run_tests_months_ahead
+}
+
+# The tests once more as a CachyOS PC in the US has it: Pacific time, proton-cachyos installed for
+# the whole PC, and none of this shell's own settings. Failures that only showed there used to
+# reach the upload.
+run_tests_as_on_a_pc() {
+    step "Run all tests as on a CachyOS PC (Pacific time, proton-cachyos installed, bare environment)"
+    tools="$PWD/target/system-tools/proton-cachyos-slr"
+    mkdir -p "$tools"
+    printf '"compatibilitytools"\n{\n "compat_tools"\n {\n  "proton-cachyos-slr"\n  {\n   "install_path" "."\n   "display_name" "proton-cachyos-slr"\n  }\n }\n}\n' >"$tools/compatibilitytool.vdf"
+    printf '1792000000 proton-cachyos-11.0-20261015-slr\n' >"$tools/version"
+    : >"$tools/proton"
+    # Only what cargo and the window's build need is passed on.
+    set -- "PATH=$PATH" "HOME=$HOME" "TZ=America/Los_Angeles" \
+        "CACHYPLAY_SYSTEM_TOOLS=$PWD/target/system-tools" \
+        "CACHYPLAY_TEST_OS_RELEASE=$CACHYPLAY_TEST_OS_RELEASE"
+    [ -z "${QMAKE:-}" ] || set -- "$@" "QMAKE=$QMAKE"
+    [ -z "${CARGO_HOME:-}" ] || set -- "$@" "CARGO_HOME=$CARGO_HOME"
+    [ -z "${RUSTUP_HOME:-}" ] || set -- "$@" "RUSTUP_HOME=$RUSTUP_HOME"
+    [ -z "${RUSTUP_TOOLCHAIN:-}" ] || set -- "$@" "RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN"
+    [ -z "${LD_LIBRARY_PATH:-}" ] || set -- "$@" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+    env -i "$@" cargo test --workspace --locked || fail "a test failed as on a CachyOS PC (above)"
+}
+
+# And with the date five months on: test data must not go out of date. Needs faketime (GitHub's
+# Ubuntu run has it); only the tests see the later date, not the compiler.
+run_tests_months_ahead() {
+    if ! have faketime; then
+        note "skipped the tests with a later date: faketime isn't installed (GitHub runs them)"
+        return 0
+    fi
+    step "Run the core tests with the date five months ahead (test data must not go out of date)"
+    # Skipped: it compares a file's time with the date, and the file's time isn't moved.
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="faketime -f +150d" \
+        cargo test --workspace --locked --lib --bins -- --skip settings_files_are_migrated_and_backed_up ||
+        fail "a test failed with a later date (above)"
 }
 
 check_licences() {

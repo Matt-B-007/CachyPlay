@@ -17,7 +17,8 @@ QQC2.ScrollView {
     readonly property var listed: { void App.rev; return Facts.gameById(App.selected) }
     readonly property var ins: { void App.rev; return Facts.insightsFor(App.selected) }
     readonly property bool ready: !!d && !!d.summary
-    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly) }
+    // A change waiting for this game is on its switch card, with the same button.
+    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly && !(b.id === "waiting" && ready && d.summary.waiting)) }
     readonly property var tabs: [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]]
 
     function nextTab(step) {

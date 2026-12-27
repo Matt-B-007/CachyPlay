@@ -33,8 +33,65 @@ pub(crate) fn install_proton_steps(tools: &[crate::compat::Tool]) -> Vec<String>
 /// Whether two Proton names mean the same build: Steam's internal name, the folder name in launch
 /// commands, or its friendly form ("GE-Proton11-12-x86_64" = "GE-Proton11-12").
 pub fn same_tool(a: &str, b: &str) -> bool {
-    let norm = |x: &str| crate::compat::friendly(x).to_ascii_lowercase();
-    norm(a) == norm(b)
+    crate::compat::canonical(a) == crate::compat::canonical(b)
+}
+
+/// How to get one of Valve's numbered Protons ("Proton 10.0"): Steam only lists the installed ones.
+pub(crate) fn install_valve_steps(name: &str) -> Vec<String> {
+    vec![
+        format!("In Steam's Library, open the filter next to the search box, tick Tools, search for \"{name}\", and press Install."),
+        "Once it's installed, open this page again: Switch appears here.".into(),
+    ]
+}
+
+/// The Proton generations this game failed on: generation → the different versions that failed. A
+/// generation that has run properly since its last failure isn't in here.
+pub(crate) fn failed_generations(ev: &Evidence) -> BTreeMap<u64, BTreeSet<String>> {
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    let mut out: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
+    for r in ev.runs(&all) {
+        let Some(tool) = r.session.tool.as_deref() else {
+            continue;
+        };
+        let build = ev.builds.at(tool, r.session.start);
+        let generation = crate::compat::generation_of(tool)
+            .or_else(|| crate::compat::generation_of(build?))
+            .or_else(|| {
+                crate::compat::generation(ev.tools.iter().find(|t| same_tool(&t.folder, tool))?)
+            });
+        let Some(g) = generation else { continue };
+        match r.outcome {
+            history::Outcome::Crashed => {
+                let version = format!(
+                    "{} {}",
+                    crate::compat::canonical(tool),
+                    build.unwrap_or_default()
+                );
+                out.entry(g).or_default().insert(version);
+            }
+            history::Outcome::Played => {
+                out.remove(&g);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The game's newest finished start ran properly, on a Proton it never failed on, after failing on
+/// others: this one works, so there's nothing to switch.
+pub(crate) fn settled_on_a_good_one(ev: &Evidence, crashed: &[(String, usize)]) -> bool {
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    ev.runs(&all)
+        .iter()
+        .rfind(|r| r.session.end.is_some())
+        .is_some_and(|r| {
+            r.outcome == history::Outcome::Played
+                && r.session.duration().is_some_and(|d| d.as_secs() >= 600)
+                && r.session.tool.as_deref().is_some_and(|t| {
+                    !crashed.is_empty() && !crashed.iter().any(|(c, _)| same_tool(c, t))
+                })
+        })
 }
 
 /// The Proton builds this game's GPU driver crashes happened on (folder names, with how many
@@ -232,6 +289,31 @@ pub(crate) fn compat_suggestion(
         });
     }
 
+    if settled_on_a_good_one(ev, &crashed) {
+        return None;
+    }
+    // Versions of one Proton generation share most of their code. After two of them failed, a
+    // third is a poor bet: a different generation comes first.
+    let failed_gens = failed_generations(ev);
+    let newest_failed = failed_gens.keys().max().copied();
+    let spent = |g: Option<u64>| {
+        g.is_some_and(|g| {
+            failed_gens
+                .get(&g)
+                .is_some_and(|versions| versions.len() >= 2)
+        })
+    };
+    let any_spent = failed_gens.values().any(|v| v.len() >= 2);
+    // Other players say newer Protons are worse for this game, and it failed on a newer one here.
+    let older: Option<crate::knownfixes::Known> = ev.known().into_iter().find(|k| {
+        let g = crate::compat::generation_of(&k.tool);
+        k.kind == "proton"
+            && k.newer_worse
+            && newest_failed > g
+            && g.is_some_and(|g| !failed_gens.contains_key(&g))
+    });
+    let is_older =
+        |t: &crate::compat::Tool| older.as_ref().is_some_and(|k| same_tool(&k.tool, &t.name));
     let used: Vec<&str> = tried.iter().map(|(f, _, _)| f.as_str()).collect();
     let crashed_names: Vec<String> = crashed
         .iter()
@@ -254,6 +336,9 @@ pub(crate) fn compat_suggestion(
             1
         } else if n == "proton_experimental" {
             2
+        } else if n == "proton_hotfix" {
+            // Valve's stopgap for a few games: not one to pick.
+            9
         } else {
             3
         }
@@ -262,6 +347,12 @@ pub(crate) fn compat_suggestion(
         .tools
         .iter()
         .filter(|t| !used.iter().any(|u| same_tool(u, &t.folder)))
+        .filter(|t| t.name != "proton_hotfix")
+        // Lutris can only use the Protons in Steam's compatibility tools folder.
+        .filter(|t| {
+            crate::launchers::store_of(&ev.app_id) != crate::launchers::Store::Lutris
+                || crate::compat::family(&t.name) != "valve"
+        })
         // Never the Proton the game already crashed on, or the one it's on now while failing.
         .filter(|t| crashed_with(t).is_none())
         .filter(|t| {
@@ -275,6 +366,9 @@ pub(crate) fn compat_suggestion(
     // 11-16) is the least likely to differ: it goes last.
     let sandwiched = |t: &crate::compat::Tool| {
         let fam = crate::compat::family(&t.name);
+        if fam == "valve" {
+            return false; // different generations, not builds of one
+        }
         let v = crate::compat::version_key(&t.name);
         let same: Vec<_> = crashed
             .iter()
@@ -296,13 +390,17 @@ pub(crate) fn compat_suggestion(
             .iter()
             .filter(|t| crate::compat::family(&t.name) == "ge-proton")
             .filter(|t| crate::compat::version_key(&t.name) > *v)
+            .filter(|_| older.is_none())
+            .filter(|t| !spent(crate::compat::generation(t)))
             .max_by_key(|t| crate::compat::version_key(&t.name))
             .map(|t| t.name.clone())
     });
     // Newest first within each family: GE-Proton11-12 before GE-Proton10-25.
     candidates.sort_by(|a, b| {
-        sandwiched(a)
-            .cmp(&sandwiched(b))
+        let last = |t| (!is_older(t), spent(crate::compat::generation(t)));
+        last(a)
+            .cmp(&last(b))
+            .then_with(|| sandwiched(a).cmp(&sandwiched(b)))
             .then_with(|| rank(a).cmp(&rank(b)))
             .then_with(|| {
                 crate::compat::version_key(&b.name).cmp(&crate::compat::version_key(&a.name))
@@ -315,7 +413,89 @@ pub(crate) fn compat_suggestion(
             candidates.insert(0, t);
         }
     }
+    // A different generation that isn't installed: Valve's own, the newest first.
+    let have_other = candidates.first().is_some_and(|t| {
+        // Its generation must be known: "a different one" is a claim.
+        let g = crate::compat::generation(t);
+        is_older(t) || (older.is_none() && g.is_some() && !spent(g))
+    });
+    let missing: Option<u64> = ((any_spent || older.is_some())
+        && !have_other
+        && crate::launchers::store_of(&ev.app_id) == crate::launchers::Store::Steam)
+        .then(|| {
+            older
+                .as_ref()
+                .and_then(|k| crate::compat::generation_of(&k.tool))
+                .or_else(|| {
+                    [10, 9].into_iter().find(|g| {
+                        !failed_gens.contains_key(g)
+                            && !ev
+                                .tools
+                                .iter()
+                                .any(|t| same_tool(&t.name, &format!("proton_{g}")))
+                    })
+                })
+        })
+        .flatten();
+    let versions = |g: u64| {
+        let mut names: Vec<String> = Vec::new();
+        for (f, _) in &crashed {
+            let same = ev
+                .tools
+                .iter()
+                .find(|t| same_tool(&t.folder, f))
+                .and_then(crate::compat::generation)
+                .or_else(|| crate::compat::generation_of(f));
+            if same == Some(g) {
+                names.push(tool_display(ev, f));
+            }
+        }
+        names.join(" and ")
+    };
+    let why_other = |why: &mut Vec<String>, shown: &str| {
+        for (g, v) in &failed_gens {
+            if v.len() >= 2 {
+                why.push(format!(
+                    "It failed on {} versions of Proton {g} ({}). They share most of their code, so another Proton {g} would likely do the same. {shown} is a different generation.",
+                    v.len(),
+                    versions(*g)
+                ));
+            }
+        }
+        if let Some(k) = &older {
+            why.push(format!(
+                "Other players: {} {}. {}",
+                k.counted(),
+                if k.n == 1 {
+                    "says the same"
+                } else {
+                    "say the same"
+                },
+                k.text
+            ));
+        }
+    };
+    if let Some(g) = missing {
+        let name = format!("Proton {g}.0");
+        why_other(&mut why, &name);
+        let mut steps = install_valve_steps(&name);
+        if !ev.on_compat_tool {
+            steps.push(manual(&name));
+        }
+        return Some(Suggestion {
+            id: "compat_tool".into(),
+            title: format!("Try Valve's {name} (a different Proton generation)"),
+            why,
+            steps,
+            priority: 2,
+            ..Default::default()
+        });
+    }
     if let Some(next) = candidates.first() {
+        let other_generation = (any_spent || older.is_some()) && have_other;
+        if other_generation {
+            why_other(&mut why, &next.display);
+        }
         let newer_ge_first = newer_ge.as_deref() == Some(next.name.as_str());
         if newer_ge_first {
             let older = ge_crashed
@@ -346,10 +526,11 @@ pub(crate) fn compat_suggestion(
         }
         // Crashes on Protons picked in Steam count too, not only CachyPlay's switches.
         let different = failed.len().max(crashed.len());
-        let long_shot = failed.len() >= 2 || crashed.len() >= 3;
+        // Failures in one generation only say nothing about the others.
+        let long_shot = (failed.len() >= 2 || crashed.len() >= 3) && failed_gens.len() != 1;
         if long_shot {
             why.push(format!(
-                "{different} different versions crashed the same way, so Proton probably isn't the cause. Still, it's quick to rule out."
+                "{different} different versions, from more than one Proton generation, crashed the same way, so Proton probably isn't the cause. Still, it's quick to rule out."
             ));
         } else if why.is_empty() {
             why.push("Some games only work with certain Proton versions.".into());
@@ -367,13 +548,15 @@ pub(crate) fn compat_suggestion(
                     "Try {} (newer than the GE-Proton it crashed on)",
                     next.display
                 )
+            } else if other_generation {
+                format!("Try {} (a different Proton generation)", next.display)
             } else {
                 format!("Try {} for this game", next.display)
             },
             why,
             steps: switch_steps(&next.display),
             // A newer GE-Proton after crashes on an older one is the first thing to try.
-            priority: if newer_ge_first {
+            priority: if newer_ge_first || other_generation {
                 2
             } else if long_shot {
                 55

@@ -44,6 +44,23 @@ pub fn drop_noise(text: &str) -> String {
         .join("\n")
 }
 
+static KERNEL_LOG: std::sync::Mutex<Option<(std::time::Instant, KernelLogs)>> =
+    std::sync::Mutex::new(None);
+
+/// [`kernel_logs`], read again now: for just after a game ended, when a copy from a few seconds
+/// ago could miss its crash.
+pub fn kernel_logs_now() -> KernelLogs {
+    if let Some((at, _)) = KERNEL_LOG
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        // Too old to reuse; the previous boot's part, which can't change, is kept.
+        *at = at.checked_sub(KERNEL_LOG_REUSE).unwrap_or(*at);
+    }
+    kernel_logs()
+}
+
 /// Kernel warnings from this boot and the previous one (in case a crash froze the PC and you
 /// restarted). `CACHYPLAY_KERNEL_LOG_FILE` replays a saved log instead (tests).
 pub fn kernel_logs() -> KernelLogs {
@@ -54,9 +71,7 @@ pub fn kernel_logs() -> KernelLogs {
         };
     }
     // One look serves every caller for a few seconds: a Library refresh asks for it once per game.
-    static CACHE: std::sync::Mutex<Option<(std::time::Instant, KernelLogs)>> =
-        std::sync::Mutex::new(None);
-    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = KERNEL_LOG.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, logs)) = cache.as_ref() {
         if at.elapsed() < KERNEL_LOG_REUSE {
             return logs.clone();

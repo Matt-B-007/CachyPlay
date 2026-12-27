@@ -108,6 +108,18 @@ Rectangle {
                     }
                 }
             }
+            // A search left in the box hides games: say how many, and clear it from here.
+            ColumnLayout {
+                id: hiddenGames
+                readonly property int all: { void App.rev; return Facts.games().length }
+                readonly property int found: { void App.rev; return Facts.games().filter(Facts.matches).length }
+                visible: !!App.query && found < all
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                spacing: Kirigami.Units.smallSpacing
+                Para { muted: true; small: true; say: hiddenGames.found + " of " + Words.plural(hiddenGames.all, "game") + " shown" }
+                NavLink { text: "Show all"; run: () => App.ui.clearSearch() }
+            }
             Para {
                 visible: Facts.games().filter(Facts.matches).length === 0
                 Layout.margins: Kirigami.Units.largeSpacing

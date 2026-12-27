@@ -168,6 +168,9 @@ fn main() {
         std::env::set_var("CACHYPLAY_WINDOW", "NotCachyOS.qml");
         std::process::exit(qtapp::ffi::run_window());
     }
+    if let Some(id) = game_argument(&std::env::args().collect::<Vec<_>>()) {
+        let _ = OPEN_GAME.set(id);
+    }
     // A second start brings the open window to the front instead.
     if !checking && single::hand_over() {
         return;

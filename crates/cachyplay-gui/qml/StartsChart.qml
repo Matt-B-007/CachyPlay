@@ -130,6 +130,7 @@ Card {
         font.pointSize: Kirigami.Theme.smallFont.pointSize
         color: Colors.text
         text: [[Colors.good, "Ran fine", true, 1], [Colors.bad, "Crashed", true, 1],
+               [Colors.muted, "Cause unknown", card.runs.some(r => r.outcome === "unsure"), 1],
                [Colors.warn, "Closed early", card.runs.some(r => r.outcome === "short" || r.outcome === "didnt_start"), 1],
                [Colors.good, "CachyPlay off", card.runs.some(r => !r.through_cachyplay), 0.45],
                [Colors.accent, "Fix or game update", card.marks.some(m => m.m.what !== "driver"), 1],

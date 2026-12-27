@@ -675,7 +675,7 @@ fn timeline_reads_like_a_story() {
         texts[0],
         "Didn't start (closed after 0 s) | too short to count (needs 18 min)"
     );
-    assert_eq!(texts[1], "Ran fine · 25 min | ✓ clean run 1 of 3");
+    assert_eq!(texts[1], "No crash seen · 25 min | ✓ clean run 1 of 3");
     assert_eq!(texts[2], "-- Turned on: Start in Direct3D 12");
     assert_eq!(texts[3], "Graphics crash after 9 min | ");
     assert_eq!(
@@ -963,4 +963,140 @@ fn a_fix_and_a_proton_change_before_one_start_are_both_named() {
         "{}",
         p.headline
     );
+}
+
+fn say(ev: &mut Evidence, start: &str, kind: &str) {
+    ev.notes.notes.insert(
+        crate::notes::key(t(start)),
+        crate::notes::RunNote {
+            kind: kind.into(),
+            ..Default::default()
+        },
+    );
+}
+fn texts(ev: &Evidence) -> Vec<String> {
+    timeline(ev, t(NOW), 10)
+        .iter()
+        .filter_map(|i| match i {
+            Item::Run(r) => Some(format!(
+                "{} | {}",
+                r.text,
+                r.counts.clone().unwrap_or_default()
+            )),
+            Item::Event { .. } => None,
+        })
+        .collect()
+}
+
+/// A frozen picture often leaves nothing in the driver's log: the player's word decides.
+#[test]
+fn a_frozen_picture_counts_as_a_crash_and_silence_isnt_a_clean_run() {
+    let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
+    ev.sessions.push(session("2026-11-25 20:00:00", 25));
+    // Nothing said, nothing in the log: asked about, and (with no freeze known) counted.
+    let p = progress(&ev, t(NOW));
+    let ask = p.ask.expect("a long start is asked about");
+    assert!(ask.long);
+    assert_eq!(p.clean_runs, 1);
+    // It froze: a bad start, however long it ran.
+    say(&mut ev, "2026-11-25 20:00:00", "froze");
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.clean_runs, 0);
+    assert_eq!(p.stage, Stage::NotWorking);
+    assert!(p.ask.is_none(), "answered already");
+    assert_eq!(texts(&ev)[0], "Picture froze · 25 min | ");
+    // From then on a start counts only once the player says it ran fine.
+    ev.sessions.push(session("2026-11-25 20:30:00", 55));
+    assert_eq!(progress(&ev, t(NOW)).clean_runs, 0);
+    assert_eq!(
+        texts(&ev)[0],
+        "Ended after 55 min, cause unknown | did it run fine? answer to count it"
+    );
+    say(&mut ev, "2026-11-25 20:30:00", "fine");
+    assert_eq!(progress(&ev, t(NOW)).clean_runs, 1);
+    assert_eq!(texts(&ev)[0], "Ran fine · 55 min | ✓ clean run 1 of 3");
+}
+
+/// proton-cachyos keeps its folder's name when it's updated: each start still names its build, and
+/// the update shows between them.
+#[test]
+fn each_start_names_its_proton_build_and_updates_show() {
+    let mut a = session("2026-11-25 10:00:00", 25);
+    let mut b = session("2026-11-25 20:00:00", 4);
+    for s in [&mut a, &mut b] {
+        s.tool = Some("proton-cachyos-slr".into());
+    }
+    let builds = serde_json::from_str(
+        r#"{"tools":{"proton-cachyos-slr":[
+            {"build":"proton-cachyos-11.0-20260925-slr","since":"2026-10-01T09:00:00"},
+            {"build":"proton-cachyos-11.0-20261015-slr","since":"2026-11-25T18:00:00"}]}}"#,
+    )
+    .unwrap();
+    let ev = Evidence {
+        app_id: a.app_id.clone(),
+        sessions: vec![a, b],
+        builds,
+        ..Default::default()
+    };
+    let got: Vec<String> = timeline(&ev, t(NOW), 10)
+        .iter()
+        .map(|i| match i {
+            Item::Run(r) => r.tool.clone().unwrap(),
+            Item::Event { text, .. } => text.clone(),
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "proton-cachyos-slr (11.0-20261015)",
+            "proton-cachyos-slr updated: proton-cachyos-11.0-20260925-slr → proton-cachyos-11.0-20261015-slr",
+            "proton-cachyos-slr (11.0-20260925)",
+        ]
+    );
+}
+
+/// A game that has never had trouble isn't asked about, and still "ran fine".
+#[test]
+fn a_game_without_trouble_is_left_in_peace() {
+    let ev = Evidence {
+        app_id: "1".into(),
+        sessions: vec![session("2026-11-25 20:00:00", 25)],
+        ..Default::default()
+    };
+    assert!(progress(&ev, t(NOW)).ask.is_none());
+    assert_eq!(texts(&ev), ["Ran fine · 25 min | "]);
+}
+
+/// Proton 10 chosen in Steam after freezes on another: a start nobody answered for isn't a clean
+/// run there either, in the count or in the list.
+#[test]
+fn a_proton_chosen_in_steam_isnt_confirmed_by_silence() {
+    let on = |start: &str, mins: i64, tool: &str| Session {
+        tool: Some(tool.into()),
+        ..session(start, mins)
+    };
+    let first = on("2026-11-24 20:00:00", 25, "GE-Proton11-12");
+    let mut ev = Evidence {
+        app_id: first.app_id.clone(),
+        sessions: vec![
+            first,
+            on("2026-11-25 20:00:00", 50, "Proton 10.0"),
+            on("2026-11-25 22:00:00", 50, "Proton 10.0"),
+            on("2026-11-26 09:00:00", 50, "Proton 10.0"),
+        ],
+        ..Default::default()
+    };
+    say(&mut ev, "2026-11-24 20:00:00", "froze");
+    let p = progress(&ev, t(NOW));
+    assert_eq!((p.stage, p.clean_runs), (Stage::SeemsToWork, 0));
+    assert!(p.ask.is_some_and(|a| a.long));
+    for start in [
+        "2026-11-25 20:00:00",
+        "2026-11-25 22:00:00",
+        "2026-11-26 09:00:00",
+    ] {
+        say(&mut ev, start, "fine");
+    }
+    let p = progress(&ev, t(NOW));
+    assert_eq!((p.stage, p.clean_runs), (Stage::WorksWithFix, 3));
 }

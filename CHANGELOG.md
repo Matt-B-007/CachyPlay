@@ -2,6 +2,77 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.58]
+
+Built from what the Halo Infinite freezes showed: CachyPlay sees more of what goes wrong, tries
+Protons in a better order, and says what it doesn't know.
+
+### Fixed
+- **Crashes are saved even when CachyPlay is off for the game.** Since beta.50 they were only
+  written down after starts through CachyPlay, and the kernel's log forgets after two restarts.
+- **A crash notice for every graphics driver crash**, however the game exited (Halo exited
+  "normally"), with CachyPlay on or off for the game while its window or tray is running, and for
+  games started through CachyPlay even when it isn't.
+- **"Ran fine" is no longer said when nobody knows.** In a game that froze lately, a start you
+  didn't answer for reads "Ended after 50 min, cause unknown", isn't counted as a clean run and
+  can't confirm a fix. In a game with recent crashes it reads "No crash seen".
+
+### Added: freezes
+- **"Picture froze, sound kept going"** as an answer to What happened?. It counts as a crash.
+- **CachyPlay asks how longer starts ended** for a game with recent trouble, not only short ones.
+- **"It's frozen: close it"** on a running Steam game's page: asks first, ends the game, and writes
+  down that it froze.
+
+### Added: Proton
+- **Valve's own Protons (11.0, 10.0, 9.0, …)** are seen with their exact version, can be switched
+  to, and when one is missing CachyPlay says how to install it from Steam.
+- **A different Proton generation comes before a third version of the same one**, and before
+  "Proton probably isn't the cause". Once the game runs well on one, no switch is suggested.
+- **What other players found**, on the Fixes tab: a short list for 129 games counted from
+  ProtonDB's public reports, with how many and when. It ships with CachyPlay; nothing is looked up
+  online, and what happens on your PC counts for more. For Halo Infinite it puts Proton 10.0 ahead
+  of a newer GE-Proton.
+- **One-click, marked as a long shot: turn off NVIDIA's generated commands**, and settings other
+  players use for the same game. All can be undone.
+- **Set now, ran last, exact build**: "Set to: Proton 10.0-4 · Last start: proton-cachyos-slr
+  (11.0-20261015)". History names the build of each start and shows Proton updates between them.
+  Builds are known from when each Proton arrived on this PC onward.
+- **The RTX 50 advice is dated**, names the drivers it was checked against and yours, and says so
+  once it's four months old.
+
+### Added: bug reports
+- **Protons: set, ran on and tried**: how the game did on each exact build, and which generations
+  were never tried.
+- **What other players found**, with where each stands on this PC.
+- **What CachyPlay couldn't check**: the gaps, so silence isn't read as "fine".
+- Every installed Proton is listed with its build.
+
+### Changed (screens)
+- A game's page: the header no longer repeats the next step while the card below it shows it, and
+  its "Turn on CachyPlay" button is gone (the switch next to it does that).
+- What's ruled out and the comparison with other games moved to the Fixes tab. "Up next" is gone:
+  the Fixes tab lists the same suggestions in the same order, and **Everything to try** opens it.
+- Setup is grouped under three headings: This game's settings, Recording and display, Files and
+  backups. "Delete old copies" is red.
+- Settings: PC check and everything after it are under **More settings**.
+- Notices: what stops games comes first, news last. A change waiting for the open game isn't also a
+  banner; its switch card has the same button.
+- A search says how many games it hides, with **Show all**.
+- The tour's third step points at the game's status line when there's no "what happened" card.
+- The "made for CachyOS" screen has an **Uninstall** button (it asks first).
+
+### Changed (libraries)
+- **The tray icon and crash notices use zbus 6.9 and ksni 0.4.** zbus before 6.9 has a problem
+  published on 26 December (RUSTSEC-2026-0724: another program on the PC could cut CachyPlay off
+  from the desktop's message bus). It also needs 25 fewer libraries.
+
+### Checks
+- `scripts/check.sh` runs the tests two more ways: as on a CachyOS PC in the US (Pacific time,
+  proton-cachyos installed for the whole PC, a bare environment), and, where faketime is
+  installed (GitHub), with the date five months ahead.
+- The demo games include one that freezes; the window check opens it, its fixes, a running game and
+  the question before closing it.
+
 ## [0.1.0-beta.57]
 
 A fix for tests only; the app is the same as beta.56.

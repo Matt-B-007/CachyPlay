@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the player said about a start: "What happened?" (ran fine, stutter, graphics glitches,
-//! crashed, network lag) and whether it was online. Stored per game, keyed by the start time.
+//! crashed, froze, network lag) and whether it was online. Stored per game, keyed by the start time.
 
 use crate::manage::{read_json, write_json};
 use crate::paths::Paths;
@@ -15,6 +15,7 @@ pub const KINDS: &[&str] = &[
     "stutter",
     "glitches",
     "crash",
+    "froze",
     "network",
     "quit",
 ];
@@ -44,8 +45,12 @@ impl RunNote {
     pub fn graphics_problem(&self) -> bool {
         matches!(
             self.kind.as_str(),
-            "stutter" | "glitches" | "crash" | "black_screen"
+            "stutter" | "glitches" | "crash" | "froze" | "black_screen"
         )
+    }
+    /// The game stopped working in this start: it crashed, froze or never showed a picture.
+    pub fn stopped(&self) -> bool {
+        matches!(self.kind.as_str(), "crash" | "froze" | "black_screen")
     }
     pub fn describe(&self) -> Option<&'static str> {
         Some(match self.kind.as_str() {
@@ -54,6 +59,7 @@ impl RunNote {
             "stutter" => "You said it stuttered",
             "glitches" => "You said the graphics glitched",
             "crash" => "You said it crashed",
+            "froze" => "You said the picture froze",
             "network" => "You said it was network lag",
             "quit" => "You said you closed it yourself",
             _ => return None,

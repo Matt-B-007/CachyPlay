@@ -8,6 +8,22 @@ pub(super) static NEW_INSTALL: AtomicBool = AtomicBool::new(false);
 /// Set once at start: the version used before this one, if CachyPlay was just updated.
 pub(super) static UPDATED_FROM: OnceLock<Option<String>> = OnceLock::new();
 
+/// `--game <AppID>`: the game's page to open (the crash notice's "Open the game").
+pub(super) static OPEN_GAME: OnceLock<String> = OnceLock::new();
+
+/// The game after `--game`, if it looks like an AppID ("1240440", "heroic-Sugar").
+pub(super) fn game_argument(args: &[String]) -> Option<String> {
+    let i = args.iter().position(|a| a == "--game")?;
+    args.get(i + 1)
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .cloned()
+}
+
 pub(super) fn app_info() -> serde_json::Value {
     serde_json::json!({
         "new_install": NEW_INSTALL.load(Ordering::Relaxed),
@@ -18,6 +34,7 @@ pub(super) fn app_info() -> serde_json::Value {
         // The window writes times the way the core does: 12- or 24-hour from the system's language.
         "hour12": cachyplay_core::clock::uses_12_hour(),
         "window_check": WINDOW_CHECK.load(Ordering::Relaxed),
+        "open_game": OPEN_GAME.get(),
         "system": {
             "cachyos": SYSTEM.cachyos,
             "name": SYSTEM.name,

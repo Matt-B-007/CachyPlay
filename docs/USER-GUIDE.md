@@ -72,6 +72,14 @@ outside CachyPlay (removed a texture pack, changed a driver option, a BIOS setti
 **Changed something yourself?** at the bottom of History: it shows in the list with CachyPlay's
 own changes and in bug reports, so later starts are read with it in mind.
 
+### When the picture freezes
+
+If the picture stops and the sound keeps going, open CachyPlay (Alt+Tab, or another desktop) and
+press **It's frozen: close it** on the game's page. It asks first, because unsaved progress is
+lost, then ends the game and writes the freeze down. If you closed it another way, pick **Picture
+froze, sound kept going** under What happened?. A freeze can leave nothing in any log, so in a game
+that froze, only starts you say ran fine count as clean runs.
+
 ## When a game stutters
 
 On the Overview, **Record next start** records the next time you play. Nothing shows on screen.
@@ -257,6 +265,12 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
   **Dismiss** hides that release until the next one. Games that work stay on their Proton. When
   you install it (with ProtonUp-Qt), the notice goes within a few seconds, without restarting
   CachyPlay.
+
+**Valve's Proton 10.0 or 9.0:** Steam only offers the ones that are installed. In Steam's Library,
+open the filter next to the search box, tick Tools, search for "Proton 10.0" and press Install.
+
+**What other players found** (Fixes tab) is a short list that comes with CachyPlay, counted from
+ProtonDB's public reports (Open Database License). Nothing is looked up online for it.
 
 ## Steam compatibility tool (experimental)
 

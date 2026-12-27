@@ -162,6 +162,7 @@ pub(super) fn credit(
     range: Option<(i64, i64)>,
     now: DateTime,
 ) -> Option<Credit> {
+    let froze = froze_lately(ev, now);
     let bad: Vec<&Start> = all
         .iter()
         .filter(|s| s.session.start > now - crate::clock::days(LOOKBACK_DAYS) && s.bad())
@@ -179,6 +180,7 @@ pub(super) fn credit(
             s.session.start > last_bad
                 && s.session.end.is_some()
                 && !s.bad()
+                && !needs_answer(s, froze)
                 && s.secs().unwrap_or(0) >= past
         })
         .collect();

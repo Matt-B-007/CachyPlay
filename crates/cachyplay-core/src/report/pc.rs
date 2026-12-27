@@ -9,7 +9,9 @@ use crate::paths::Paths;
 fn tool_name(tools: &[crate::compat::Tool], name: &str) -> String {
     tools
         .iter()
-        .find(|t| t.name == name || t.folder == name)
+        .find(|t| {
+            crate::advice::same_tool(&t.name, name) || crate::advice::same_tool(&t.folder, name)
+        })
         .map(|t| t.display.clone())
         .unwrap_or_else(|| crate::compat::friendly(name))
 }
@@ -40,7 +42,15 @@ pub fn pc_section(paths: &Paths, ctx: Option<&Ctx>) -> String {
     let settings = crate::update::Settings::load_read_only(paths);
     if let Some(c) = ctx {
         let tools = crate::compat::installed(&c.steam.root, &c.steam.library_folders());
-        let names: Vec<String> = tools.iter().map(|t| t.display.clone()).collect();
+        let names: Vec<String> = tools
+            .iter()
+            .map(|t| match crate::protonbuilds::build_of(&t.path) {
+                Some(b) if !t.display.contains(&b) && !b.contains(&t.display) => {
+                    format!("{} (build {b})", t.display)
+                }
+                _ => t.display.clone(),
+            })
+            .collect();
         s.push_str(&format!(
             "- Protons installed: {}\n",
             if names.is_empty() {

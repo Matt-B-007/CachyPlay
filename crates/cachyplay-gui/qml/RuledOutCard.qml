@@ -23,5 +23,5 @@ Card {
         spacing: Kirigami.Units.smallSpacing
         Repeater { model: App.keep(parent, "RuledOutCard.qml:23", card.names); Pill { required property var modelData; text: modelData } }
     }
-    NavLink { text: "Each one can be tried again on the Fixes tab"; run: () => { App.tab = "fixes"; App.touch() } }
+    Para { muted: true; small: true; say: "Tried, and it crashed anyway. Each one can be tried again from its suggestion above." }
 }

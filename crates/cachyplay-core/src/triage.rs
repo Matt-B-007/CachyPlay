@@ -563,6 +563,71 @@ pub fn extra_rules(ev: &Evidence, out: &mut Vec<Suggestion>, root: &Root) {
         });
     }
 
+    // NVIDIA's generated commands: VKD3D-Proton uses them for some Direct3D 12 games. The evidence
+    // is thin and mixed, so it says so, and it comes after trying another Proton generation.
+    let known = ev.known();
+    let hangs = nvidia_hangs > 0 || (ev.froze() && ev.nvidia());
+    if hangs && ev.uses_proton && layer.as_deref() != Some("dxvk") {
+        let id = crate::fixes::NVIDIA_GENERATED_COMMANDS;
+        let said = known.iter().find(|k| k.id() == id);
+        let (name, value) = crate::fixes::NVIDIA_GENERATED_COMMANDS_SETTING
+            .split_once('=')
+            .unwrap_or_default();
+        out.push(Suggestion {
+            id: id.into(),
+            title: "Turn off NVIDIA's generated commands for this game".into(),
+            why: vec![
+                "Proton's Direct3D 12 layer (VKD3D-Proton) uses an NVIDIA feature called device generated commands. This turns off its compute part, for this game only.".into(),
+                match said {
+                    Some(k) => format!("Other players: {}. {}", k.counted(), k.text),
+                    None => "Nobody has reported that it helps this game. In Halo Infinite one player says it stopped freezing, and another that it caused it.".into(),
+                },
+            ],
+            fix: Some(fix(
+                id,
+                crate::fixes::plain_label(id).unwrap_or_default(),
+                &[(name, value)],
+                false,
+            )),
+            status: status(id),
+            priority: if said.is_some() { 24 } else { 45 },
+            confidence: Confidence::Unsure,
+            ..Default::default()
+        });
+    }
+
+    // What other players of this game set, when it has trouble here: low down, one click, undoable.
+    if (!mine.is_empty() || ev.froze()) && ev.uses_proton {
+        let settings = known
+            .iter()
+            .filter(|k| k.kind == "setting" && k.id() != crate::fixes::NVIDIA_GENERATED_COMMANDS)
+            // Already in the player's own launch options.
+            .filter(|k| !ev.user_options.contains(&k.set));
+        for (k, priority) in settings.zip(46u8..) {
+            let Some(pair) = k.pair() else { continue };
+            let id = k.id();
+            out.push(Suggestion {
+                title: crate::knownfixes::what_it_does(&k.set)
+                    .unwrap_or("Set a launch setting")
+                    .into(),
+                why: vec![
+                    format!(
+                        "Other players who say the game works start it with {} ({}).",
+                        k.set,
+                        k.counted()
+                    ),
+                    "That says they use it, not that it fixed a crash like yours.".into(),
+                ],
+                fix: Some(fix(&id, &k.set, &[pair], false)),
+                status: status(&id),
+                priority,
+                confidence: Confidence::Unsure,
+                id,
+                ..Default::default()
+            });
+        }
+    }
+
     // Heat stutter in the recordings: cap the frame rate a little under what the game averages, so
     // the GPU runs cooler and stops slowing down. Likely once two recordings agree.
     if let Some(last) = ev.performance.last() {

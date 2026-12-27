@@ -34,10 +34,13 @@ const ACCOUNT: &str = "22202";
 const H: &str = "1240440";
 const M: &str = "5335510";
 const C: &str = "1091500";
+/// Freezes with the sound still going; not set up in CachyPlay.
+const F: &str = "7770010";
+const PROTON_10: &str = "'~/.local/share/Steam/steamapps/common/Proton 10.0'/proton";
 const PROTON: &str = "'~/.local/share/Steam/steamapps/common/Proton - Experimental'/proton";
 const GE: &str = "'~/.local/share/Steam/compatibilitytools.d/GE-Proton11-12-x86_64'/proton";
 
-const GAMES: [(&str, &str, (u8, u8, u8)); 9] = [
+const GAMES: [(&str, &str, (u8, u8, u8)); 10] = [
     ("1240440", "Halo Infinite", (18, 50, 74)),
     ("5335510", "Moon Sweepers", (42, 30, 58)),
     ("1091500", "Cyberpunk 2077", (58, 30, 38)),
@@ -47,6 +50,7 @@ const GAMES: [(&str, &str, (u8, u8, u8)); 9] = [
     ("1145360", "Hades", (50, 18, 22)),
     ("292030", "The Witcher 3", (30, 40, 34)),
     ("413150", "Stardew Valley", (34, 52, 30)),
+    (F, "Harbor Lights", (24, 44, 62)),
 ];
 
 /// One start: game, when, how long (None while running), Proton, extra arguments.
@@ -300,6 +304,28 @@ fn starts(d: &mut Demo) {
         let t = d.day(day, "21:00");
         d.start("1245620", t, Some(mins * 60), Extra::default());
     }
+
+    // Harbor Lights: froze, crashed, froze, and then nobody said how the last start ended.
+    for (day, tool, secs, crash_after, note) in [
+        (4, GE, 1500, None, Some("froze")),
+        (3, GE, 420, Some(415), None),
+        (2, GE, 900, None, Some("froze")),
+    ] {
+        let t = d.day(day, "19:45");
+        let x = Extra {
+            tool: Some(tool),
+            crash_after,
+            note,
+            ..Default::default()
+        };
+        d.start(F, t, Some(secs), x);
+    }
+    let t = d.ago(0, 5, 0);
+    let x = Extra {
+        tool: Some(PROTON_10),
+        ..Default::default()
+    };
+    d.start(F, t, Some(50 * 60), x);
 }
 
 /// A small seeded random number generator (the recordings only need to look the same each run).
@@ -514,6 +540,17 @@ fn main() {
         "",
     );
     fs::create_dir_all(steam.join("steamapps/common/Cyberpunk 2077/archive/pc/content")).unwrap();
+    for (folder, version) in [
+        ("Proton 10.0", "1756993463 proton-10.0-4\n"),
+        (
+            "Proton - Experimental",
+            "1761000000 experimental-11.0-20261120\n",
+        ),
+    ] {
+        let dir = steam.join("steamapps/common").join(folder);
+        write(&dir.join("proton"), "");
+        write(&dir.join("version"), version);
+    }
     write(
         &steam.join("compatibilitytools.d/GE-Proton11-12-x86_64/compatibilitytool.vdf"),
         "\"compatibilitytools\"\n{\n \"compat_tools\"\n {\n  \"GE-Proton11-12\"\n  {\n   \"install_path\" \".\"\n   \"display_name\" \"GE-Proton11-12\"\n   \"from_oslist\" \"windows\"\n   \"to_oslist\" \"linux\"\n  }\n }\n}\n",

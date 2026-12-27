@@ -17,6 +17,8 @@ QtObject {
     property bool hour12: false
     property var detail: null
     property string selected: ""
+    // A game to open once the list is loaded (from a crash notice's button).
+    property string openFirst: ""
     property string tab: "overview"
     property string query: ""
     property bool busy: false
@@ -123,6 +125,10 @@ QtObject {
             }
             if (selected && !o.games.some(g => g.app_id === selected)) { selected = ""; detail = null }
             touch()
+            // Opened from a crash notice: that game's page, once.
+            const wanted = openFirst
+            openFirst = ""
+            if (wanted && o.games.some(g => g.app_id === wanted)) return openGame(wanted)
             if (selected) return showGame(selected, true)
         })
     }
@@ -326,6 +332,18 @@ QtObject {
     }
 
     function cancelWaiting(appId) { return call("cancel_waiting", { app_id: appId }).catch(fail).then(() => load()) }
+    /* "It's frozen: close it": asks first, because unsaved progress is lost. */
+    function closeFrozen(appId, name) {
+        return ui.confirm("Close " + name + "?",
+            "Unsaved progress is lost. CachyPlay ends the game and writes down that it froze, so this start counts as a crash. Steam keeps running.",
+            "Close it").then(function (ok) {
+            if (!ok) return
+            busy = true
+            touch()
+            return call("close_frozen", { app_id: appId }).then(m => toast(m, "success"), fail)
+                .then(function () { busy = false; return afterChange(appId) })
+        })
+    }
     function closeSteam() { return call("close_steam").then(m => toast(m), fail) }
     function openSteam() { return call("open_steam").then(m => toast(m), fail) }
 
@@ -567,6 +585,7 @@ QtObject {
     function start() {
         loadAppSettings()
         try { info = now("app_info") } catch (e) { info = {} }
+        openFirst = info.open_game || ""
         hour12 = !!info.hour12
         try { lastCrash = now("last_crash") } catch (e) { lastCrash = null }
         call("live_status").then(function (l) { live = l; touch() }).catch(function () {})

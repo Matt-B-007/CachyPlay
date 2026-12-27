@@ -85,6 +85,11 @@ QtObject {
                   actions: [{ label: "What's new", run: function () { App.openUrl(ge.url) } }] })
         }
         const dismissed = o.dismissed || {}
+        // What stops games first, what's merely waiting next, news last. (Sorting keeps the order
+        // of equals.)
+        const rank = b => b.id === "no-steam" ? 0 : b.id.startsWith("missing:") ? 1 : b.id === "driver-crashes" ? 2
+                        : b.kind === "bad" ? 3 : b.kind === "warn" ? 4 : b.id === "install" ? 5 : 6
+        out.sort((a, b) => rank(a) - rank(b))
         const shown = out.filter(b => !b.id || dismissed[b.id] !== b.key)
         App.hiddenNotices = out.length - shown.length
         return shown

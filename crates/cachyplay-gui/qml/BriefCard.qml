@@ -80,6 +80,7 @@ Card {
                     enabled: !App.busy
                     run: () => App.fixIt(brief.s.app_id)
                 }
+                CButton { text: "Everything to try"; tip: "All suggestions, most likely first, and what's ruled out"; run: () => { App.tab = "fixes"; App.touch() } }
                 CButton { text: "Report a problem"; tip: "Save a bug report for this game"; run: () => App.ui.openReport({ appId: brief.s.app_id }) }
             }
             Para {

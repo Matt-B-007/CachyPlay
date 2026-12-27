@@ -27,6 +27,7 @@ mod redact;
 mod system;
 #[cfg(test)]
 mod tests;
+mod tried;
 
 pub use pc::*;
 pub use redact::*;
@@ -345,6 +346,17 @@ pub fn create_with(
     };
     // The driver's own messages around this game's crashes (all crashes for a general report).
     let (window, crash_times) = crash_window_for(&i);
+    // How this game did on each Proton, what other players found, and the gaps in this report.
+    let ev = match (game, ctx) {
+        (Some(g), Some(c)) => Some(crate::advice::gather(c, g, &logs)),
+        _ => None,
+    };
+    let mut s = s;
+    if let (Some(ev), Some(c)) = (&ev, ctx) {
+        s.push_str(&tried::protons_section(c, ev));
+        s.push_str(&tried::players_section(ev));
+    }
+    s.push_str(&tried::unchecked_section(&i, ev.as_ref()));
     let s = format!("{s}{}{}", d.detail, details::crash_window_section(&window));
     files.push(("00-summary.md".into(), crate::possessives(&s)));
     // A short section for each place the report may go.

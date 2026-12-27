@@ -67,7 +67,7 @@ commands!(
         compat_tool_state(), set_compat_tool(on: bool), install_update(to_stable: Option<bool>),
         roll_back(), game_insights(app_id: String), fix_it(app_id: String),
         set_verdict(app_id: String, id: String, worked: bool), pc_check(), delete_proton_logs(),
-        self_test(), reset_prefix(app_id: String), undo_prefix_reset(app_id: String),
+        self_test(), close_frozen(app_id: String), reset_prefix(app_id: String), undo_prefix_reset(app_id: String),
         delete_kept_prefixes(app_id: String), protondb_rating(app_id: String), app_settings(),
         set_app_setting(key: String, value: Value), open_url(url: String),
         apply_fix(app_id: String, id: String), game_settings_all(), export_settings(),

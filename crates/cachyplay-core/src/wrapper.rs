@@ -374,6 +374,17 @@ pub fn settle_now(paths: &Paths, app_id: &str) {
     }
 }
 
+/// [`settle_now`] for a start through CachyPlay that just ended, then the crash notice when
+/// CachyPlay's window isn't open to send it (see crashnotice.rs).
+pub fn after_start(paths: &Paths, app_id: &str) {
+    settle_now(paths, app_id);
+    if let Ok(ctx) = crate::manage::Ctx::new(paths.clone()) {
+        if let Some(g) = ctx.steam.find_game(app_id) {
+            crate::crashnotice::after_start(&ctx, &g);
+        }
+    }
+}
+
 pub fn run(paths: &Paths, command: Vec<OsString>) -> i32 {
     if command.is_empty() {
         eprintln!("cachyplay run: no command given (expected `cachyplay run -- %command%`)");

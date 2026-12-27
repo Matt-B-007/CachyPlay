@@ -5,8 +5,9 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The Setup tab: settings to try, what CachyPlay changes, the graphics card, OBS, Gamescope,
-// save backups, keeping settings without CachyPlay, your own tweaks and the Windows files.
+// The Setup tab, under three headings: this game's settings (to try, what CachyPlay changes, your
+// own tweaks, the graphics card, keeping them without CachyPlay), recording and display (OBS,
+// Gamescope, Vulkan add-ons), and files and backups (saves, the Windows files).
 ColumnLayout {
     id: tab
     property var d: null
@@ -16,6 +17,8 @@ ColumnLayout {
     readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     readonly property bool queue: { void App.rev; return Facts.canQueueNow() }
     spacing: Kirigami.Units.gridUnit
+
+    Kirigami.Heading { text: "This game's settings"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
     // Try these settings, without touching Steam's launch options.
     Card {
@@ -40,24 +43,6 @@ ColumnLayout {
     }
 
     AppliedCard { d: tab.d; ins: tab.ins }
-
-    // Vulkan add-ons that load into every game.
-    Card {
-        id: addons
-        readonly property var extra: tab.ins ? (tab.ins.layers || []).filter(l => !l.trusted) : []
-        visible: extra.length > 0
-        title: "Vulkan add-ons on this PC"
-        Para { muted: true; say: "Extra programs that can load into games. Only active ones affect games; \"Graphics add-ons off\" is only offered when one is active." }
-        Repeater {
-            model: App.keep(parent, "SetupTab.qml:52", addons.extra)
-            RowLayout {
-                required property var modelData
-                Layout.fillWidth: true
-                Para { say: modelData.name + " — " + modelData.what }
-                QQC2.Label { text: modelData.active ? "Active: loads into every game" : "Installed, not active"; color: modelData.active ? Colors.warn : Colors.muted }
-            }
-        }
-    }
 
     // What CachyPlay changes (or would change), next to the stock setting.
     Card {
@@ -99,6 +84,18 @@ ColumnLayout {
             say: tab.d.fix && tab.d.fix.notes ? tab.d.fix.notes + tab.runtimeNote() : ""
         }
     }
+
+    // Your own tweaks.
+    Card {
+        id: tweaks
+        readonly property var bits: (tab.d.user_options.trim() ? ["Launch options: " + tab.d.user_options] : []).concat(tab.d.tweaks)
+        visible: bits.length > 0 || !!tab.d.edited_since
+        title: "Your own tweaks"
+        Para { muted: true; say: "CachyPlay keeps these and works around them." }
+        Repeater { model: App.keep(parent, "SetupTab.qml:213", tweaks.bits); Para { required property var modelData; say: "• " + modelData } }
+        Para { visible: !!tab.d.edited_since; say: "You edited this game's launch options in Steam after CachyPlay did. Turning CachyPlay off keeps your edits." }
+    }
+
     // Use the graphics card (laptops with two graphics chips).
     Card {
         id: gpu
@@ -127,6 +124,25 @@ ColumnLayout {
                 : "On. CachyPlay checks which chip the game uses the next time it runs."
         }
     }
+
+    // Keep these settings without CachyPlay.
+    Card {
+        visible: !!tab.d.standalone_launch_options
+        title: "Keep these settings without CachyPlay"
+        Para {
+            muted: true
+            say: tab.d.fix_home && !tab.d.fix_home.in_steam
+                ? "\"Keep this fix in Steam\" on the Overview tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
+                : "Paste this into the game's Launch options in Steam. Uninstalling with \"Keep the settings\" does this for you."
+        }
+        Para { visible: tab.s.enabled; color: Colors.warn; say: "Pasting this replaces CachyPlay's part of the launch options, so CachyPlay turns off for this game. To test settings and keep CachyPlay on, use \"Try these settings\" above." }
+        CodeText { text: tab.d.standalone_launch_options || "" }
+        CButton { text: "Copy"; run: () => App.ui.copyText(tab.d.standalone_launch_options) }
+    }
+
+    WhyNote { summary: "Show Steam's launch options for this game"; body: tab.d.launch_options || "(empty)" }
+
+    Kirigami.Heading { text: "Recording and display"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
     // OBS game capture.
     Card {
@@ -169,6 +185,26 @@ ColumnLayout {
 
     DisplayCard { d: tab.d }
 
+    // Vulkan add-ons that load into every game.
+    Card {
+        id: addons
+        readonly property var extra: tab.ins ? (tab.ins.layers || []).filter(l => !l.trusted) : []
+        visible: extra.length > 0
+        title: "Vulkan add-ons on this PC"
+        Para { muted: true; say: "Extra programs that can load into games. Only active ones affect games; \"Graphics add-ons off\" is only offered when one is active." }
+        Repeater {
+            model: App.keep(parent, "SetupTab.qml:52", addons.extra)
+            RowLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                Para { say: modelData.name + " — " + modelData.what }
+                QQC2.Label { text: modelData.active ? "Active: loads into every game" : "Installed, not active"; color: modelData.active ? Colors.warn : Colors.muted }
+            }
+        }
+    }
+
+    Kirigami.Heading { text: "Files and backups"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
+
     // Save backups.
     Card {
         id: saves
@@ -186,32 +222,6 @@ ColumnLayout {
         }
         Para { visible: tab.d.saves.backups.length === 0; muted: true; say: "No backups yet." }
         CButton { visible: tab.d.saves.found; text: "Back up now"; enabled: !App.busy; run: () => App.backupSaves(tab.appId) }
-    }
-
-    // Keep these settings without CachyPlay.
-    Card {
-        visible: !!tab.d.standalone_launch_options
-        title: "Keep these settings without CachyPlay"
-        Para {
-            muted: true
-            say: tab.d.fix_home && !tab.d.fix_home.in_steam
-                ? "\"Keep this fix in Steam\" on the Overview tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
-                : "Paste this into the game's Launch options in Steam. Uninstalling with \"Keep the settings\" does this for you."
-        }
-        Para { visible: tab.s.enabled; color: Colors.warn; say: "Pasting this replaces CachyPlay's part of the launch options, so CachyPlay turns off for this game. To test settings and keep CachyPlay on, use \"Try these settings\" above." }
-        CodeText { text: tab.d.standalone_launch_options || "" }
-        CButton { text: "Copy"; run: () => App.ui.copyText(tab.d.standalone_launch_options) }
-    }
-
-    // Your own tweaks.
-    Card {
-        id: tweaks
-        readonly property var bits: (tab.d.user_options.trim() ? ["Launch options: " + tab.d.user_options] : []).concat(tab.d.tweaks)
-        visible: bits.length > 0 || !!tab.d.edited_since
-        title: "Your own tweaks"
-        Para { muted: true; say: "CachyPlay keeps these and works around them." }
-        Repeater { model: App.keep(parent, "SetupTab.qml:213", tweaks.bits); Para { required property var modelData; say: "• " + modelData } }
-        Para { visible: !!tab.d.edited_since; say: "You edited this game's launch options in Steam after CachyPlay did. Turning CachyPlay off keeps your edits." }
     }
 
     // Reset the game's Windows files (Proton prefix), with Undo.
@@ -239,6 +249,7 @@ ColumnLayout {
             }
             CButton {
                 visible: !!tab.ins && !!tab.ins.kept_prefixes
+                kind: "danger"
                 text: tab.ins && tab.ins.kept_size ? "Delete old copies (" + tab.ins.kept_size + ")" : "Delete old copies"
                 enabled: !tab.blocked
                 tip: tab.blocked
@@ -247,8 +258,6 @@ ColumnLayout {
         }
         Para { visible: !!tab.blocked; muted: true; say: "Close Steam first." }
     }
-
-    WhyNote { summary: "Show Steam's launch options for this game"; body: tab.d.launch_options || "(empty)" }
 
     /* After a note that says the game needs a Steam Linux Runtime Proton: whether its Proton is one. */
     function runtimeNote() {

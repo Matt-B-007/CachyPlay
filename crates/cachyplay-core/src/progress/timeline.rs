@@ -16,6 +16,8 @@ pub(super) fn history_count(n: usize, what: &str) -> String {
 pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
     let p = progress(ev, now);
     let all = starts(ev);
+    let froze = froze_lately(ev, now);
+    let trouble = clean_length(ev, now).1.is_some();
     let changed_at = p.changed_at;
     let fixes = tested_fixes(ev, changed_at.is_some() && p.steam_fix.is_none());
     let mut clean_n = 0;
@@ -30,7 +32,22 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
             (Outcome::Crashed, _, Some(c)) => {
                 ("crash", format!("Graphics crash after {}", mins(c)))
             }
-            (Outcome::Crashed, _, None) => ("crash", "Graphics crash".into()),
+            // The player's word for it: nothing came from the graphics driver.
+            (Outcome::Crashed, x, None) => {
+                let what = match s.note.map(|n| n.kind.as_str()) {
+                    Some("froze") => "Picture froze",
+                    Some("black_screen") => "Black screen",
+                    Some("crash") => "Crashed to the desktop",
+                    _ => "Graphics crash",
+                };
+                (
+                    "crash",
+                    match x {
+                        Some(x) => format!("{what} · {}", mins(x)),
+                        None => what.to_string(),
+                    },
+                )
+            }
             (Outcome::Running, _, _)
                 if s.session.end.is_none()
                     && crate::clock::between(st, now) < crate::clock::hours(12) =>
@@ -51,6 +68,13 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 ("problem", format!("Problem · {}", mins(x)))
             }
             (_, Some(x), _) if x < history::SHORT => ("short", format!("Closed after {}", mins(x))),
+            (_, Some(x), _) if needs_answer(s, froze) => {
+                ("unsure", format!("Ended after {}, cause unknown", mins(x)))
+            }
+            // In a game with recent crashes, only the player can say it ran fine.
+            (_, Some(x), _) if trouble && s.note.is_none_or(|n| n.kind.is_empty()) => {
+                ("fine", format!("No crash seen · {}", mins(x)))
+            }
             (_, Some(x), _) => ("fine", format!("Ran fine · {}", mins(x))),
             _ => ("ok", "Ended, time not recorded".into()),
         };
@@ -66,6 +90,8 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
             None
         } else if p.online_only && s.note.and_then(|n| n.online) == Some(false) {
             Some("offline, doesn't count for this problem".to_string())
+        } else if needs_answer(s, froze) && secs.unwrap_or(0) >= p.needed_secs {
+            Some("did it run fine? answer to count it".into())
         } else if secs.unwrap_or(0) >= p.needed_secs
             && (!p.online_only || s.note.and_then(|n| n.online) == Some(true))
         {
@@ -96,7 +122,7 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                 running: outcome == "running",
                 outcome,
                 text,
-                tool: s.session.tool.as_deref().map(crate::compat::friendly),
+                tool: s.session.tool.as_deref().map(|t| ev.builds.exact(t, st)),
                 graphics: graphics_for(ev, s.session),
                 applied: launch
                     .map(|l| {
@@ -202,6 +228,22 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
             }
         }
     }
+    // A Proton that was updated in its folder (proton-cachyos, Valve's): the same name, another
+    // build. For the ones this game ran on.
+    let mut seen: Vec<&str> = Vec::new();
+    for tool in all.iter().filter_map(|s| s.session.tool.as_deref()) {
+        if seen.iter().any(|x| crate::advice::same_tool(x, tool)) {
+            continue;
+        }
+        seen.push(tool);
+        for (at, from, to) in ev.builds.updates(tool) {
+            events.push((
+                at,
+                "proton",
+                format!("{} updated: {from} → {to}", crate::compat::friendly(tool)),
+            ));
+        }
+    }
     // Changes you made yourself, outside CachyPlay.
     for c in &ev.notes.my_changes {
         if let Ok(at) = c.at.parse::<DateTime>() {
@@ -222,7 +264,7 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
         // A game or driver update in the day before the first start is often why it started:
         // show it too.
         let from = |f: DateTime| match what {
-            "game" | "driver" => f - crate::clock::hours(24),
+            "game" | "driver" | "proton" => f - crate::clock::hours(24),
             _ => f,
         };
         if first.is_some_and(|f| t >= from(f)) {

@@ -86,7 +86,7 @@ pub fn compute(p: &Paths, c: Result<&Ctx, String>) -> Status {
     let failed = last_done.and_then(|s| {
         ov.games
             .iter()
-            .find(|g| g.app_id == s.app_id && g.last_failed)
+            .find(|g| g.app_id == s.app_id && (g.last_failed || g.last_crashed))
     });
     let testing = ov.games.iter().find(|g| {
         g.stage
@@ -194,38 +194,26 @@ impl ksni::Tray for Item {
             ..Default::default()
         }
     }
-    fn activate(&mut self, _x: i32, _y: i32) {
-        crate::shell::show_window_with(click_token());
+    fn activate(&mut self, _x: i32, _y: i32, token: Option<String>) {
+        crate::shell::show_window_with(token);
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         use ksni::menu::StandardItem;
         vec![
             StandardItem {
                 label: "Open CachyPlay".into(),
-                activate: Box::new(|_: &mut Self| crate::shell::show_window_with(click_token())),
+                activate: Box::new(|_: &mut Self, token| crate::shell::show_window_with(token)),
                 ..Default::default()
             }
             .into(),
             StandardItem {
                 label: "Quit".into(),
-                activate: Box::new(|_: &mut Self| crate::shell::quit()),
+                activate: Box::new(|_: &mut Self, _| crate::shell::quit()),
                 ..Default::default()
             }
             .into(),
         ]
     }
-}
-
-/// The activation token Plasma sends with a tray click. It can arrive just after the click, so
-/// this waits a moment for it.
-fn click_token() -> Option<String> {
-    for _ in 0..20 {
-        if let Some(t) = ksni::current_xdg_activation_token() {
-            return Some(t);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    None
 }
 
 static TRAY: Mutex<Option<ksni::blocking::Handle<Item>>> = Mutex::new(None);
@@ -288,29 +276,6 @@ pub fn update(status: &Status) -> bool {
     true
 }
 
-/// The notice when a game crashes or doesn't start: the game's name, what happened and the next
-/// step, in the game page's own words.
-pub fn crash_notice(name: &str, summary: &cachyplay_core::advice::Summary) -> (String, String) {
-    let next = match summary.todo.as_deref() {
-        // "Fix it" is a button on the game's page, which the notice opens.
-        Some(t) if t.starts_with("Press Fix it") => {
-            format!(
-                "Open the game and press Fix it{}",
-                &t["Press Fix it".len()..]
-            )
-        }
-        Some(t) => t.to_string(),
-        None => "Open the game to see why and what to try.".into(),
-    };
-    let what = summary.what.trim();
-    let body = if what.is_empty() {
-        next
-    } else {
-        format!("{what} {next}")
-    };
-    (format!("{name} stopped unexpectedly"), body)
-}
-
 /// A notification about one game with an "Open the game" button: clicking it (or the notice)
 /// opens that game's page. Shown whether or not the tray icon is on. Falls back to a plain notice
 /// when the desktop's notification service can't be reached over D-Bus.
@@ -330,37 +295,45 @@ pub fn notify_game(app_id: &str, title: &str, body: &str) {
 
 /// Send the notice and wait for a click (or for it to close).
 fn notice_with_action(app_id: &str, title: &str, body: &str) -> zbus::Result<()> {
+    zbus::block_on(notice_and_wait(app_id, title, body))
+}
+
+async fn notice_and_wait(app_id: &str, title: &str, body: &str) -> zbus::Result<()> {
+    use futures_util::StreamExt;
     use std::collections::HashMap;
-    use zbus::zvariant::Value;
-    let conn = zbus::blocking::Connection::session()?;
-    let proxy = zbus::blocking::Proxy::new(
+    use zbus::Variant;
+    let conn = zbus::Connection::session().await?;
+    let proxy = zbus::Proxy::new(
         &conn,
         "org.freedesktop.Notifications",
         "/org/freedesktop/Notifications",
         "org.freedesktop.Notifications",
-    )?;
+    )
+    .await?;
     // Listen before sending, so a quick click isn't missed.
-    let signals = proxy.receive_all_signals()?;
-    let mut hints: HashMap<&str, Value> = HashMap::new();
+    let mut signals = proxy.receive_all_signals().await?;
+    let mut hints: HashMap<&str, Variant> = HashMap::new();
     hints.insert(
         "desktop-entry",
-        Value::from("io.github.matt-b-007.cachyplay"),
+        Variant::from("io.github.matt-b-007.cachyplay"),
     );
-    let id: u32 = proxy.call(
-        "Notify",
-        &(
-            "CachyPlay",
-            0u32,
-            "io.github.matt-b-007.cachyplay",
-            title,
-            body,
-            vec!["default", "Open the game", "open", "Open the game"],
-            hints,
-            -1i32,
-        ),
-    )?;
+    let id: u32 = proxy
+        .call(
+            "Notify",
+            &(
+                "CachyPlay",
+                0u32,
+                "io.github.matt-b-007.cachyplay",
+                title,
+                body,
+                vec!["default", "Open the game", "open", "Open the game"],
+                hints,
+                -1i32,
+            ),
+        )
+        .await?;
     let mut token = None;
-    for m in signals {
+    while let Some(m) = signals.next().await {
         let member = m
             .header()
             .member()
@@ -449,7 +422,7 @@ mod tests {
             fix_id: None,
             fix_label: None,
         };
-        let (title, body) = crash_notice(
+        let (title, body) = cachyplay_core::crashnotice::text(
             "Moon Sweepers",
             &summary(Some("Press Fix it to try: Start in Direct3D 12.")),
         );
@@ -458,7 +431,7 @@ mod tests {
             body,
             "Crashed 6 times since its update yesterday. Open the game and press Fix it to try: Start in Direct3D 12."
         );
-        let (_, body) = crash_notice("Moon Sweepers", &summary(None));
+        let (_, body) = cachyplay_core::crashnotice::text("Moon Sweepers", &summary(None));
         assert!(
             body.ends_with("Open the game to see why and what to try."),
             "{body}"

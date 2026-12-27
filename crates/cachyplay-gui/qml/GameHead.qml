@@ -22,6 +22,7 @@ GridLayout {
     readonly property string chipLight: label ? Facts.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
     readonly property int playing: { void App.rev; return Facts.livePlaying(appId) }
     readonly property bool testing: Facts.testingStage(p)
+    readonly property bool briefShows: { void App.rev; return App.tab === "overview" && !!ins && !!sum && Facts.needsAction(ins) }
     // Cover (7) + switch (15) + at least 14 grid units for the name and status.
     // From the space it's placed in, not its own width (which depends on the column count).
     readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 36
@@ -74,7 +75,8 @@ GridLayout {
 
         // The one sentence under the title: what to do now.
         ColumnLayout {
-            visible: !!head.ins && !!head.d && !!head.sum
+            objectName: "headStatus"
+            visible: !!head.ins && !!head.d && !!head.sum && head.nextText() !== ""
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             Para { say: head.nextText(); visible: say !== "" }
@@ -83,10 +85,15 @@ GridLayout {
                 summary: head.p ? "Why " + Words.duration(head.p.needed_secs) + "?" : ""
                 body: head.p ? (head.p.needed_why || "A clean run is " + head.p.needed_text + ".") : ""
             }
+            // A frozen game can't be quit from inside. Steam's own games only: CachyPlay finds
+            // their programs by Steam's number.
             CButton {
-                visible: head.offerTurnOn()
-                text: "Turn on CachyPlay"
-                run: () => App.setEnabled(head.appId, true)
+                objectName: "closeFrozen"
+                visible: head.playing >= 0 && Words.launcherName(head.appId) === "Steam"
+                text: "It's frozen: close it"
+                tip: "Ends the game and writes down that it froze"
+                enabled: !App.busy
+                run: () => App.closeFrozen(head.appId, head.s ? head.s.name : "this game")
             }
         }
 
@@ -139,14 +146,6 @@ GridLayout {
         d: head.d
     }
 
-    function offerTurnOn() {
-        if (!d || !sum || playing >= 0 || testing) return false
-        if (p && p.stage === "works_with_fix") return false
-        if (d.summary.enabled || ["grey", "green"].indexOf(sum.light) < 0) return false
-        const canTurnOn = !Facts.editBlocked() || (App.overview.steam && App.overview.steam.can_queue)
-        return canTurnOn && !!App.overview.installed_cli
-    }
-
     function nextText() {
         if (!d || !sum) return ""
         const sm = d.summary
@@ -167,8 +166,10 @@ GridLayout {
         }
         if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place."
         if (!sm.enabled && ["grey", "green"].indexOf(sum.light) >= 0)
-            return offerTurnOn() ? "Turn it on and CachyPlay watches every start for crashes." : "Nothing to do."
+            return "Nothing to do."
         if (["grey", "green"].indexOf(sum.light) >= 0) return "Nothing to do. CachyPlay checks every start."
+        // The brief right below says what happened and what to do; it isn't said twice.
+        if (briefShows) return ""
         return sum.todo || sum.what
     }
 }

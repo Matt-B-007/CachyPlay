@@ -70,7 +70,7 @@ pub(super) fn set_focused(focused: bool) {
 /// and each Proton in the system-wide folder (CachyOS's proton-cachyos package updates in place,
 /// keeping its folder's name).
 fn proton_folders(c: &Ctx) -> Vec<Option<std::time::SystemTime>> {
-    let system = PathBuf::from(cachyplay_core::compat::SYSTEM_TOOLS);
+    let system = cachyplay_core::compat::system_tools();
     let system_tools: Vec<PathBuf> = std::fs::read_dir(&system)
         .into_iter()
         .flatten()
@@ -90,6 +90,25 @@ fn proton_folders(c: &Ctx) -> Vec<Option<std::time::SystemTime>> {
         .collect()
 }
 
+/// Which exact build each Proton is now, so later starts (and earlier ones) can name theirs.
+fn keep_proton_builds(p: &Paths, c: &Ctx) {
+    let tools = cachyplay_core::compat::installed(&c.steam.root, &c.steam.library_folders());
+    cachyplay_core::protonbuilds::record(p, &tools);
+}
+
+/// The newest start just ended: write down what it showed, on a thread of its own (long
+/// performance recordings take a while to sum up).
+fn settle_ended(p: &Paths, c: &Ctx) {
+    let sessions = c.sessions();
+    let Some(s) = sessions.last().filter(|s| s.end.is_some()) else {
+        return;
+    };
+    let (p, id) = (p.clone(), s.app_id.clone());
+    let _ = std::thread::Builder::new()
+        .name("settle".into())
+        .spawn(move || cachyplay_core::wrapper::settle_now(&p, &id));
+}
+
 /// Tell the player a game crashed or didn't start: which game, what happened and the next step,
 /// with a button that opens the game's page.
 fn crash_notice(c: &Result<&Ctx, String>, status: &tray::Status) {
@@ -101,7 +120,7 @@ fn crash_notice(c: &Result<&Ctx, String>, status: &tray::Status) {
     match game {
         Some((c, g)) => {
             let summary = cachyplay_core::advice::insights(c, &g).summary;
-            let (title, body) = tray::crash_notice(&g.name, &summary);
+            let (title, body) = cachyplay_core::crashnotice::text(&g.name, &summary);
             tray::notify_game(&g.app_id, &title, &body);
         }
         // Not a Steam game CachyPlay can open a page for: the plain notice.
@@ -132,6 +151,8 @@ pub(super) fn watch() {
     let mut kept_ctx: Option<(Instant, CmdResult<Ctx>)> = None;
     // The folders Protons are installed in, to notice one added or removed.
     let mut protons_seen: Option<Vec<Option<std::time::SystemTime>>> = None;
+    // Games started and ended, to write down what a start showed even with CachyPlay off for it.
+    let mut starts_seen: Option<u128> = None;
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(p) = paths() else { continue };
@@ -185,9 +206,23 @@ pub(super) fn watch() {
             // in Steam is worked out again (advice::settle). Seeing the folders costs a stat each.
             let now = proton_folders(c);
             if protons_seen.as_ref().is_some_and(|s| *s != now) {
+                keep_proton_builds(&p, c);
                 cachyplay_core::advice::settle_cachyplay_games(c);
             }
             protons_seen = Some(now);
+            // A game started or ended (and once when CachyPlay opens): keep what the kernel log
+            // says about graphics crashes, which it forgets after two restarts. The launch helper
+            // does this only for games CachyPlay is on for.
+            let starts = live::sessions_fingerprint(c);
+            if starts_seen != Some(starts) {
+                let logs = cachyplay_core::evidence::kernel_logs_now();
+                cachyplay_core::evidence::keep_crash_history(&p, &logs);
+                keep_proton_builds(&p, c);
+                if starts_seen.is_some() {
+                    settle_ended(&p, c);
+                }
+                starts_seen = Some(starts);
+            }
         }
         let token = c.as_ref().map(|c| live::token(c)).unwrap_or_default();
 

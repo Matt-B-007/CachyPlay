@@ -68,6 +68,9 @@ pub fn duration_text(d: Duration) -> String {
 pub struct Run<'a> {
     pub session: &'a Session,
     pub outcome: Outcome,
+    /// `Crashed` because the player said so (it crashed, froze or stayed black), with nothing from
+    /// the graphics driver.
+    pub said: bool,
 }
 
 /// One game's Steam sessions (oldest first) with outcomes.
@@ -78,14 +81,24 @@ pub fn runs<'a>(sessions: &'a [Session], app_id: &str, crashes: &[&CrashEvent]) 
         .map(|s| Run {
             session: s,
             outcome: outcome(s, crashes),
+            said: false,
         })
         .collect();
     out.sort_by_key(|r| r.session.start);
     out
 }
 
-/// [`runs`], using what the player said about short starts: one they closed themselves says nothing
-/// about the game and is left out; one they said crashed or stayed black counts as a crash.
+/// Whether the graphics driver crashed during a game's newest start.
+pub fn last_start_crashed(sessions: &[Session], app_id: &str, events: &[CrashEvent]) -> bool {
+    let crashes: Vec<&CrashEvent> = events.iter().collect();
+    runs(sessions, app_id, &crashes)
+        .last()
+        .is_some_and(|r| r.outcome == Outcome::Crashed)
+}
+
+/// [`runs`], using what the player said: a short start they closed themselves says nothing about
+/// the game and is left out; one of any length they said crashed, froze or stayed black counts as a
+/// crash (a frozen picture often leaves nothing in the graphics driver's log).
 pub fn runs_noted<'a>(
     sessions: &'a [Session],
     app_id: &str,
@@ -95,12 +108,15 @@ pub fn runs_noted<'a>(
     runs(sessions, app_id, crashes)
         .into_iter()
         .filter_map(|mut r| {
-            if r.outcome == Outcome::Short {
-                match notes.get(r.session.start).map(|n| n.kind.as_str()) {
-                    Some("quit") => return None,
-                    Some("crash" | "black_screen") => r.outcome = Outcome::Crashed,
-                    _ => {}
-                }
+            let note = notes.get(r.session.start);
+            if r.outcome == Outcome::Short && note.is_some_and(|n| n.kind == "quit") {
+                return None;
+            }
+            if !matches!(r.outcome, Outcome::Crashed | Outcome::Running)
+                && note.is_some_and(|n| n.stopped())
+            {
+                r.outcome = Outcome::Crashed;
+                r.said = true;
             }
             Some(r)
         })
@@ -120,10 +136,11 @@ impl Trouble<'_> {
     pub fn first_bad(&self) -> DateTime {
         self.since[0].session.start
     }
+    /// Starts the graphics driver crashed in.
     pub fn crash_count(&self) -> usize {
         self.since
             .iter()
-            .filter(|r| r.outcome == Outcome::Crashed)
+            .filter(|r| r.outcome == Outcome::Crashed && !r.said)
             .count()
     }
 
@@ -291,5 +308,36 @@ mod tests {
         let sessions = parse_steam_sessions(&l);
         let r = runs(&sessions, "5335510", &[]);
         assert!(trouble(&r).is_none());
+    }
+
+    /// Halo, 25 November: the driver crashed, the game exited "normally" after 238 seconds, and
+    /// CachyPlay was off. It still counts as crashed.
+    #[test]
+    fn a_driver_crash_is_seen_however_the_game_exited() {
+        let at = |m: i64| crate::clock::at(2026, 11, 25, 16, 55, 0) + crate::clock::secs(m);
+        let s = |start: i64, end: i64| Session {
+            app_id: "1240440".into(),
+            start: at(start),
+            end: Some(at(end)),
+            source: "Steam",
+            tool: None,
+            settings: vec![],
+            args: vec![],
+        };
+        let crash = CrashEvent {
+            at: at(230),
+            app_id: Some("1240440".into()),
+            faults: vec![],
+        };
+        let one = [s(0, 238)];
+        assert!(last_start_crashed(
+            &one,
+            "1240440",
+            std::slice::from_ref(&crash)
+        ));
+        assert!(!last_start_crashed(&one, "1240440", &[]));
+        // Played again without a crash: the newest start is what counts.
+        let two = [s(0, 238), s(1000, 3000)];
+        assert!(!last_start_crashed(&two, "1240440", &[crash]));
     }
 }

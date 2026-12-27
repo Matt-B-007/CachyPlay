@@ -26,7 +26,11 @@ pub fn hand_over() -> bool {
             // The menu that started this copy gave it an activation token: pass it on, so the
             // open window may come to the front on Wayland.
             let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
-            let _ = s.write_all(format!("show {token}\n").as_bytes());
+            let line = match crate::app::OPEN_GAME.get() {
+                Some(id) => format!("game {id} {token}\n"),
+                None => format!("show {token}\n"),
+            };
+            let _ = s.write_all(line.as_bytes());
             true
         }
         Err(_) => false,
@@ -46,6 +50,14 @@ pub fn listen() {
             for conn in listener.incoming().flatten() {
                 let mut line = String::new();
                 let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(conn), &mut line);
+                if let Some(rest) = line.trim().strip_prefix("game ") {
+                    let (id, token) = rest.split_once(' ').unwrap_or((rest, ""));
+                    crate::shell::emit(
+                        "show-game",
+                        serde_json::json!({ "app_id": id, "token": token.trim() }),
+                    );
+                    continue;
+                }
                 let token = line
                     .trim()
                     .strip_prefix("show")

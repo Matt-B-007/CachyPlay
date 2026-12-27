@@ -271,6 +271,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
                     ev.gpu_model.clone().unwrap_or_default()
                 ),
                 "Game settings rarely fix it for good; a driver update from NVIDIA does. Until then, the setup around the card can make it rarer.".into(),
+                rtx_50_checked(ev),
             ],
             steps: vec![
                 "Test with fewer or slower screens: turn off the screens you don't need while playing, and set the main one to 144 Hz or less. If it holds, you've found what triggers it.".into(),
@@ -376,7 +377,7 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
     }
 
     // 0c. Another compatibility tool (Proton version).
-    if ev.uses_proton && (trouble.is_some() || !game_events.is_empty()) {
+    if ev.uses_proton && (trouble.is_some() || !game_events.is_empty() || ev.froze()) {
         out.extend(compat_suggestion(ev, trouble.as_ref(), &day));
     }
 
@@ -1034,4 +1035,28 @@ pub fn misplaced_launch_options(options: &str) -> Option<(Vec<String>, String)> 
 /// "620.85.02" from "620.85.02-1".
 fn base_version(v: &str) -> &str {
     v.rsplit_once('-').map_or(v, |(a, _)| a)
+}
+
+/// How the RTX 50 advice was checked, and against which drivers: it goes out of date.
+fn rtx_50_checked(ev: &Evidence) -> String {
+    /// Drivers players still reported the hang on when this was checked.
+    const HANGS: [&str; 4] = ["595", "610.43.02", "615.71.09", "620.85.02"];
+    /// One player's test: this one ran for over an hour where 620.85.02 hung.
+    const STEADIER: &str = "580.196.07";
+    let mut s = crate::knownfixes::checked_line(crate::clock::at(2026, 12, 27, 0, 0, 0), ev.now());
+    s.push_str(&format!(
+        " Players still reported this hang on drivers {}. One player's test found {STEADIER} steady where 620.85.02 hung; another's, on an RTX 3060, found it made no difference.",
+        HANGS.join(", ")
+    ));
+    if let Some(d) = &ev.nvidia_driver {
+        s.push_str(&if HANGS
+            .iter()
+            .any(|h| d == h || d.starts_with(&format!("{h}.")))
+        {
+            format!(" Yours is {d}, one of those.")
+        } else {
+            format!(" Yours is {d}.")
+        });
+    }
+    s
 }

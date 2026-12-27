@@ -5,8 +5,8 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The Fixes tab: what's applied now (each with Undo), how the cause is being narrowed down, and
-// every suggestion, most likely first.
+// The Fixes tab: what's applied now (each with Undo), how the cause is being narrowed down, every
+// suggestion, most likely first, what's ruled out, and how this game differs from ones that work.
 ColumnLayout {
     id: tab
     property var d: null
@@ -83,5 +83,43 @@ ColumnLayout {
             number: index + 1
             lead: index === 0 && modelData.status === "new"
         }
+    }
+
+    // What other players found, counted from their reports; where each stands on this PC.
+    Card {
+        id: players
+        readonly property var found: tab.ins ? tab.ins.players || [] : []
+        visible: found.length > 0
+        title: "What other players found"
+        Repeater {
+            model: App.keep(parent, "FixesTab.qml:players", players.found)
+            ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+                    Para { say: modelData.title; strong: true }
+                    Pill {
+                        visible: modelData.state !== ""
+                        text: Words.capitalise(modelData.state)
+                        tint: ["ran well here", "works here"].indexOf(modelData.state) >= 0 ? Colors.good
+                            : ["ruled out here", "crashed here"].indexOf(modelData.state) >= 0 ? Colors.bad : Colors.muted
+                    }
+                }
+                Para { visible: modelData.text !== ""; say: modelData.text }
+                Para { muted: true; small: true; say: modelData.counted }
+            }
+        }
+        Para { muted: true; small: true; say: "From ProtonDB reports up to " + (tab.ins ? tab.ins.players_read_up_to : "") + ", shipped with CachyPlay: nothing is looked up online. What happens on this PC counts for more." }
+    }
+
+    RuledOutCard { visible: !tab.working && names.length > 0; ins: tab.ins }
+
+    // This game next to games that run fine on the same PC.
+    CompareCard {
+        visible: !!tab.ins && !!tab.ins.summary && Facts.needsAction(tab.ins) && !!tab.ins.working && tab.ins.working.length > 0 && tab.ins.summary.light === "red"
+        ins: tab.ins
     }
 }

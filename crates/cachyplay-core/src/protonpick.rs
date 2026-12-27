@@ -271,6 +271,7 @@ fn work_out(i: &Inputs) -> Option<ProtonPick> {
         .filter(|k| newest(fams[*k]).is_some())
         .max_by_key(|k| (score[*k], 2 - *k))
         .map(|k| (k, newest(fams[k]).unwrap()))
+        .or_else(|| newest("valve").map(|t| (usize::MAX, t)))
         .or_else(|| usable.first().map(|t| (usize::MAX, *t)))?;
     let (k, tool) = best;
     let points = if k == usize::MAX { 0 } else { score[k] };

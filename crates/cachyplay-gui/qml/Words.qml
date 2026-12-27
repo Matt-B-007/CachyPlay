@@ -34,7 +34,7 @@ QtObject {
     })
     readonly property var levelText: ({ ok: "OK", warn: "Worth fixing", bad: "Problem", info: "Good to know" })
     readonly property var stepLabel: ({ ruled_out: "Ruled out", helped: "Helped", testing: "Testing", next: "Next", todo: "" })
-    readonly property var noteChoices: [["quit", "Closed it myself"], ["fine", "Ran fine"], ["black_screen", "Black screen"],
+    readonly property var noteChoices: [["quit", "Closed it myself"], ["fine", "Ran fine"], ["froze", "Picture froze, sound kept going"], ["black_screen", "Black screen"],
         ["stutter", "Stutter"], ["glitches", "Graphics glitches"], ["crash", "Crashed to desktop"], ["network", "Network lag"]]
     readonly property var channelName: ({ stable: "Stable", beta: "Beta" })
     readonly property var appliedKind: ({ fix: "Fix", settings: "Your settings", proton: "Proton", shader_cache: "Shader cache" })
@@ -163,7 +163,7 @@ QtObject {
         if (r.running) return "Playing now"
         if (r.note && r.note.kind) {
             return ({ fine: "You said it ran fine", stutter: "You said it stuttered", glitches: "You said the graphics glitched",
-                      crash: "You said it crashed", black_screen: "You said the screen stayed black",
+                      crash: "You said it crashed", froze: "You said the picture froze", black_screen: "You said the screen stayed black",
                       network: "You said it was network lag", quit: "You closed it yourself" })[r.note.kind] || ""
         }
         return [r.tool, r.graphics].filter(Boolean).join(", ")

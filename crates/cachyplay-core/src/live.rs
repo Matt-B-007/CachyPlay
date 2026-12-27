@@ -71,7 +71,8 @@ fn newest_in(dir: &Path) -> (u128, usize) {
     (best, n)
 }
 
-fn sessions_fingerprint(ctx: &Ctx) -> u128 {
+/// Changes when a game starts or ends.
+pub fn sessions_fingerprint(ctx: &Ctx) -> u128 {
     let sessions = ctx.sessions();
     let mut h: u128 = sessions.len() as u128;
     for s in sessions.iter().rev().take(5) {

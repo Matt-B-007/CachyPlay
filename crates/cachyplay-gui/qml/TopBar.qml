@@ -9,6 +9,7 @@ import CachyPlay
 // when there is one, Help and Settings.
 QQC2.ToolBar {
     id: bar
+    function clearSearch() { search.text = "" }
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
     function openHelp() { helpMenu.popup(helpButton, 0, helpButton.height) }
     function openNotices() { if (noticesButton.visible) noticesPop.open() }

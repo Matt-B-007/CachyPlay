@@ -108,10 +108,9 @@ QtObject {
         return out.join(" · ")
     }
 
-    /* "GE-Proton11-12, Direct3D 12": what the game runs on. */
+    /* "Set to: Proton 10.0-4 · Last start: proton-cachyos-slr (11.0-20261015) · Direct3D 12". */
     function setupLine(ins) {
-        const tool = ins.this_setup && ins.this_setup.tool
-        return [tool, ins.this_graphics].filter(Boolean).join(", ")
+        return [ins.proton_line, ins.this_graphics].filter(Boolean).join(" · ")
     }
 
     /* Something is wrong or being tested. */

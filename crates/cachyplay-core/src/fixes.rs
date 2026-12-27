@@ -97,6 +97,7 @@ pub fn current_name(applied: &str) -> String {
 pub fn plain_label(id: &str) -> Option<&'static str> {
     match id {
         "nvidia_raw_access_chains" => Some("New NVIDIA graphics feature off"),
+        NVIDIA_GENERATED_COMMANDS => Some("NVIDIA generated commands off"),
         "disable_vulkan_layers" => Some("Graphics add-ons off"),
         // It's taken off as the start it's for begins: "temporary" didn't say for how long.
         "capture_proton_log" => Some("Capture crash details (next start only)"),
@@ -121,6 +122,11 @@ pub fn reported_setting(k: &str) -> bool {
         && !k.starts_with("SDL_GAMECONTROLLER")
         && std::env::var(k).map_or(true, |v| v.len() <= 200)
 }
+
+/// Turns off one NVIDIA feature VKD3D-Proton uses for some Direct3D 12 games.
+pub const NVIDIA_GENERATED_COMMANDS: &str = "nvidia_generated_commands";
+pub const NVIDIA_GENERATED_COMMANDS_SETTING: &str =
+    "VKD3D_DISABLE_EXTENSIONS=VK_NV_device_generated_commands_compute";
 
 /// The id of the "Try these settings" entry.
 pub const YOUR_SETTINGS: &str = "your_settings";

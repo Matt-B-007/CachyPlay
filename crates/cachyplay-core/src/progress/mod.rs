@@ -93,7 +93,8 @@ pub struct RunRow {
     pub start: String,
     pub secs: Option<i64>,
     pub running: bool,
-    /// "crash", "fine", "short", "didnt_start", "running", "ok", "problem"
+    /// "crash", "fine", "short", "didnt_start", "running", "ok", "problem", or "unsure" (it ended
+    /// without a graphics crash, in a game whose picture has frozen lately, and nobody said how)
     pub outcome: &'static str,
     /// The game's own options in Steam's launch line for this start (settings and `-flags`).
     pub steam_options: Vec<String>,
@@ -145,6 +146,21 @@ impl Start<'_> {
     fn bad(&self) -> bool {
         self.outcome == Outcome::Crashed || self.note.is_some_and(|n| n.graphics_problem())
     }
+}
+
+/// The player said the picture froze in a recent start. A freeze can leave nothing in any log, so
+/// from then on a start only counts as clean once the player says it ran fine.
+fn froze_lately(ev: &Evidence, now: DateTime) -> bool {
+    let since = now - crate::clock::days(LOOKBACK_DAYS);
+    ev.notes.notes.iter().any(|(start, n)| {
+        n.kind == "froze"
+            && crate::clock::parse(start, "%Y-%m-%dT%H:%M:%S").is_some_and(|at| at > since)
+    })
+}
+
+/// A start nobody can vouch for, in a game that freezes: no graphics crash and no answer.
+fn needs_answer(s: &Start, froze: bool) -> bool {
+    froze && !s.bad() && s.note.is_none_or(|n| n.kind.is_empty())
 }
 
 fn starts<'a>(ev: &'a Evidence) -> Vec<Start<'a>> {
@@ -352,14 +368,41 @@ pub struct AskStart {
     /// When it started, for people: "Today, 9:37 PM".
     pub when: String,
     pub secs: i64,
-    /// The change it came right after: "Start in Direct3D 12".
+    /// The change it came right after: "Start in Direct3D 12". Empty for a longer start.
     pub after: String,
+    /// It ran 3 minutes or more, with no graphics crash: only the player knows how it ended.
+    pub long: bool,
 }
 
 /// The newest short start (under a minute) since the newest change, from the last week, with no
 /// answer yet and nothing that ran properly between the change and it. Its answer decides whether
-/// it counts against the change.
+/// it counts against the change. Without one, the newest start of 3 minutes or more in a game with
+/// recent trouble: a frozen picture or a crash of the game itself leaves nothing in the driver's
+/// log.
 fn ask_about(
+    all: &[Start],
+    changed: Option<&(String, DateTime)>,
+    trouble: bool,
+    now: DateTime,
+) -> Option<AskStart> {
+    if let Some(short) = ask_about_short(all, changed, now) {
+        return Some(short);
+    }
+    let s = all.last()?;
+    let recent = crate::clock::between(s.session.start, now) < crate::clock::hours(24 * 2);
+    let secs = s.secs()?;
+    let unknown = matches!(s.outcome, Outcome::Played | Outcome::Ok)
+        && s.note.is_none_or(|n| n.kind.is_empty());
+    (trouble && recent && unknown && secs >= history::SHORT).then(|| AskStart {
+        start: crate::notes::key(s.session.start),
+        when: crate::clock::short(s.session.start),
+        secs,
+        after: String::new(),
+        long: true,
+    })
+}
+
+fn ask_about_short(
     all: &[Start],
     changed: Option<&(String, DateTime)>,
     now: DateTime,
@@ -376,6 +419,7 @@ fn ask_about(
         when: crate::clock::short(s.session.start),
         secs: s.secs().unwrap_or(0),
         after: label.clone(),
+        long: false,
     })
 }
 
@@ -499,12 +543,15 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             && (!online_only || s.note.and_then(|n| n.online) != Some(false))
     });
     let ended_after: Vec<&&Start> = after.iter().filter(|s| s.session.end.is_some()).collect();
+    let froze = froze_lately(ev, now);
     let clean: Vec<&&&Start> = ended_after
         .iter()
+        .filter(|s| !needs_answer(s, froze))
         .filter(|s| !s.bad() && counts_mode(s) && s.secs().unwrap_or(0) >= needed)
         .collect();
     let clean_secs: i64 = ended_after
         .iter()
+        .filter(|s| !needs_answer(s, froze))
         .filter(|s| !s.bad() && counts_mode(s) && s.secs().unwrap_or(0) >= 15)
         .filter_map(|s| s.secs())
         .sum();
@@ -518,7 +565,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         .flatten()
         .map(|s| crate::notes::key(s.session.start));
     let day = |t: DateTime| t.strftime("%b %-d").to_string();
-    let ask = ask_about(&all, changed.as_ref(), now);
+    let ask = ask_about(&all, changed.as_ref(), range.is_some(), now);
     let mut p = Progress {
         ask,
         stage: Stage::Unknown,
@@ -749,6 +796,11 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             .filter(|s| qualifies(s) && has_options(ev.engine, s.session, &opts))
             .filter(|s| tool_switch.is_none() || s.session.tool == tool_switch)
             .collect();
+        // Which of them count: in a game that freezes, only the ones the player said ran fine.
+        let counted: Vec<&&Start> = with_opts
+            .iter()
+            .filter(|s| !needs_answer(s, froze))
+            .collect();
         if (!opts.is_empty() || tool_switch.is_some()) && !with_opts.is_empty() {
             let label = opts
                 .iter()
@@ -770,17 +822,17 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 ),
                 (None, _) => format!("with {typed} in Steam's launch options"),
             };
-            let secs: i64 = with_opts.iter().filter_map(|s| s.secs()).sum();
+            let secs: i64 = counted.iter().filter_map(|s| s.secs()).sum();
             p.fix_label = Some(label.clone());
             p.steam_fix = (!typed.is_empty()).then(|| typed.clone());
             p.steam_tool = tool_switch.clone();
             p.changed_at = with_opts
                 .first()
                 .map(|s| s.session.start - crate::clock::secs(1));
-            p.clean_runs = with_opts.len();
+            p.clean_runs = counted.len();
             p.clean_secs = secs;
-            let n = history_count(with_opts.len(), "clean run");
-            if with_opts.len() >= RUNS_FOR_WORKS || (with_opts.len() >= 2 && secs >= 3600) {
+            let n = history_count(counted.len(), "clean run");
+            if counted.len() >= RUNS_FOR_WORKS || (counted.len() >= 2 && secs >= 3600) {
                 set(
                     &mut p,
                     Stage::WorksWithFix,
@@ -797,7 +849,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                     Some(format!(
                         "{n} {how} since the last problem on {}. {} more to be sure.",
                         day(b),
-                        history_count(RUNS_FOR_WORKS.saturating_sub(with_opts.len()), "clean run")
+                        history_count(RUNS_FOR_WORKS.saturating_sub(counted.len()), "clean run")
                     )),
                 );
             }

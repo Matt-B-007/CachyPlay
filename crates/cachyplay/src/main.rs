@@ -177,7 +177,7 @@ fn main() -> ExitCode {
     {
         if let (Ok(p), Some(id)) = (Paths::from_env(), args.get(2).and_then(|a| a.to_str())) {
             if cachyplay_core::os::is_cachyos() {
-                cachyplay_core::wrapper::settle_now(&p, id);
+                cachyplay_core::wrapper::after_start(&p, id);
             }
         }
         return ExitCode::SUCCESS;

@@ -6,6 +6,12 @@ use super::*;
 /// Everything the game page shows, worked out in one go.
 #[derive(Debug, Clone, Serialize)]
 pub struct Insights {
+    /// "Set to: Proton 10.0-4 · Last start: proton-cachyos-slr (11.0-20261015)".
+    pub proton_line: String,
+    /// What other players found for this game, and where each stands here.
+    pub players: Vec<crate::knownfixes::Shown>,
+    /// The newest report that list was counted from ("Nov 2, 2026").
+    pub players_read_up_to: String,
     pub suggestions: Vec<Suggestion>,
     pub summary: Summary,
     /// How this game is set up, next to games that run fine.
@@ -489,6 +495,9 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
                 .and_then(|s| s.tool.as_deref().map(crate::compat::friendly))
         });
     Insights {
+        proton_line: proton_line(ctx, &ev),
+        players: players_found(&ev),
+        players_read_up_to: crate::knownfixes::day(crate::knownfixes::read_up_to()),
         engine: engine_tag(
             ev.engine,
             crate::engine::found(&game.install_dir).version,
@@ -567,6 +576,105 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
     }
 }
 
+/// The Proton the game is set to now, for people, with its exact build: "Proton 10.0-4",
+/// "Steam's default (Proton Experimental)", "CachyPlay's tool, running GE-Proton11-19".
+pub fn set_to(ctx: &crate::manage::Ctx, ev: &Evidence) -> String {
+    if ev.native_linux.is_some() {
+        return "the game's Linux version".into();
+    }
+    let shown = |name: &str| match ev.tools.iter().find(|t| {
+        super::proton::same_tool(&t.name, name) || super::proton::same_tool(&t.folder, name)
+    }) {
+        Some(t) => ev.builds.exact(&t.folder, ev.now()),
+        None => format!("{} (not installed)", crate::compat::friendly(name)),
+    };
+    if let Some(p) = crate::compattool::running(ctx, &ev.app_id) {
+        return format!("CachyPlay's tool, running {p}");
+    }
+    match ctx.steam.compat_tool(&ev.app_id) {
+        Some(n) => shown(&n),
+        // "0" is Steam's own choice for every game without one.
+        None => match ctx.steam.compat_mapping().get("0") {
+            Some(n) if !crate::launchers::is_other(&ev.app_id) => {
+                format!("Steam's default ({})", shown(n))
+            }
+            _ => "Steam's default".into(),
+        },
+    }
+}
+
+/// The Proton the newest start ran on, with the build it was then.
+pub fn last_ran(ev: &Evidence) -> Option<String> {
+    let s = ev
+        .sessions
+        .iter()
+        .rev()
+        .find(|s| s.app_id == ev.app_id && s.tool.is_some())?;
+    Some(ev.builds.exact(s.tool.as_deref()?, s.start))
+}
+
+/// "Set to: Proton 10.0-4 · Last start: proton-cachyos-slr (11.0-20261015)".
+fn proton_line(ctx: &crate::manage::Ctx, ev: &Evidence) -> String {
+    let set = set_to(ctx, ev);
+    match last_ran(ev) {
+        _ if ev.native_linux.is_some() => "Linux version".into(),
+        Some(last) if last == set => format!("Runs on {set}"),
+        Some(last) => format!("Set to: {set} · Last start: {last}"),
+        None => format!("Set to: {set}"),
+    }
+}
+
+/// What other players found for this game, with where each stands here.
+pub fn players_found(ev: &Evidence) -> Vec<crate::knownfixes::Shown> {
+    let all: Vec<&CrashEvent> = ev.events.iter().collect();
+    let runs = ev.runs(&all);
+    ev.known()
+        .into_iter()
+        .map(|k| {
+            let state = match k.kind.as_str() {
+                "proton" => {
+                    let on: Vec<_> = runs
+                        .iter()
+                        .filter(|r| {
+                            r.session
+                                .tool
+                                .as_deref()
+                                .is_some_and(|t| super::proton::same_tool(t, &k.tool))
+                        })
+                        .collect();
+                    let last = on.iter().rfind(|r| r.session.end.is_some());
+                    match last.map(|r| r.outcome) {
+                        Some(history::Outcome::Crashed) => "crashed here",
+                        Some(history::Outcome::Played) => "ran well here",
+                        Some(_) => "tried",
+                        None => "not tried",
+                    }
+                }
+                "setting" => {
+                    let on = ev.fixes.fixes.iter().any(|f| f.id == k.id());
+                    match ev.status_of(&k.id()) {
+                        Status::Worked => "works here",
+                        Status::DidntHelp => "ruled out here",
+                        _ if on || ev.user_options.contains(&k.set) => "in use",
+                        _ => "not tried",
+                    }
+                }
+                _ => "",
+            };
+            crate::knownfixes::Shown {
+                title: k.title(),
+                counted: k.counted(),
+                text: if k.kind == "tip" {
+                    String::new()
+                } else {
+                    k.text.clone()
+                },
+                state,
+            }
+        })
+        .collect()
+}
+
 /// What reading a game's page used to write, done where things change instead: after a start,
 /// before and after a fix changes, and when the installed Protons change. Fixes CachyPlay saw
 /// fail stay ruled out after Undo, graphics driver crashes are kept past two restarts, recordings
@@ -582,11 +690,23 @@ pub fn settle(ctx: &crate::manage::Ctx, game: &crate::steam::Game) {
     for (id, title, why) in failed_fixes(&ev, &suggestions) {
         let _ = crate::tries::rule_out(&ctx.paths, &game.app_id, &id, &title, &why);
     }
+    crate::protonbuilds::record(&ctx.paths, &ev.tools);
     if crate::compat::via_cachyplay(ctx, &game.app_id) {
+        keep_avoided(ctx, &ev);
         if let Some(pick) = proton_pick(ctx, game, &ev) {
             let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
         }
     }
+}
+
+/// A game set to CachyPlay in Steam: its first start avoids the Protons it crashed on. After that
+/// it stays on the Proton it ran on (compattool::resolve).
+fn keep_avoided(ctx: &crate::manage::Ctx, ev: &Evidence) {
+    let crashed: Vec<String> = super::proton::crashed_on(ev)
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    let _ = crate::compattool::set_avoid(&ctx.paths, &ev.app_id, &crashed);
 }
 
 /// The first-pick Proton for a game set to CachyPlay in Steam that has none yet, worked out just
@@ -597,6 +717,7 @@ pub fn settle_first_pick(ctx: &crate::manage::Ctx, game: &crate::steam::Game) {
         return;
     }
     let ev = super::summary::gather_quick(ctx, game);
+    keep_avoided(ctx, &ev);
     if let Some(pick) = proton_pick(ctx, game, &ev) {
         let _ = crate::compattool::set_first_pick(&ctx.paths, &game.app_id, &pick.tool);
     }
@@ -665,7 +786,9 @@ fn proton_pick(
             prog.stage,
             crate::progress::Stage::RunsFine | crate::progress::Stage::WorksWithFix
         );
-    if settled {
+    // It runs well on a Proton after failing on others: nothing to switch, even while that's still
+    // being confirmed.
+    if settled || super::proton::settled_on_a_good_one(ev, &super::proton::crashed_on(ev)) {
         return None;
     }
     let engine = crate::engine::detect_at(&game.install_dir, &game.build_id);

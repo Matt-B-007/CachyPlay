@@ -176,6 +176,32 @@ pub(super) fn obs_settings() -> CmdResult<serde_json::Value> {
     }))
 }
 
+/// "It's frozen: close it": write down that this start froze, then end the game.
+pub(super) fn close_frozen(app_id: String) -> CmdResult<String> {
+    let p = paths()?;
+    let c = ctx(&p)?;
+    let g = c
+        .steam
+        .find_game(&app_id)
+        .ok_or_else(|| format!("Game {app_id} is not installed"))?;
+    let playing = c
+        .sessions()
+        .iter()
+        .rev()
+        .find(|s| s.app_id == app_id && s.end.is_none())
+        .map(|s| cachyplay_core::notes::key(s.start));
+    cachyplay_core::frozen::close(&c.proc_root, &app_id, Duration::from_secs(5))
+        .map_err(|e| format!("{e:#}"))?;
+    if let Some(start) = playing {
+        cachyplay_core::notes::set(&p, &app_id, &start, "froze", None)
+            .map_err(|e| format!("{e:#}"))?;
+    }
+    Ok(format!(
+        "Closed {}. This start is marked as frozen; open the game's page for what to try next.",
+        g.name
+    ))
+}
+
 /// Force a game to use another compatibility tool (Proton version). Needs Steam closed.
 pub(super) fn switch_compat_tool(app_id: String, name: String) -> CmdResult<String> {
     let p = paths()?;

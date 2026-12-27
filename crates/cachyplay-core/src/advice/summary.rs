@@ -44,6 +44,7 @@ fn gather_with(
     let found_log = crate::evidence::proton_log(paths, &game.app_id);
     let proton_log_written = found_log.as_ref().map(|(_, w)| *w);
     let proton_log = found_log.and_then(|(p, _)| crate::fsutil::read_capped(&p, 500, 4000));
+    let tools = crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders());
     let proton_layer = proton_log.as_deref().and_then(|l| {
         if l.contains("d3d12.dll") || l.contains("vkd3d") {
             Some("vkd3d".to_string())
@@ -195,17 +196,15 @@ fn gather_with(
         ),
         sessions,
         user_options: status.map(|s| s.user_options).unwrap_or_default(),
-        tools: crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
+        builds: crate::protonbuilds::Builds::read(paths, &tools),
         // Set to CachyPlay in Steam: the Proton it runs on is CachyPlay's choice.
         forced_tool: match ctx.steam.compat_tool(&game.app_id) {
-            Some(n) if n == crate::compattool::NAME => crate::compattool::resolve(
-                paths,
-                &game.app_id,
-                &crate::compat::installed(&ctx.steam.root, &ctx.steam.library_folders()),
-            )
-            .map(|t| t.name),
+            Some(n) if n == crate::compattool::NAME => {
+                crate::compattool::resolve(paths, &game.app_id, &tools).map(|t| t.name)
+            }
             other => other,
         },
+        tools,
         ge_release: crate::protonnews::cached(&ctx.paths),
         switched_tool: crate::compat::switched_to(ctx, &game.app_id),
         switched_at: crate::compat::switched_at(ctx, &game.app_id),
@@ -218,15 +217,6 @@ fn gather_with(
         anti_cheat: crate::insights::anti_cheat(&game.app_id, &game.install_dir),
         working,
     };
-    // A game set to CachyPlay in Steam: its first start avoids the Protons it crashed on. After
-    // that it stays on the Proton it ran on (compattool::resolve).
-    if ev.on_compat_tool {
-        let crashed: Vec<String> = super::proton::crashed_on(&ev)
-            .into_iter()
-            .map(|(t, _)| t)
-            .collect();
-        let _ = crate::compattool::set_avoid(paths, &game.app_id, &crashed);
-    }
     ev
 }
 
@@ -377,6 +367,25 @@ pub fn summary(ev: &Evidence, suggestions: &[Suggestion]) -> Summary {
                     n
                 )
             },
+        )
+    } else if let Some(r) = crashes
+        .iter()
+        .rev()
+        .find(|r| r.session.end.is_some())
+        .filter(|r| r.said)
+    {
+        let how = match ev.notes.get(r.session.start).map(|n| n.kind.as_str()) {
+            Some("froze") => "The picture froze",
+            Some("black_screen") => "The screen stayed black",
+            _ => "It crashed",
+        };
+        (
+            Light::Red,
+            format!(
+                "{how} the last time you played ({}, after {}).",
+                day(r.session.start),
+                history::duration_text(r.session.duration().unwrap_or_default())
+            ),
         )
     } else if game_crashes > 0 {
         (

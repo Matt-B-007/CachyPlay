@@ -91,6 +91,7 @@ Kirigami.ApplicationWindow {
 
     function openSettings(section) { win.openSettings(section) }
         function closeSettings() { win.settingsOpen = false }
+        function clearSearch() { topBar.clearSearch() }
         function showGames() { win.settingsOpen = false }
         function openUpdateDialog(opts) { updateDialog.openFor(opts || {}) }
         function openWhatsNew() { whatsNewDialog.openNotes() }
@@ -126,7 +127,14 @@ Kirigami.ApplicationWindow {
             () => { const g = Facts.games().find(x => Facts.railGroup(x) === 2); if (g) App.openGame(g.app_id) },
             // A change waiting for Steam to close: the switch card's "Apply now".
             () => { const g = Facts.games().find(x => !!x.waiting); if (g) App.openGame(g.app_id) },
-            () => { App.goHome() },
+            // A game that froze (its question about the last start), its fixes, and one being played
+            // ("It's frozen: close it" and what that asks first).
+            () => App.openGame("7770010"),
+            () => { App.tab = "fixes"; App.touch() },
+            () => { const g = Facts.games().find(x => Facts.livePlaying(x.app_id) >= 0); if (g) App.openGame(g.app_id) },
+            () => { App.closeFrozen("", "a game") },
+            () => { ask.close(); App.goHome() },
+            () => win.openSettings(""),
             () => win.openSettings("about"),
             () => { win.settingsOpen = false; searchEverything.openFresh() },
             () => { searchEverything.close(); reportDialog.openFor({ appId: Facts.games().length ? Facts.games()[0].app_id : "" }) },
@@ -148,7 +156,8 @@ Kirigami.ApplicationWindow {
             }
         ]
         readonly property var names: ["a game's Overview", "Fixes", "Setup", "History", "Overview", "another game",
-            "a game waiting for Steam", "Library", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
+            "a game waiting for Steam", "a game that froze", "its Fixes", "a game being played", "the question before closing a frozen game",
+            "Library", "Settings", "Settings › About", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
             "the tour", "the tour, step 2", "after the tour"]
         onTriggered: {
             const i = Math.min(step++, steps.length - 1)

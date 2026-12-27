@@ -23,6 +23,9 @@ Item {
     readonly property var sections: [["general", "General"], ["appearance", "Appearance"], ["updates", "Updates"], ["privacy", "Privacy"],
         ["pc", "PC check"], ["obs", "OBS game capture"], ["kept", "Your game settings"], ["compat", "Compatibility tool"],
         ["advanced", "Advanced"], ["about", "About and uninstall"]]
+    // The first four are what most people come for; the rest fold under "More settings".
+    readonly property int always: 4
+    property bool more: false
 
     function opened(section) {
         refresh()
@@ -34,6 +37,12 @@ Item {
     Timer { id: jumpLater; property string section: ""; interval: 60; onTriggered: page.jump(section) }
 
     function jump(section) {
+        if (!more && sections.findIndex(s => s[0] === section) >= always) {
+            more = true
+            jumpLater.section = section
+            jumpLater.start()
+            return
+        }
         for (let i = 0; i < blocks.count; i++) {
             const b = blocks.itemAt(i)
             if (b && b.key === section) { scroller.contentItem.contentY = Math.min(b.y, Math.max(0, scroller.contentItem.contentHeight - scroller.height)); return }
@@ -64,10 +73,19 @@ Item {
                 model: page.sections
                 QQC2.ItemDelegate {
                     required property var modelData
+                    required property int index
+                    visible: index < page.always || page.more
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 12
                     text: modelData[1]
                     onClicked: page.jump(modelData[0])
                 }
+            }
+            QQC2.ItemDelegate {
+                visible: !page.more
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                text: "More settings"
+                icon.name: "arrow-right"
+                onClicked: page.jump(page.sections[page.always][0])
             }
             Item { Layout.fillHeight: true }
         }
@@ -90,11 +108,21 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property string key: page.sections[index][0]
+                        visible: index < page.always || page.more
                         Layout.fillWidth: true
                         Layout.leftMargin: Kirigami.Units.gridUnit
                         Layout.rightMargin: Kirigami.Units.gridUnit
                         sourceComponent: modelData
                     }
+                }
+                ColumnLayout {
+                    visible: !page.more
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit
+                    Layout.rightMargin: Kirigami.Units.gridUnit
+                    spacing: Kirigami.Units.smallSpacing
+                    CButton { text: "More settings"; icon.name: "arrow-down"; run: () => { page.more = true } }
+                    Para { muted: true; small: true; say: "PC check, OBS game capture, your game settings, the compatibility tool, self-test, and uninstall." }
                 }
                 Item { Layout.preferredHeight: Kirigami.Units.gridUnit * 4 }
             }

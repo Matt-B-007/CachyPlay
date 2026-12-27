@@ -81,6 +81,6 @@ Card {
     // Links wrap to the card's width (they'd otherwise ask for their whole line).
     // The same as "Apply now" in the Steam menu: every waiting change, one Steam restart, with the
     // same questions first (a game running, downloads).
-    NavLink { objectName: "applyNowLink"; visible: card.turning && card.steamOpen; Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Apply now (restarts Steam)"; run: () => App.applyNow() }
+    NavLink { objectName: "applyNowLink"; visible: !!card.s.waiting && card.steamOpen; Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Apply now (restarts Steam)"; run: () => App.applyNow() }
     NavLink { visible: !!card.s.waiting; Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Cancel the waiting change"; run: () => App.cancelWaiting(card.s.app_id) }
 }

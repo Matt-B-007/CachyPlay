@@ -12,7 +12,7 @@ Column {
     id: strip
     property var runs: []
     property string label: ""
-    readonly property var cls: ({ crash: "bad", problem: "bad", fine: "good", ok: "good", short: "skip", didnt_start: "bad", running: "live" })
+    readonly property var cls: ({ crash: "bad", problem: "bad", fine: "good", ok: "good", short: "skip", didnt_start: "bad", running: "live", unsure: "skip" })
     readonly property var last: runs.slice(0, 10).reverse()
     function count(c) { return last.filter(r => (cls[r.outcome] || "skip") === c).length }
     function tint(c) { return c === "bad" ? Colors.bad : c === "good" ? Colors.good : c === "live" ? Colors.accent : Colors.hover }

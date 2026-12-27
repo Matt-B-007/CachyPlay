@@ -71,6 +71,9 @@ pub const COVERED: &[(&str, &str)] = &[
     ("changed_since_start", "CachyPlay's settings for this game"),
     ("performance", "CachyPlay's settings for this game"),
     ("engine", "the game's heading (Engine)"),
+    ("proton_line", "Protons: set, ran on and tried"),
+    ("players", "What other players found"),
+    ("players_read_up_to", "What other players found"),
     ("proton_pick", "CachyPlay's settings for this game"),
 ];
 

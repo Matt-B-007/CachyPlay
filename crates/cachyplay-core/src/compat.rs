@@ -45,14 +45,89 @@ pub fn family(name: &str) -> String {
         "ge-proton".into()
     } else if n.contains("experimental") {
         "experimental".into()
+    } else if valve_number(name).is_some() {
+        "valve".into()
     } else {
         n.chars().filter(|c| !c.is_ascii_digit()).collect()
     }
 }
 
-/// A friendly name for a tool folder: "GE-Proton11-12-x86_64" → "GE-Proton11-12".
+/// Valve's own numbered Protons, by Steam's internal name ("proton_10", "proton_63"), their folder
+/// ("Proton 10.0", "Proton 9.0 (Beta)") or what Steam shows ("Proton 10.0-4"): (10, 0).
+pub fn valve_number(name: &str) -> Option<(u64, u64)> {
+    let n = name.to_ascii_lowercase();
+    if let Some(d) = n.strip_prefix("proton_") {
+        if d.is_empty() || !d.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let v: u64 = d.parse().ok()?;
+        // Before 7.0 the minor number is part of the name: proton_63 is 6.3, proton_513 is 5.13.
+        return if v >= 30 {
+            Some((d[..1].parse().ok()?, d[1..].parse().ok()?))
+        } else {
+            Some((v, 0))
+        };
+    }
+    let rest = n.strip_prefix("proton ")?;
+    let mut parts = rest.split(|c: char| !c.is_ascii_digit());
+    let major = parts.next()?.parse().ok()?;
+    Some((
+        major,
+        parts.next().and_then(|m| m.parse().ok()).unwrap_or(0),
+    ))
+}
+
+/// One name for a tool, however it's written: Steam's internal name, its folder or what Steam
+/// shows. "Proton 10.0", "Proton 10.0-4" and "proton_10" are all "proton_10".
+pub fn canonical(name: &str) -> String {
+    if let Some((major, minor)) = valve_number(name) {
+        return if minor == 0 {
+            format!("proton_{major}")
+        } else {
+            format!("proton_{major}{minor}")
+        };
+    }
+    let n = name.trim_end_matches("-x86_64").to_ascii_lowercase();
+    match n.as_str() {
+        "proton - experimental" | "proton experimental" => "proton_experimental".into(),
+        "proton hotfix" => "proton_hotfix".into(),
+        _ => n,
+    }
+}
+
+/// Which generation of Valve's Proton a build name is made from: "GE-Proton11-12" → 11,
+/// "proton-cachyos-10.0-20251101" → 10, "proton_9" → 9. None when the name doesn't say.
+pub fn generation_of(name: &str) -> Option<u64> {
+    if let Some((major, _)) = valve_number(name) {
+        return Some(major);
+    }
+    version_key(name)
+        .first()
+        .copied()
+        .filter(|g| (3..100).contains(g))
+}
+
+/// A tool's generation, by its name or, when that has no number (proton-cachyos-slr, Proton
+/// Experimental), the build in its folder.
+pub fn generation(t: &Tool) -> Option<u64> {
+    generation_of(&t.name)
+        .or_else(|| generation_of(&t.folder))
+        .or_else(|| generation_of(&crate::protonbuilds::build_of(&t.path)?))
+}
+
+/// A tool's name for people, from its folder or Steam's internal name: "GE-Proton11-12-x86_64" →
+/// "GE-Proton11-12", "proton_10" and "Proton 10.0" → "Proton 10.0", "proton_experimental" →
+/// "Proton Experimental".
 pub fn friendly(folder: &str) -> String {
-    folder.trim_end_matches("-x86_64").to_string()
+    match canonical(folder).as_str() {
+        "proton_experimental" => "Proton Experimental".into(),
+        "proton_hotfix" => "Proton Hotfix".into(),
+        _ => match valve_number(folder) {
+            // "Proton 10.0-4" already says more.
+            Some((a, b)) if !folder.contains('-') => format!("Proton {a}.{b}"),
+            _ => folder.trim_end_matches("-x86_64").to_string(),
+        },
+    }
 }
 
 fn tool_from_vdf(dir: &Path) -> Option<Tool> {
@@ -77,28 +152,67 @@ fn tool_from_vdf(dir: &Path) -> Option<Tool> {
 /// Where Arch packages (CachyOS's proton-cachyos) install compatibility tools for the whole PC.
 pub const SYSTEM_TOOLS: &str = "/usr/share/steam/compatibilitytools.d";
 
-/// Compatibility tools installed on this PC: Proton Experimental (from Steam) and everything in the
-/// compatibilitytools.d folders (GE-Proton, proton-cachyos, …).
+/// [`SYSTEM_TOOLS`], or the folder the checks name instead (scripts/check.sh runs the tests once
+/// with proton-cachyos there, as on most CachyOS PCs).
+pub fn system_tools() -> PathBuf {
+    std::env::var_os("CACHYPLAY_SYSTEM_TOOLS").map_or_else(|| SYSTEM_TOOLS.into(), PathBuf::from)
+}
+
+/// Valve's Protons in one Steam library: "Proton 10.0", "Proton 9.0 (Beta)", "Proton Hotfix" and
+/// "Proton - Experimental", newest first.
+fn valve_tools(library: &Path) -> Vec<Tool> {
+    let common = library.join("steamapps/common");
+    let Ok(rd) = fs::read_dir(&common) else {
+        return vec![];
+    };
+    let mut out: Vec<Tool> = rd
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("Proton "))
+        .filter(|e| e.path().join("proton").is_file())
+        .filter_map(|e| {
+            let folder = e.file_name().to_string_lossy().into_owned();
+            let name = canonical(&folder);
+            // Anything else named "Proton …" isn't one Steam has a name for.
+            if !name.starts_with("proton_") {
+                return None;
+            }
+            let path = e.path();
+            let shown = friendly(&name);
+            let display = match crate::protonbuilds::build_of(&path) {
+                Some(b) if valve_number(&name).is_some() => {
+                    crate::protonbuilds::with_build(&shown, &b)
+                }
+                _ => shown,
+            };
+            Some(Tool {
+                name,
+                folder,
+                display,
+                path,
+            })
+        })
+        .collect();
+    out.sort_by_key(|t| {
+        std::cmp::Reverse((
+            t.name == "proton_experimental",
+            valve_number(&t.name).unwrap_or_default(),
+        ))
+    });
+    out
+}
+
+/// Compatibility tools installed on this PC: Valve's Protons (from Steam: Experimental, 10.0,
+/// 9.0, …) and everything in the compatibilitytools.d folders (GE-Proton, proton-cachyos, …).
 pub fn installed(steam_root: &Path, libraries: &[PathBuf]) -> Vec<Tool> {
     let mut out: Vec<Tool> = Vec::new();
     for lib in libraries {
-        if lib
-            .join("steamapps/common/Proton - Experimental/proton")
-            .is_file()
-        {
-            out.push(Tool {
-                name: "proton_experimental".into(),
-                folder: "Proton - Experimental".into(),
-                display: "Proton Experimental".into(),
-                path: lib.join("steamapps/common/Proton - Experimental"),
-            });
-            break;
+        for t in valve_tools(lib) {
+            if !out.iter().any(|x| x.name == t.name) {
+                out.push(t);
+            }
         }
     }
-    for dir in [
-        steam_root.join("compatibilitytools.d"),
-        PathBuf::from(SYSTEM_TOOLS),
-    ] {
+    for dir in [steam_root.join("compatibilitytools.d"), system_tools()] {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
         let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
         dirs.sort();
@@ -409,6 +523,43 @@ mod tests {
     }
 
     #[test]
+    fn valves_own_protons_are_found_with_their_exact_version() {
+        let f = FakeSteam::new();
+        let root = f.steam_root();
+        for (folder, version) in [
+            ("Proton 10.0", "1756993463 proton-10.0-4"),
+            ("Proton 9.0 (Beta)", "1733265492 proton-9.0-4"),
+            (
+                "Proton - Experimental",
+                "1761000000 experimental-11.0-20261120",
+            ),
+        ] {
+            let d = root.join("steamapps/common").join(folder);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("proton"), "").unwrap();
+            fs::write(d.join("version"), version).unwrap();
+        }
+        // An empty leftover folder isn't an installed Proton.
+        fs::create_dir_all(root.join("steamapps/common/Proton 8.0")).unwrap();
+        let tools: Vec<Tool> = installed(&root, std::slice::from_ref(&root))
+            .into_iter()
+            .filter(|t| t.name.starts_with("proton_"))
+            .collect();
+        let got: Vec<(&str, &str, Option<u64>)> = tools
+            .iter()
+            .map(|t| (t.name.as_str(), t.display.as_str(), generation(t)))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("proton_experimental", "Proton Experimental", Some(11)),
+                ("proton_10", "Proton 10.0-4", Some(10)),
+                ("proton_9", "Proton 9.0-4", Some(9)),
+            ]
+        );
+    }
+
+    #[test]
     fn finds_tools_and_switches_with_undo() {
         let f = FakeSteam::new();
         let root = f.steam_root();
@@ -486,7 +637,7 @@ mod tests {
     #[test]
     fn friendly_names() {
         assert_eq!(friendly("GE-Proton11-12-x86_64"), "GE-Proton11-12");
-        assert_eq!(friendly("Proton - Experimental"), "Proton - Experimental");
+        assert_eq!(friendly("Proton - Experimental"), "Proton Experimental");
     }
 }
 
@@ -524,6 +675,7 @@ pub fn replacement_for(missing: &str, tools: &[Tool]) -> Option<Tool> {
         .or_else(|| newest(&|t| family(&t.name) == "cachyos"))
         .or_else(|| newest(&|t| family(&t.name) == "ge-proton"))
         .or_else(|| newest(&|t| family(&t.name) == "experimental"))
+        .or_else(|| newest(&|t| family(&t.name) == "valve"))
 }
 
 /// Every installed game set to a Proton that's gone, from one read of Steam's settings.
@@ -585,6 +737,20 @@ mod version_tests {
             replacement_for("Proton-Tkg", &tools).unwrap().name,
             "proton-cachyos-slr"
         );
+        // Valve's numbered Protons, however they're written.
+        for n in ["proton_10", "Proton 10.0", "Proton 10.0-4"] {
+            assert_eq!(canonical(n), "proton_10");
+            assert_eq!(family(n), "valve");
+            assert_eq!(generation_of(n), Some(10));
+        }
+        assert_eq!(canonical("Proton 9.0 (Beta)"), "proton_9");
+        assert_eq!(canonical("Proton 6.3"), "proton_63");
+        assert_eq!(friendly("proton_63"), "Proton 6.3");
+        assert_eq!(friendly("proton_10"), "Proton 10.0");
+        assert_eq!(canonical("Proton - Experimental"), "proton_experimental");
+        assert_eq!(generation_of("GE-Proton11-12"), Some(11));
+        assert_eq!(generation_of("proton-cachyos-11.0-20261015-slr"), Some(11));
+        assert_eq!(generation_of("proton-cachyos-slr"), None);
         assert!(steam_managed("proton_9") && !steam_managed("GE-Proton11-11"));
     }
 }

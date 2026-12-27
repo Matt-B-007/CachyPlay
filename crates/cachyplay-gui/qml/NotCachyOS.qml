@@ -11,9 +11,9 @@ QQC2.ApplicationWindow {
     title: "CachyPlay"
     width: Kirigami.Units.gridUnit * 34
     height: Kirigami.Units.gridUnit * 18
-    minimumWidth: Math.max(Kirigami.Units.gridUnit * 22, close.implicitWidth + Kirigami.Units.gridUnit * 4)
+    minimumWidth: Math.max(Kirigami.Units.gridUnit * 22, buttons.implicitWidth + Kirigami.Units.gridUnit * 4)
     // Always tall enough for the text at the current width, and the button under it.
-    minimumHeight: content.y + content.height + Kirigami.Units.gridUnit * 2 + close.implicitHeight
+    minimumHeight: content.y + content.height + Kirigami.Units.gridUnit * 2 + buttons.implicitHeight
                    + Kirigami.Units.gridUnit * 2
     visible: true
     color: Colors.window
@@ -52,19 +52,55 @@ QQC2.ApplicationWindow {
         }
         QQC2.Label {
             width: parent.width
-            text: "To take CachyPlay off this PC, run: cachyplay uninstall"
+            text: win.said || (win.asking
+                ? "This puts every game's launch options back, then removes CachyPlay's programs, menu entry and icon. Your games, saves and settings stay."
+                : "Uninstall takes CachyPlay off this PC. In a terminal: cachyplay uninstall")
             color: Colors.muted
             font: Kirigami.Theme.smallFont
             wrapMode: Text.WordWrap
         }
     }
-    QQC2.Button {
-        id: close
-        text: "Close"
+    // Uninstall asks first: the same button does it on the second press, with what it does above it.
+    property bool asking: false
+    property bool working: false
+    property bool gone: false
+    property string said: ""
+    Connections {
+        target: Backend
+        function onAnswered(id, ok, data) {
+            if (id !== 1 || !win.working) return
+            win.working = false
+            win.asking = false
+            win.gone = ok
+            let r = data
+            try { r = JSON.parse(data) } catch (e) {}
+            win.said = ok ? "CachyPlay is uninstalled. " + r : "Couldn't uninstall: " + r
+        }
+    }
+    Row {
+        id: buttons
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Kirigami.Units.gridUnit * 2
-        onClicked: Qt.quit()
+        spacing: Kirigami.Units.smallSpacing
+        CButton {
+            objectName: "uninstallHere"
+            visible: !win.gone
+            enabled: !win.working
+            kind: win.asking ? "danger" : ""
+            text: win.working ? "Uninstalling…" : win.asking ? "Uninstall now" : "Uninstall…"
+            run: () => {
+                if (!win.asking) { win.said = ""; win.asking = true; return }
+                win.working = true
+                Backend.call(1, "uninstall", JSON.stringify({ remove_backups: false, keep_settings: false, delete_settings: false }))
+            }
+        }
+        QQC2.Button {
+            id: close
+            text: win.asking && !win.working ? "Cancel" : "Close"
+            onClicked: if (win.asking && !win.working) win.asking = false
+                       else Qt.quit()
+        }
     }
 
     // --check-window: this screen at three widths, then close (scripts/check.sh reads the output).

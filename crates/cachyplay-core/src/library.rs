@@ -58,6 +58,9 @@ pub struct GameSummary {
     pub fix_tested: bool,
     pub user_tweaks: bool,
     pub last_failed: bool,
+    /// The graphics driver crashed during the newest start, with CachyPlay on or off, however the
+    /// game exited.
+    pub last_crashed: bool,
     /// GPU driver crashes while this game ran (this boot and the previous one).
     pub gpu_crashes: usize,
     pub anti_cheat: Option<String>,
@@ -395,6 +398,7 @@ pub fn summary_with(ctx: &Ctx, game: &Game, gpu_crashes: usize) -> GameSummary {
         fix_tested: recipe.as_ref().is_some_and(|r| r.tested),
         user_tweaks,
         last_failed,
+        last_crashed: false,
         gpu_crashes,
         anti_cheat: recipe.and_then(|r| r.anti_cheat),
         light: if matches!(badge, Badge::LastFailed | Badge::Crashed) {
@@ -460,6 +464,7 @@ fn set_lights(ctx: &Ctx, games: &mut [GameSummary], events: &[CrashEvent]) {
         };
         let p = crate::progress::progress(&ev, now);
         g.played = p.played;
+        g.last_crashed = crate::history::last_start_crashed(&sessions, &g.app_id, events);
         let logged = sessions
             .iter()
             .filter(|s| s.app_id == g.app_id)

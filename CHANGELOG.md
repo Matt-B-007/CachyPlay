@@ -2,6 +2,26 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.62]
+
+### Fixed
+- **A bug report made without a screen no longer starts `kscreen-doctor` or `xrandr`.** They list the
+  screens, so without one they can only fail, and kscreen-doctor may crash as plasmashell did. With a
+  screen nothing changes.
+
+### Checks
+- Qt's `qmake6` no longer warns about the language in the system log during the checks. The library
+  that builds the window clears every setting before running it, so the check now sets the language
+  right at that step.
+
+## [0.1.0-beta.61]
+
+### Fixed
+- **A bug report no longer starts Plasma's own programs.** It ran `plasmashell --version` and
+  `kwin_wayland --version` to name their versions. Without a screen, as in the checks before an
+  upload, plasmashell crashed each time and left a core dump. The versions now come from their
+  packages (`pacman -Q`), asked once per run, and a test makes sure neither program is started.
+
 ## [0.1.0-beta.60]
 
 Fixes only.

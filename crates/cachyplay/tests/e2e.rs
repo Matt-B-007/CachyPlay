@@ -1102,3 +1102,83 @@ fn on_another_system_a_game_still_starts_untouched() {
     assert!(out.contains("-nosplash"), "{out}");
     assert!(!state.join("launches").exists(), "a record was written");
 }
+
+/// A report names Plasma's and KWin's versions from their packages and never starts them: without a
+/// screen plasmashell crashes and leaves a core dump (27 per run of StowLock's checks).
+#[test]
+fn a_report_never_starts_plasmashell_or_kwin() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    let bin = f.home().join("desktop-bin");
+    fs::create_dir_all(&bin).unwrap();
+    let started = f.home().join("started");
+    let program = |name: &str, script: &str| {
+        let file = bin.join(name);
+        fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    for p in ["plasmashell", "kwin_wayland"] {
+        program(
+            p,
+            &format!("echo {p} >> '{}'; echo {p} 9.9.9", started.display()),
+        );
+    }
+    program(
+        "pacman",
+        "case \"$2\" in plasma-workspace) echo \"$2 6.5.4-1\" ;; kwin) echo \"$2 6.5.3-2\" ;; esac",
+    );
+    ok(cmd(&f, &["report", "1240440"])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .output()
+        .unwrap());
+    let ran = fs::read_to_string(&started).unwrap_or_default();
+    assert!(ran.is_empty(), "the report started: {ran}");
+    let zip_path = fs::read_dir(f.home().join("Desktop"))
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
+    let mut z = zip::ZipArchive::new(fs::File::open(&zip_path).unwrap()).unwrap();
+    let mut all = String::new();
+    for i in 0..z.len() {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut z.by_index(i).unwrap(), &mut bytes).unwrap();
+        all.push_str(&String::from_utf8_lossy(&bytes));
+    }
+    assert!(all.contains("- Plasma 6.5.4\n") && all.contains("- KWin 6.5.3\n"));
+}
+
+/// The screens are only asked for when there is one: kscreen-doctor needs it, like plasmashell.
+#[test]
+fn a_report_without_a_screen_asks_no_screen_tools() {
+    let _turn = shared_turn();
+    let f = FakeSteam::new();
+    let bin = f.home().join("desktop-bin");
+    fs::create_dir_all(&bin).unwrap();
+    let started = f.home().join("started");
+    for p in ["kscreen-doctor", "xrandr"] {
+        let file = bin.join(p);
+        fs::write(
+            &file,
+            format!("#!/bin/sh\necho {p} >> '{}'\n", started.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let asked = |session: &str, env: &[(&str, &str)]| {
+        let _ = fs::remove_file(&started);
+        ok(cmd(&f, &["report", "1240440"])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("XDG_SESSION_TYPE", session)
+            .envs(env.iter().copied())
+            .output()
+            .unwrap());
+        fs::read_to_string(&started).unwrap_or_default()
+    };
+    assert_eq!(asked("wayland", &[]), "");
+    assert_eq!(asked("x11", &[("DISPLAY", "")]), "");
+    // With a screen, as before.
+    assert!(asked("wayland", &[("WAYLAND_DISPLAY", "wayland-0")]).starts_with("kscreen-doctor\n"));
+    assert!(asked("x11", &[("DISPLAY", ":0")]).starts_with("xrandr\n"));
+}

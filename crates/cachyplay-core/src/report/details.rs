@@ -493,6 +493,15 @@ pub fn parse_xrandr(text: &str) -> Vec<Screen> {
     out
 }
 
+/// The version in `pacman -Q <package>`: "plasma-workspace 1:6.5.4-1" → "6.5.4". None when it isn't
+/// installed ("error: package 'kwin' was not found").
+pub fn package_version<'a>(line: &'a str, package: &str) -> Option<&'a str> {
+    let mut words = line.split_whitespace();
+    let version = words.next().filter(|w| *w == package).and(words.next())?;
+    let version = version.split_once(':').map_or(version, |(_, v)| v);
+    version.split('-').next()
+}
+
 pub fn screens_section(screens: &[Screen], desktop: &[String], with_models: bool) -> String {
     let mut s = String::from("\n## Screens and desktop\n\n");
     if screens.is_empty() {
@@ -1077,5 +1086,14 @@ mod tests {
             nvidia_generation("NVIDIA GeForce RTX 3080"),
             Some("Ampere (RTX 30)")
         );
+    }
+
+    #[test]
+    fn versions_from_pacman() {
+        let v = |line| package_version(line, "plasma-workspace");
+        assert_eq!(v("plasma-workspace 6.5.4-1\n"), Some("6.5.4"));
+        assert_eq!(v("plasma-workspace 1:6.5.4-1.1\n"), Some("6.5.4"));
+        assert_eq!(v("error: package 'plasma-workspace' was not found\n"), None);
+        assert_eq!(v(""), None);
     }
 }

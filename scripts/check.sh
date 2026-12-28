@@ -298,6 +298,14 @@ check_tools
 if [ -z "${QMAKE:-}" ] && have qmake6; then
     export QMAKE=qmake6
 fi
+# The build library runs qmake with every setting cleared, the language too, and Qt then warns about
+# it in the system log each time. This passes everything on and only sets the language.
+if real_qmake=$(command -v "${QMAKE:-}"); then
+    mkdir -p target
+    printf '#!/bin/sh\nLC_ALL=C.UTF-8 exec "%s" "$@"\n' "$real_qmake" >target/qmake-utf8
+    chmod +x target/qmake-utf8
+    export QMAKE="$PWD/target/qmake-utf8"
+fi
 case "$PART" in
 tests)
     run_tests

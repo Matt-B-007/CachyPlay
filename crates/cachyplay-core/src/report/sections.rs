@@ -907,8 +907,13 @@ pub(super) fn details_sections(i: &Inputs) -> Details {
     }
     detail.push_str(&coverage::cachyplay_section(paths));
     detail.push_str(&hardware);
+    // Both tools need a screen: without one (a check, a script) they can only fail, and
+    // kscreen-doctor may crash.
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
     let wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland");
-    let screens = if wayland {
+    let screens = if !set("WAYLAND_DISPLAY") && !set("DISPLAY") {
+        Vec::new()
+    } else if wayland {
         capture("kscreen-doctor", &["-j"], TOOL_TIMEOUT)
             .map(|j| details::parse_kscreen(&j))
             .unwrap_or_default()
@@ -917,17 +922,9 @@ pub(super) fn details_sections(i: &Inputs) -> Details {
             .map(|t| details::parse_xrandr(&t))
             .unwrap_or_default()
     };
-    let mut desktop = Vec::new();
-    for (program, label) in [("plasmashell", "Plasma"), ("kwin_wayland", "KWin")] {
-        if let Some(v) = capture(program, &["--version"], TOOL_TIMEOUT)
-            .and_then(|v| v.split_whitespace().last().map(str::to_string))
-        {
-            desktop.push(format!("{label} {v}"));
-        }
-    }
     detail.push_str(&details::screens_section(
         &screens,
-        &desktop,
+        desktop_versions(),
         choices.monitor_models,
     ));
     let mut software: Vec<String> = Vec::new();
@@ -1300,5 +1297,23 @@ pub(super) fn write_zip(
         files: files.into_iter().map(|(p, _)| p).collect(),
         text,
         destinations,
+    })
+}
+
+/// Plasma's and KWin's versions, from their packages, never by starting them: without a screen (a
+/// test, a check, GitHub's machine) plasmashell crashes before it answers. Asked once per run.
+fn desktop_versions() -> &'static [String] {
+    static VERSIONS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    VERSIONS.get_or_init(|| {
+        [("plasma-workspace", "Plasma"), ("kwin", "KWin")]
+            .iter()
+            .filter_map(|(package, label)| {
+                let line = capture("pacman", &["-Q", package], TOOL_TIMEOUT)?;
+                Some(format!(
+                    "{label} {}",
+                    details::package_version(&line, package)?
+                ))
+            })
+            .collect()
     })
 }

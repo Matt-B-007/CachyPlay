@@ -111,6 +111,14 @@ pub fn fix_env_allowed(k: &str) -> bool {
     env_allowed(k) || k == "VK_LOADER_LAYERS_DISABLE"
 }
 
+/// Settings that only write logs or draw numbers on the screen: never a reason a game runs well.
+pub fn only_shows(k: &str) -> bool {
+    k.contains("_LOG")
+        || k.ends_with("DEBUG")
+        || k.starts_with("MANGOHUD")
+        || matches!(k, "DXVK_HUD" | "VKD3D_HUD" | "PROTON_DUMP_DEBUG_COMMANDS")
+}
+
 /// Settings worth writing into a start's record and the bug report: the ones games, Proton and
 /// graphics drivers read. Steam's own settings, controller mappings (which name your devices)
 /// and long values stay out.
@@ -501,5 +509,28 @@ mod tests {
         let mut f = fix("y", &[]);
         f.args = vec!["-a; rm -rf ~".into()];
         assert!(apply(&p, "1", f).is_err());
+    }
+
+    #[test]
+    fn settings_that_only_log_or_show_arent_fixes() {
+        for k in [
+            "PROTON_LOG",
+            "PROTON_LOG_DIR",
+            "DXVK_LOG_LEVEL",
+            "VKD3D_DEBUG",
+            "WINEDEBUG",
+            "DXVK_HUD",
+            "MANGOHUD",
+        ] {
+            assert!(only_shows(k), "{k}");
+        }
+        for k in [
+            "PROTON_NO_ESYNC",
+            "DXVK_FRAME_RATE",
+            "VKD3D_CONFIG",
+            "PROTON_ENABLE_WAYLAND",
+        ] {
+            assert!(!only_shows(k), "{k}");
+        }
     }
 }

@@ -1011,7 +1011,7 @@ fn nov24_summary_is_three_plain_lines() {
     assert_eq!(sum.light, Light::Red);
     assert!(
         sum.what
-            .starts_with("Every start since Nov 22 failed (6 times)"),
+            .starts_with("Every start since Nov 22 failed (6 starts: 3 crashed, 3 closed early)"),
         "{}",
         sum.what
     );

@@ -78,7 +78,7 @@ QtObject {
         const p = progressOf(appId)
         if (!p) return ""
         if (p.playing_secs !== null && p.playing_secs !== undefined && !Words.stageLabelText[p.stage]) return "Playing now"
-        if (testingStage(p)) return "Testing a fix · " + Math.min(p.clean_runs, 3) + " of 3"
+        if (testingStage(p)) return "Testing a fix" // how far it is: the game list, the line below the name, Stability
         if (p.stage === "not_working" && p.broke_after) return "Stopped working after a driver update"
         return Words.stageLabelText[p.stage] || ""
     }

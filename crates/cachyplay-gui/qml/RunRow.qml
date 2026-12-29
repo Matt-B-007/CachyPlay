@@ -17,7 +17,7 @@ ColumnLayout {
     readonly property var newestEnded: items.find(x => x.kind === "run" && !x.running)
     readonly property bool ask: isRun && !entry.running
         && ((entry === newestEnded && !(entry.note && entry.note.kind)) || (!!ins && !!ins.progress && ins.progress.ask_online === entry.start))
-    readonly property color tint: ({ crash: Colors.bad, problem: Colors.bad, didnt_start: Colors.bad, short: Colors.warn, running: Colors.warn, fine: Colors.good })[entry.outcome] || Colors.muted
+    readonly property color tint: ({ crash: Colors.bad, problem: Colors.bad, short: Colors.warn, running: Colors.warn, fine: Colors.good })[entry.outcome] || Colors.muted
     readonly property var chips: {
         if (!isRun) return []
         const r = entry
@@ -32,8 +32,7 @@ ColumnLayout {
         if (r.counts) out.push([r.counts, r.counts.startsWith("✓") ? "good" : "muted"])
         if (r.note && r.note.said) out.push(["You wrote a note", ""])
         if (r.note && r.note.kind) {
-            const c = Words.noteChoices.find(x => x[0] === r.note.kind)
-            out.push([(c ? c[1] : r.note.kind) + (r.note.online === true ? " · online" : r.note.online === false ? " · offline" : ""), ""])
+            out.push([Words.noteText(r.note.kind) + (r.note.online === true ? " · online" : r.note.online === false ? " · offline" : ""), ""])
         }
         return out
     }

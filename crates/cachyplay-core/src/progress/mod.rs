@@ -62,6 +62,8 @@ pub struct Progress {
     pub needed_text: String,
     /// Why a clean run is that long, for "Why 18 min?".
     pub needed_why: String,
+    /// What goes wrong and when: "crashes after 7–10 min". The start of a bug report's summary.
+    pub trouble: Option<String>,
     /// It worked, then a graphics driver update came and it has crashed since: "Dec 2
     /// (620.73.04 → 620.85.02)". Shown as "Stopped working after a driver update".
     pub broke_after: Option<String>,
@@ -87,18 +89,25 @@ pub struct Progress {
     pub steam_fix: Option<String>,
 }
 
+impl Progress {
+    /// A change is on and hasn't shown yet whether it helps.
+    pub fn testing_a_change(&self) -> bool {
+        self.fix_label.is_some() && matches!(self.stage, Stage::Testing | Stage::SeemsToWork)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RunRow {
     /// Start time as "2026-11-25T19:20:06" (the key for notes).
     pub start: String,
     pub secs: Option<i64>,
     pub running: bool,
-    /// "crash", "fine", "short", "didnt_start", "running", "ok", "problem", or "unsure" (it ended
+    /// "crash", "fine", "short", "running", "ok", "problem", or "unsure" (it ended
     /// without a graphics crash, in a game whose picture has frozen lately, and nobody said how)
     pub outcome: &'static str,
     /// The game's own options in Steam's launch line for this start (settings and `-flags`).
     pub steam_options: Vec<String>,
-    /// "Graphics crash after 4 min", "Ran fine · 45 min", "Didn't start (closed after 0 s)"
+    /// "Graphics crash after 4 min", "Ran fine · 45 min", "Closed after 12 s"
     pub text: String,
     pub tool: Option<String>,
     /// The graphics mode the game's own log shows for this start ("Direct3D 12"), when known.
@@ -555,18 +564,24 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
             mins(needed),
             mins(hi)
         ),
-        Some((lo, hi)) if hi < 60 => format!(
-            "{} without a crash (it used to crash within {lo}–{hi} s)",
-            mins(needed)
-        ),
         Some((lo, hi)) => format!(
-            "{} without a crash (it used to crash within {}–{})",
+            "{} without a crash (it used to crash within {})",
             mins(needed),
-            mins(lo),
-            mins(hi)
+            history::range_text(lo, hi)
         ),
         None => format!("{} without a crash", mins(needed)),
     };
+    let trouble = range.map(|(lo, hi)| {
+        let newest = all.iter().rfind(|s| s.bad() || s.crash_after.is_some());
+        let does = match newest.and_then(|s| s.note).map(|n| n.kind.as_str()) {
+            Some("froze") => "freezes",
+            Some("black_screen") => "shows a black screen",
+            Some("stutter") => "stutters",
+            Some("glitches") => "has graphics glitches",
+            _ => "crashes",
+        };
+        format!("{does} after {}", history::range_text(lo, hi))
+    });
     let needed_why = match range {
         None => format!(
             "There's no recent crash to compare with, so a clean run is {}.",
@@ -575,10 +590,8 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         Some((lo, hi)) => {
             let when = if lo == hi {
                 format!("after {}", mins(hi))
-            } else if hi < 60 {
-                format!("within {lo}–{hi} s")
             } else {
-                format!("within {}–{}", mins(lo), mins(hi))
+                format!("within {}", history::range_text(lo, hi))
             };
             let rule = if needed == MIN_CLEAN {
                 format!("{} is the shortest run CachyPlay counts", mins(needed))
@@ -654,6 +667,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
         needed_secs: needed,
         needed_text,
         needed_why,
+        trouble,
         broke_after: None,
         played: false,
         last_played: None,
@@ -760,10 +774,10 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 Light::Yellow,
                 format!("Testing a fix: {label}"),
                 Some(format!(
-                    "{} without a crash since {}. {} more to be sure.",
+                    "{} without a crash since {}. {} to be sure.",
                     mins(clean_secs),
                     day(*at),
-                    history_count(left.max(1), "clean run")
+                    history_count(left.max(1), "more clean run")
                 )),
             );
         } else if !ended_after.is_empty() {
@@ -792,6 +806,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                 Some(msg),
             );
         }
+        p.played = !all.is_empty();
         apply_credit(&mut p, credit.as_ref());
         driver_broke_it(&mut p, ev);
         return p;
@@ -924,9 +939,12 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
                     Light::Yellow,
                     format!("Testing a fix: {label}"),
                     Some(format!(
-                        "{n} {how} since the last problem on {}. {} more to be sure.",
+                        "{n} {how} since the last problem on {}. {} to be sure.",
                         day(b),
-                        history_count(RUNS_FOR_WORKS.saturating_sub(counted.len()), "clean run")
+                        history_count(
+                            RUNS_FOR_WORKS.saturating_sub(counted.len()),
+                            "more clean run"
+                        )
                     )),
                 );
             }

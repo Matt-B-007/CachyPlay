@@ -1182,3 +1182,21 @@ fn a_report_without_a_screen_asks_no_screen_tools() {
     assert!(asked("wayland", &[("WAYLAND_DISPLAY", "wayland-0")]).starts_with("kscreen-doctor\n"));
     assert!(asked("x11", &[("DISPLAY", ":0")]).starts_with("xrandr\n"));
 }
+
+/// The page of a release on GitHub shows that version's own section of the changelog (betas used
+/// to get none).
+#[test]
+fn a_release_shows_its_own_changelog_section() {
+    let _turn = shared_turn();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release-notes.sh");
+    let notes = |v: &str| Command::new("sh").arg(&script).arg(v).output().unwrap();
+    let this = ok(notes(concat!("v", env!("CARGO_PKG_VERSION"))));
+    assert!(this.contains("- **"), "{this}");
+    assert!(!this.contains("\n## ["), "{this}");
+    assert_ne!(this, ok(notes("0.1.0-beta.62")));
+    assert!(
+        !notes("0.1.0-beta.6").status.success()
+            || ok(notes("0.1.0-beta.6")) != ok(notes("0.1.0-beta.62"))
+    );
+    assert!(!notes("99.0.0").status.success());
+}

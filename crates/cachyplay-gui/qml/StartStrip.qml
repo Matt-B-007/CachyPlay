@@ -12,10 +12,10 @@ Column {
     id: strip
     property var runs: []
     property string label: ""
-    readonly property var cls: ({ crash: "bad", problem: "bad", fine: "good", ok: "good", short: "skip", didnt_start: "bad", running: "live", unsure: "skip" })
+    readonly property var cls: ({ crash: "bad", problem: "bad", fine: "good", ok: "good", short: "early", running: "live", unsure: "skip" })
     readonly property var last: runs.slice(0, 10).reverse()
     function count(c) { return last.filter(r => (cls[r.outcome] || "skip") === c).length }
-    function tint(c) { return c === "bad" ? Colors.bad : c === "good" ? Colors.good : c === "live" ? Colors.accent : Colors.hover }
+    function tint(c) { return c === "bad" ? Colors.bad : c === "good" ? Colors.good : c === "live" ? Colors.accent : c === "early" ? Colors.warn : Colors.hover }
     visible: last.length > 0
     spacing: Kirigami.Units.smallSpacing
     Layout.fillWidth: true
@@ -47,7 +47,7 @@ Column {
         color: Colors.muted
         font.pointSize: Kirigami.Theme.smallFont.pointSize
         text: [["bad", strip.count("bad") + " crashed"], ["good", strip.count("good") + " fine"],
-               ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]
+               ["early", strip.count("early") + " closed early"], ["skip", strip.count("skip") + " didn't count"], ["live", "Playing now"]]
             .filter(k => strip.count(k[0]) > 0)
             .map(k => "<font color=\"" + Qt.tint(Colors.card, strip.tint(k[0])) + "\">■</font>&nbsp;" + k[1])
             .join("&nbsp;&nbsp;&nbsp; ")

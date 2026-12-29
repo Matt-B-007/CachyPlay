@@ -23,10 +23,11 @@ GridLayout {
         for (const g of (o.games || [])) if (g.light === "green") fixed[g.name] = true
         return o.system_crashes ? o.system_crashes.programs.filter(n => !fixed[n]) : []
     }
+    readonly property int nowFine: o.system_crashes ? o.system_crashes.programs.length - crashing.length : 0
     readonly property var items: [
         // Not knowing the card isn't the same as having none: say CachyPlay couldn't read it.
         { title: "Graphics", value: sys.driver || sys.gpu || "Couldn't read the card",
-          detail: crashing.length >= 2 ? "Driver crashes in " + crashing.length + " games"
+          detail: crashing.length >= 2 ? "Driver crashes in " + crashing.length + " games" + (nowFine ? ", not counting " + nowFine + " that " + (nowFine === 1 ? "works" : "work") + " again" : "")
                 : (sys.driver && sys.gpu ? sys.gpu : !(sys.driver || sys.gpu) ? "See the PC check" : "No driver crashes across games"),
           tint: crashing.length >= 2 ? "warn" : "" },
         { title: "System", value: sys.distro || "Unknown", detail: sys.kernel ? "Kernel " + sys.kernel : "", tint: "" },

@@ -13,6 +13,8 @@ GridLayout {
     property var d: null
     property var listed: null
     property var ins: null
+    // On the tabs after Overview only the name, status and switch, so the tab itself has room.
+    property bool slim: false
     readonly property var s: d ? d.summary : listed
     readonly property string appId: listed ? listed.app_id : ""
     readonly property var sum: ins ? ins.summary : null
@@ -26,11 +28,12 @@ GridLayout {
     // Cover (7) + switch (15) + at least 14 grid units for the name and status.
     // From the space it's placed in, not its own width (which depends on the column count).
     readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 36
-    columns: narrow ? 2 : 3
+    columns: slim || narrow ? 2 : 3
     columnSpacing: Kirigami.Units.gridUnit
     rowSpacing: Kirigami.Units.gridUnit
 
     CoverArt {
+        visible: !head.slim
         Layout.row: 0
         Layout.column: 0
         Layout.rowSpan: head.narrow ? 2 : 1
@@ -43,13 +46,14 @@ GridLayout {
 
     ColumnLayout {
         Layout.row: 0
-        Layout.column: 1
+        Layout.column: head.slim ? 0 : 1
+        Layout.columnSpan: head.slim && head.narrow ? 2 : 1
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignTop
-        spacing: Kirigami.Units.largeSpacing
+        spacing: head.slim ? Kirigami.Units.smallSpacing : Kirigami.Units.largeSpacing
         Kirigami.Heading {
             text: head.s ? Words.possessives(head.s.name) : ""
-            level: 1
+            level: head.slim ? 2 : 1
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
@@ -76,7 +80,8 @@ GridLayout {
         // The one sentence under the title: what to do now.
         ColumnLayout {
             objectName: "headStatus"
-            visible: !!head.ins && !!head.d && !!head.sum && head.nextText() !== ""
+            // While it's being played, on every tab: "It's frozen: close it" is here.
+            visible: !!head.ins && !!head.d && !!head.sum && head.nextText() !== "" && (!head.slim || head.playing >= 0)
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             Para { say: head.nextText(); visible: say !== "" }
@@ -100,7 +105,7 @@ GridLayout {
         // One button for everything CachyPlay can find out about this game.
         CButton {
             objectName: "checkGame"
-            visible: !!head.d && !!head.ins
+            visible: !!head.d && !!head.ins && !head.slim
             icon.name: "search"
             text: "Check this game"
             tip: "Reads everything again (errors, heat, Proton, updates, this PC), asks what only you know, and says what to do"
@@ -111,7 +116,7 @@ GridLayout {
         // width, wrapping beyond that); the engine goes after it, or below when there's no room.
         Flow {
             id: facts
-            visible: !!head.ins && !!head.d
+            visible: !!head.ins && !!head.d && !head.slim
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
             Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
@@ -148,9 +153,11 @@ GridLayout {
     }
 
     SwitchCard {
+        slim: head.slim
         visible: !!head.d
         Layout.row: head.narrow ? 1 : 0
-        Layout.column: head.narrow ? 1 : 2
+        Layout.column: head.slim ? (head.narrow ? 0 : 1) : head.narrow ? 1 : 2
+        Layout.columnSpan: head.slim && head.narrow ? 2 : 1
         Layout.fillWidth: head.narrow
         Layout.alignment: Qt.AlignTop
         d: head.d
@@ -172,7 +179,7 @@ GridLayout {
         if (testing) {
             const left = Math.max(1, 3 - p.clean_runs)
             const dur = Words.duration(p.needed_secs)
-            return "Play " + dur + " without a crash" + (left === 1 ? " once more" : ", " + left + " more times (about " + Words.duration(left * p.needed_secs) + " of play)") + ", and the fix is confirmed."
+            return "Play " + dur + " without a crash" + (left === 1 ? " once more" : ", " + left + " more times (about " + Words.duration(left * Math.round(p.needed_secs / 60) * 60) + " of play)") + ", and the fix is confirmed."
         }
         if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place."
         if (!sm.enabled && ["grey", "green"].indexOf(sum.light) >= 0)

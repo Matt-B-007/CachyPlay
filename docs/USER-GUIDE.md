@@ -33,7 +33,9 @@ fix you can undo, and checks that the fix really works.
     While a crash is being dealt with, it's one line: "Stutters? Record the next start."
   - **Recent starts**: the last few starts, fixes and game updates.
 - **Fixes**: what CachyPlay suggests and what's in place, each with Undo.
-- **Setup**: try your own launch options without changing Steam's, and the game's other settings.
+  While one fix is being tested, the others wait: CachyPlay asks before adding a second one.
+- **Setup**: the game's own settings, recording and display, backups, and under **Advanced** your own
+  launch options to try without changing Steam's.
 - **History**: every start, recordings, and the chart of recent starts.
 
 ## When a game crashes
@@ -65,6 +67,7 @@ If a game closes within a minute right after a change, the game page asks what h
 
 - **It crashed** or **The screen stayed black**: that start counts against the change.
 - **I closed it myself**: that start is left out, so it doesn't count against anything.
+- **Something else** shows the other answers, such as stutter or network lag.
 
 Open any start in History to add **What did you see?** in your own words ("picture froze on match
 load, sound kept going"). It shows next to that start in bug reports. If you change something
@@ -83,7 +86,7 @@ a bug report** puts the same check in a file.
 
 If the picture stops and the sound keeps going, open CachyPlay (Alt+Tab, or another desktop) and
 press **It's frozen: close it** on the game's page. It asks first, because unsaved progress is
-lost, then ends the game and writes the freeze down. If you closed it another way, pick **Picture
+lost, then ends the game and writes the freeze down. If you closed it another way, pick **The picture
 froze, sound kept going** under What happened?. A freeze can leave nothing in any log, so in a game
 that froze, only starts you say ran fine count as clean runs.
 

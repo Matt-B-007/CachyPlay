@@ -167,10 +167,10 @@ pub fn working_games(
         if mins < min_minutes {
             continue;
         }
+        // A crash in this session or any later one: it doesn't run fine (any more).
         let crashed = crashes.iter().any(|c| {
             c.app_id.as_deref() == Some(s.app_id.as_str())
-                && c.at >= s.start
-                && s.end.is_none_or(|e| c.at <= e)
+                && c.at >= s.start - crate::clock::secs(5)
         });
         if crashed {
             continue;

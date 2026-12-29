@@ -8,9 +8,10 @@ a missing release, a test that only passed on one PC) are caught by it.
 Releases are automatic. GitHub publishes a release whenever the version in `Cargo.toml` is one
 that hasn't been released yet. There are no tags to make by hand.
 
-1. Bump `version` in the root `Cargo.toml` (`0.1.0-beta.N`, or `0.1.0` for stable), then
+1. Bump `version` in the root `Cargo.toml` (`0.1.0-beta.N`, `1.0.0-rc.N`, or `1.0.0` for stable), then
    `cargo update --workspace`.
-2. Add the changes to `CHANGELOG.md` under that version.
+2. Add the changes to `CHANGELOG.md` under that version (`## [1.0.0-rc.1]`): that section becomes
+   the text on the GitHub release, and the release stops without one.
 3. Run `sh scripts/check.sh` (or `scripts/release-check.sh`, which runs it plus version checks and
    an install into a throwaway home folder). `scripts/check.sh` is exactly what CI runs, in the
    same order with the same flags: shell scripts (`sh -n`/`bash -n` and shellcheck at every
@@ -24,7 +25,7 @@ that hasn't been released yet. There are no tags to make by hand.
      `0.1.0` is out; use `0.1.1-beta.1`),
    - runs all tests (in two time zones) and publishes nothing if one fails,
    - tags the commit `vX.Y.Z[-beta.N]` and starts **Release**, which builds and publishes it (as a
-     pre-release when the version contains `-beta.`). A tag pushed by hand also starts Release,
+     pre-release when the version contains a `-`). A tag pushed by hand also starts Release,
      which then runs the tests itself first.
 5. On a real PC: update to it with the in-app **Update** button and start a game through it.
 
@@ -32,10 +33,19 @@ Pushing changes without bumping the version only runs the tests; nothing is rele
 
 ## Version order
 
-`0.1.0-beta.11` < `0.1.0` < `0.1.1-beta.1` < `0.1.1`. A beta always ranks below the finished
+`0.1.0-beta.11` < `0.1.0` < `0.1.1-beta.1` < `0.1.1`, and `0.1.0-beta.62` < `1.0.0-rc.1` <
+`1.0.0-rc.2` < `1.0.0`. A beta always ranks below the finished
 version with the same number, so a beta for after a stable release needs the next number. People
 on the Stable channel never get betas; people on Beta get whichever is highest, beta or stable.
 Someone on a beta newer than the newest stable who switches to Stable sees **Switch to Stable now**.
+
+## Release candidates
+
+`X.Y.Z-rc.N` is what would become `X.Y.Z` if nobody finds a problem.
+
+- Only people on the **Beta** channel are offered it; the update window calls it "Release candidate".
+- Nothing new goes in after `rc.1`, only fixes, each in the next `rc.N`.
+- After two weeks without a serious problem, release the same code as `X.Y.Z`.
 
 ## Keeping CI green
 
@@ -47,21 +57,16 @@ Someone on a beta newer than the newest stable who switches to Stable sees **Swi
 - **If a Release run fails,** check the Releases page for a leftover draft. The workflow deletes a
   leftover draft itself the next time it runs for the same version.
 
-## Known `cargo audit` warnings
+## `cargo audit` warnings
 
-`cargo audit` (in `scripts/check.sh`) fails only on security problems. These warnings are known,
-don't fail it, and are checked again whenever dependencies are updated:
-
-| Library | Warning | Comes from | What we'd do |
-|---|---|---|---|
-| zbus_names, zvariant, zvariant_derive | unmaintained (RUSTSEC-2026-0370/0371/0372) | ksni, the tray icon (StatusNotifierItem over D-Bus, via zbus 5) | Update ksni when it moves off them |
-| pin-project-lite | yanked version | an async helper inside zbus | Goes with the next zbus update |
+`cargo audit` (in `scripts/check.sh`) fails only on security problems. It reports no warnings either
+as of beta.64. If one appears that can't be fixed yet, note here where it comes from.
 
 ## Staged releases
 
 - Every version ships to the **Beta** channel first.
-- After about a week with no new problem reports, release the same code as the next stable
-  version (drop the `-beta.N`), which reaches the **Stable** channel.
+- When the betas hold up, the same code becomes a release candidate, then the stable version (see
+  [Release candidates](#release-candidates)), which reaches the **Stable** channel.
 - If a beta breaks something, fix forward with the next beta; users can also press
   **Go back to the previous version** in Settings.
 

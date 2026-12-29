@@ -26,7 +26,7 @@ Card {
 
     Para {
         visible: !!brief.s.removed_in_steam && !brief.s.waiting
-        say: "CachyPlay was removed from this game's launch options in Steam. Editing launch options in Steam replaces the whole line, including CachyPlay's part. Turn the CachyPlay switch back on to put it back; your new options are kept. Tip: use \"Try these settings\" on the Setup tab instead, so Steam's launch options never change."
+        say: "CachyPlay was removed from this game's launch options in Steam. Editing launch options in Steam replaces the whole line, including CachyPlay's part. Turn the CachyPlay switch back on to put it back; your new options are kept. Tip: use \"Try these settings\" on the Setup tab (under Advanced) instead, so Steam's launch options never change."
     }
 
     GridLayout {

@@ -47,14 +47,14 @@ QQC2.Dialog {
         spacing: Kirigami.Units.largeSpacing
         RowLayout {
             Kirigami.Heading { text: dlg.rel ? "CachyPlay " + dlg.rel.tag.replace(/^v/, "") + " is available" : ""; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Pill { visible: !!dlg.rel && dlg.rel.prerelease; text: "Beta"; tint: Colors.warn; strong: true }
+            Pill { visible: !!dlg.rel && dlg.rel.prerelease; text: Words.versionKind(dlg.rel ? dlg.rel.tag : ""); tint: Colors.warn; strong: true }
         }
         Para {
             say: dlg.u.kind === "package" ? "You have " + dlg.u.current + ". CachyPlay was installed from the AUR, so your package manager updates it:"
                : dlg.u.kind === "notinstalled" ? "You have " + dlg.u.current + ", running from a download or build folder. Install CachyPlay first, then update."
                : "You have " + dlg.u.current + "."
         }
-        Para { visible: dlg.toStable; say: "You're on beta " + dlg.u.current + ". This installs the newest normal version." }
+        Para { visible: dlg.toStable; say: "You're on " + Words.versionKind(dlg.u.current).toLowerCase() + " " + dlg.u.current + ". This installs the newest normal version." }
         QQC2.ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(notes.implicitHeight, Kirigami.Units.gridUnit * 14)

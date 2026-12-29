@@ -33,8 +33,7 @@ QtObject {
                       title: (waiting.length === 1 ? "1 change is" : waiting.length + " changes are") + " waiting for Steam to close.",
                       text: "", tip: o.steam.blocked_reason,
                       actions: [{ label: "Apply now (restarts Steam)", primary: true, run: App.applyNow,
-                                  tip: "Closes Steam, makes the changes, and opens Steam again" },
-                                { label: "Close Steam for me", run: App.closeSteam }] })
+                                  tip: "Closes Steam, makes the changes, and opens Steam again" }] })
             }
         }
         const problems = (App.pcCheck || []).filter(c => c.level === "bad")

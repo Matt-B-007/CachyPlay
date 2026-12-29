@@ -194,7 +194,7 @@ Kirigami.ApplicationWindow {
 
     /* The popup on top (for the controller), or null. */
     function topPopup() {
-        const all = [tour, searchEverything, ask, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+        const all = [tour, searchEverything, ask, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
                      whatsNewDialog, aboutDialog].concat(topBar.popups())
         let top = null
         for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p

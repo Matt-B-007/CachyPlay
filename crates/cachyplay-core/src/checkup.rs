@@ -17,6 +17,8 @@ pub struct Looked {
     /// "ok" (looked, nothing wrong), "found" (looked, and it points at something) or "missing".
     pub state: &'static str,
     pub detail: String,
+    /// Where in the window to do something about it: "fixes", "history", "setup" or "pc".
+    pub place: Option<&'static str>,
 }
 
 /// The newest start, when nobody said how it went.
@@ -53,11 +55,22 @@ pub struct Checkup {
     pub capture: Option<String>,
 }
 
+const CHANGES: &str = "Changes since the last start";
+
 fn looked(what: &'static str, state: &'static str, detail: impl Into<String>) -> Looked {
     Looked {
         what,
         state,
         detail: detail.into(),
+        place: match (what, state) {
+            ("Graphics driver errors" | "Heat, power and memory" | CHANGES, "found") => {
+                Some("history")
+            }
+            ("Proton's detailed log", "found") => Some("fixes"),
+            ("This PC", "found") => Some("pc"),
+            ("In-game settings", "missing") => Some("setup"),
+            _ => None,
+        },
     }
 }
 
@@ -182,7 +195,7 @@ fn look(
     if let Some(r) = last {
         let changed = crate::progress::changed_between(ev, r.session.start, None);
         out.push(looked(
-            "Changes since the last start",
+            CHANGES,
             if changed.len() > 1 { "found" } else { "ok" },
             if changed.is_empty() {
                 "None.".to_string()
@@ -418,5 +431,26 @@ mod tests {
             .by_itself
             .unwrap()
             .starts_with("It works on Proton 10.0 by itself"));
+    }
+
+    #[test]
+    fn everything_it_points_at_says_where_to_go() {
+        for what in [
+            "Graphics driver errors",
+            "Heat, power and memory",
+            CHANGES,
+            "Proton's detailed log",
+            "This PC",
+        ] {
+            assert!(looked(what, "found", "").place.is_some(), "{what}");
+            assert_eq!(looked(what, "ok", "").place, None, "{what}");
+        }
+        // Every "found" line of a real check has one.
+        let c = check(&halo());
+        assert!(c.looked.iter().any(|l| l.state == "found"));
+        assert!(c
+            .looked
+            .iter()
+            .all(|l| l.state != "found" || l.place.is_some()));
     }
 }

@@ -5,9 +5,10 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The Setup tab, under three headings: this game's settings (to try, what CachyPlay changes, your
-// own tweaks, the graphics card, keeping them without CachyPlay), recording and display (OBS,
-// Gamescope, Vulkan add-ons), and files and backups (saves, the Windows files).
+// The Setup tab, under four headings: this game's settings (its own, the graphics card), recording
+// and display (OBS, Gamescope, Vulkan add-ons), files and backups (saves, the Windows files), and
+// advanced (settings to try, what CachyPlay changes, your own tweaks, keeping it all without
+// CachyPlay).
 ColumnLayout {
     id: tab
     property var d: null
@@ -19,28 +20,6 @@ ColumnLayout {
     spacing: Kirigami.Units.gridUnit
 
     Kirigami.Heading { text: "This game's settings"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
-
-    // Try these settings, without touching Steam's launch options.
-    Card {
-        title: "Try these settings"
-        Para { muted: true; say: "Settings (NAME=value) and game options (like -force-d3d12) to test, without touching Steam's launch options. They work with Steam open, and CachyPlay counts each try toward the status steps. Leave out %command%." }
-        RowLayout {
-            Layout.fillWidth: true
-            QQC2.TextField {
-                id: yours
-                Layout.fillWidth: true
-                text: tab.d.your_settings || ""
-                placeholderText: "VKD3D_CONFIG=no_upload_hvv -force-d3d12"
-                font: Kirigami.Theme.fixedWidthFont
-                Accessible.name: Words.possessives("Settings to try for " + tab.s.name)
-                onAccepted: save()
-                function save() { App.setYourSettings(tab.appId, text, tab.d.your_settings || ""); focus = false }
-            }
-            CButton { kind: "primary"; text: "Save"; run: () => yours.save() }
-            CButton { visible: !!tab.d.your_settings; text: "Remove"; run: () => { yours.text = ""; yours.save() } }
-        }
-        Para { visible: !tab.s.enabled; color: Colors.warn; say: "CachyPlay is off for this game, so these aren't used until it's on." }
-    }
 
     // The game's own settings, written down: CachyPlay can't read them.
     Card {
@@ -62,58 +41,14 @@ ColumnLayout {
         }
     }
 
-    AppliedCard { d: tab.d; ins: tab.ins }
-
-    // What CachyPlay changes (or would change), next to the stock setting.
-    Card {
-        title: tab.s.enabled ? "What CachyPlay changes" : "What CachyPlay would change"
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.gridUnit
-            QQC2.Label { text: "Setting"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-            QQC2.Label { text: "Stock"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-            QQC2.Label { text: "CachyPlay"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-        }
-        Repeater {
-            model: App.keep(parent, "SetupTab.qml:73", tab.d.changes)
-            ColumnLayout {
-                id: change
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-                Kirigami.Separator { Layout.fillWidth: true }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.gridUnit
-                    Para { say: change.modelData.setting; strong: true; Layout.preferredWidth: 1 }
-                    Para { say: change.modelData.stock; muted: true; Layout.preferredWidth: 1 }
-                    Para { say: change.modelData.cachyplay; color: change.modelData.status === "applied" ? Colors.good : Colors.text; Layout.preferredWidth: 1 }
-                }
-                Para { say: change.modelData.why; muted: true; small: true }
-                CodeText { visible: !!change.modelData.technical; text: change.modelData.technical || "" }
-            }
-        }
-        Para { visible: !!tab.d.fix && !tab.d.fix.tested; color: Colors.warn; say: "This game's fix file hasn't been tested on real hardware yet. It only uses general, low-risk settings." }
-        Para {
-            visible: !tab.d.fix
-            say: tab.d.changes.length > 1 ? "CachyPlay has no ready-made fix file for this game; what's listed above is what you applied yourself."
-                                          : "CachyPlay has no ready-made fix file for this game yet. It still records each start and helps with bug reports."
-        }
-        Para {
-            visible: !!tab.d.fix && !!tab.d.fix.notes
-            say: tab.d.fix && tab.d.fix.notes ? tab.d.fix.notes + tab.runtimeNote() : ""
-        }
-    }
-
-    // Your own tweaks.
-    Card {
-        id: tweaks
-        readonly property var bits: (tab.d.user_options.trim() ? ["Launch options: " + tab.d.user_options] : []).concat(tab.d.tweaks)
-        visible: bits.length > 0 || !!tab.d.edited_since
-        title: "Your own tweaks"
-        Para { muted: true; say: "CachyPlay keeps these and works around them." }
-        Repeater { model: App.keep(parent, "SetupTab.qml:213", tweaks.bits); Para { required property var modelData; say: "• " + modelData } }
-        Para { visible: !!tab.d.edited_since; say: "You edited this game's launch options in Steam after CachyPlay did. Turning CachyPlay off keeps your edits." }
+    // The fixes in place are listed on the Fixes tab.
+    RowLayout {
+        id: appliedLine
+        readonly property int count: tab.ins ? (tab.ins.applied || []).length : 0
+        visible: count > 0
+        spacing: Kirigami.Units.largeSpacing
+        QQC2.Label { text: Words.plural(appliedLine.count, "change is", "changes are") + " in place for this game." }
+        NavLink { text: "See or undo on the Fixes tab"; run: () => { App.tab = "fixes"; App.touch() } }
     }
 
     // Use the graphics card (laptops with two graphics chips).
@@ -144,23 +79,6 @@ ColumnLayout {
                 : "On. CachyPlay checks which chip the game uses the next time it runs."
         }
     }
-
-    // Keep these settings without CachyPlay.
-    Card {
-        visible: !!tab.d.standalone_launch_options
-        title: "Keep these settings without CachyPlay"
-        Para {
-            muted: true
-            say: tab.d.fix_home && !tab.d.fix_home.in_steam
-                ? "\"Keep this fix in Steam\" on the Overview tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
-                : "Paste this into the game's Launch options in Steam. Uninstalling with \"Keep the settings\" does this for you."
-        }
-        Para { visible: tab.s.enabled; color: Colors.warn; say: "Pasting this replaces CachyPlay's part of the launch options, so CachyPlay turns off for this game. To test settings and keep CachyPlay on, use \"Try these settings\" above." }
-        CodeText { text: tab.d.standalone_launch_options || "" }
-        CButton { text: "Copy"; run: () => App.ui.copyText(tab.d.standalone_launch_options) }
-    }
-
-    WhyNote { summary: "Show Steam's launch options for this game"; body: tab.d.launch_options || "(empty)" }
 
     Kirigami.Heading { text: "Recording and display"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
@@ -223,7 +141,7 @@ ColumnLayout {
         }
     }
 
-    Kirigami.Heading { text: "Files and backups"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
+    Kirigami.Heading { visible: saves.visible || resetCard.visible; text: "Files and backups"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
     // Save backups.
     Card {
@@ -246,6 +164,7 @@ ColumnLayout {
 
     // Reset the game's Windows files (Proton prefix), with Undo.
     Card {
+        id: resetCard
         visible: !!tab.ins && (tab.ins.has_prefix || !!tab.ins.kept_prefixes)
         title: "Reset the game's Windows files"
         Para { muted: true; say: "Proton keeps a small Windows setup for each game. If it gets damaged, the game can crash at start no matter what else you change. Resetting sets it aside (nothing is deleted) and Steam builds a fresh one next time. Saves kept there come back with Undo, and CachyPlay backs them up first (see Save backups); most games also keep saves in Steam Cloud." }
@@ -280,6 +199,100 @@ ColumnLayout {
     }
 
     /* After a note that says the game needs a Steam Linux Runtime Proton: whether its Proton is one. */
+    // For people who know launch options.
+    Kirigami.Heading { text: "Advanced"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
+
+    // Try these settings, without touching Steam's launch options.
+    Card {
+        title: "Try these settings"
+        Para { muted: true; say: "Settings (NAME=value) and game options (like -force-d3d12) to test, without touching Steam's launch options. They work with Steam open, and CachyPlay counts each try toward the status steps. Leave out %command%." }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.TextField {
+                id: yours
+                Layout.fillWidth: true
+                text: tab.d.your_settings || ""
+                placeholderText: "VKD3D_CONFIG=no_upload_hvv -force-d3d12"
+                font: Kirigami.Theme.fixedWidthFont
+                Accessible.name: Words.possessives("Settings to try for " + tab.s.name)
+                onAccepted: save()
+                function save() { App.setYourSettings(tab.appId, text, tab.d.your_settings || ""); focus = false }
+            }
+            CButton { text: "Save"; run: () => yours.save() }
+            CButton { visible: !!tab.d.your_settings; text: "Remove"; run: () => { yours.text = ""; yours.save() } }
+        }
+        Para { visible: !tab.s.enabled; color: Colors.warn; say: "CachyPlay is off for this game, so these aren't used until it's on." }
+    }
+
+    // What CachyPlay changes (or would change), next to the stock setting.
+    Card {
+        title: tab.s.enabled ? "What CachyPlay changes" : "What CachyPlay would change"
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.gridUnit
+            QQC2.Label { text: "Setting"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+            QQC2.Label { text: "Stock"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+            QQC2.Label { text: "CachyPlay"; color: Colors.muted; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+        }
+        Repeater {
+            model: App.keep(parent, "SetupTab.qml:73", tab.d.changes.filter(c => c.status !== "your_fix"))
+            ColumnLayout {
+                id: change
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Separator { Layout.fillWidth: true }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.gridUnit
+                    Para { say: change.modelData.setting; strong: true; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 1 }
+                    Para { say: change.modelData.stock; muted: true; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 1 }
+                    Para { say: change.modelData.cachyplay; color: change.modelData.status === "applied" ? Colors.good : Colors.text; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 1 }
+                }
+                Para { say: change.modelData.why; muted: true; small: true }
+                CodeText { visible: !!change.modelData.technical; text: change.modelData.technical || "" }
+            }
+        }
+        Para { visible: !!tab.d.fix && !tab.d.fix.tested; color: Colors.warn; say: "This game's fix file hasn't been tested on real hardware yet. It only uses general, low-risk settings." }
+        Para {
+            visible: !tab.d.fix
+            say: "CachyPlay has no ready-made fix file for this game" + (tab.d.changes.some(c => c.status === "your_fix") ? ". It adds the fixes you applied, records each start and helps with bug reports."
+                                                                                                                          : " yet. It still records each start and helps with bug reports.")
+        }
+        Para {
+            visible: !!tab.d.fix && !!tab.d.fix.notes
+            say: tab.d.fix && tab.d.fix.notes ? tab.d.fix.notes + tab.runtimeNote() : ""
+        }
+    }
+
+    // Your own tweaks.
+    Card {
+        id: tweaks
+        readonly property var bits: (tab.d.user_options.trim() ? ["Launch options: " + tab.d.user_options] : []).concat(tab.d.tweaks)
+        visible: bits.length > 0 || !!tab.d.edited_since
+        title: "Your own tweaks"
+        Para { muted: true; say: "CachyPlay keeps these and works around them." }
+        Repeater { model: App.keep(parent, "SetupTab.qml:213", tweaks.bits); Para { required property var modelData; say: "• " + modelData } }
+        Para { visible: !!tab.d.edited_since; say: "You edited this game's launch options in Steam after CachyPlay did. Turning CachyPlay off keeps your edits." }
+    }
+
+    // Keep these settings without CachyPlay.
+    Card {
+        visible: !!tab.d.standalone_launch_options
+        title: "Keep these settings without CachyPlay"
+        Para {
+            muted: true
+            say: tab.d.fix_home && !tab.d.fix_home.in_steam
+                ? "\"Keep this fix in Steam\" on the Overview tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
+                : "Paste this into the game's Launch options in Steam. Uninstalling with \"Keep the settings\" does this for you."
+        }
+        Para { visible: tab.s.enabled; color: Colors.warn; say: "Pasting this replaces CachyPlay's part of the launch options, so CachyPlay turns off for this game. To test settings and keep CachyPlay on, use \"Try these settings\" above." }
+        CodeText { text: tab.d.standalone_launch_options || "" }
+        CButton { text: "Copy"; run: () => App.ui.copyText(tab.d.standalone_launch_options) }
+    }
+
+    WhyNote { summary: "Show Steam's launch options for this game"; body: tab.d.launch_options || "(empty)" }
+
     function runtimeNote() {
         if (!d.fix || !/Steam Linux Runtime/.test(d.fix.notes) || !d.proton_runtime) return ""
         const name = d.proton_runtime[0], ok = d.proton_runtime[1]

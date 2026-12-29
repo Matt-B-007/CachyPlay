@@ -52,16 +52,37 @@ pub fn outcome(s: &Session, crashes: &[&CrashEvent]) -> Outcome {
     }
 }
 
-/// "2 h 23 min", "4 min", "55 s".
+/// "2 h 23 min", "2 h", "4 min", "55 s". The window writes times the same way (Words.duration).
 pub fn duration_text(d: Duration) -> String {
     let s = d.as_secs().max(0);
     if s < 90 {
-        format!("{s} s")
-    } else if s < 3600 {
-        format!("{} min", (s + 30) / 60)
-    } else {
-        format!("{} h {} min", s / 3600, (s % 3600) / 60)
+        return format!("{s} s");
     }
+    if s < 3570 {
+        return format!("{} min", (s + 30) / 60);
+    }
+    let m = (s / 60).max(60);
+    match m % 60 {
+        0 => format!("{} h", m / 60),
+        rest => format!("{} h {rest} min", m / 60),
+    }
+}
+
+/// "7–10 min", "3–9 s", "50 s – 4 min": the unit once when both share it.
+pub fn range_text(lo: i64, hi: i64) -> String {
+    let text = |s| duration_text(crate::clock::secs(s));
+    let (a, b) = (text(lo), text(hi));
+    if a == b {
+        return a;
+    }
+    for unit in [" min", " s"] {
+        if let (Some(x), true) = (a.strip_suffix(unit), b.ends_with(unit)) {
+            if !x.contains(' ') && !b.contains(" h") {
+                return format!("{x}–{b}");
+            }
+        }
+    }
+    format!("{a} – {b}")
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +165,22 @@ impl Trouble<'_> {
             .count()
     }
 
+    /// "3 starts", or "6 starts: 2 crashed, 4 closed early" when no log or answer says that every
+    /// one of them crashed.
+    pub fn starts_text(&self) -> String {
+        let n = self.since.len();
+        let crashed = self
+            .since
+            .iter()
+            .filter(|r| r.outcome == Outcome::Crashed)
+            .count();
+        match (crashed, n - crashed) {
+            (_, 0) => format!("{n} starts"),
+            (0, early) => format!("{early} starts, all closed early"),
+            (c, early) => format!("{n} starts: {c} crashed, {early} closed early"),
+        }
+    }
+
     /// Each tool used since the trouble began, with how many of those starts failed, in order of
     /// first use.
     pub fn tools_tried(&self) -> Vec<(String, usize, usize)> {
@@ -184,7 +221,8 @@ pub fn trouble<'a>(runs: &'a [Run<'a>]) -> Option<Trouble<'a>> {
     })
 }
 
-/// Other games that ran properly (at least `min` long, no crash) since `t`, longest first.
+/// Other games that ran properly (at least `min` long, no crash then or later) since `t`, longest
+/// first.
 pub fn others_ran_fine<'a>(
     sessions: &'a [Session],
     app_id: &str,
@@ -196,7 +234,12 @@ pub fn others_ran_fine<'a>(
         .iter()
         .filter(|s| s.app_id != app_id && s.source == "Steam" && s.start >= t)
         .filter(|s| s.duration().is_some_and(|d| d >= min))
-        .filter(|s| outcome(s, crashes) != Outcome::Crashed)
+        .filter(|s| {
+            !crashes.iter().any(|c| {
+                c.app_id.as_deref() == Some(s.app_id.as_str())
+                    && c.at >= s.start - crate::clock::secs(5)
+            })
+        })
         .collect();
     out.sort_by_key(|s| std::cmp::Reverse(s.duration()));
     out
@@ -340,5 +383,55 @@ mod tests {
         // Played again without a crash: the newest start is what counts.
         let two = [s(0, 238), s(1000, 3000)];
         assert!(!last_start_crashed(&two, "1240440", &[crash]));
+    }
+
+    #[test]
+    fn times_and_ranges_read_the_same_everywhere() {
+        let t = |s| duration_text(crate::clock::secs(s));
+        assert_eq!(
+            [12, 89, 90, 1140, 3569, 3570, 3600, 3660, 7200, 8400, 33000].map(t),
+            [
+                "12 s",
+                "89 s",
+                "2 min",
+                "19 min",
+                "59 min",
+                "1 h",
+                "1 h",
+                "1 h 1 min",
+                "2 h",
+                "2 h 20 min",
+                "9 h 10 min"
+            ]
+        );
+        assert_eq!(range_text(420, 600), "7–10 min");
+        assert_eq!(range_text(3, 9), "3–9 s");
+        assert_eq!(range_text(50, 240), "50 s – 4 min");
+        assert_eq!(range_text(600, 5400), "10 min – 1 h 30 min");
+        assert_eq!(range_text(240, 245), "4 min");
+    }
+
+    #[test]
+    fn a_game_that_crashed_later_doesnt_run_fine() {
+        let s = parse_steam_sessions(&log());
+        let day = |d: u32, h: u32| at(2026, 11, d, h, 0, 0);
+        let fine = |c: &[&CrashEvent]| {
+            others_ran_fine(&s, "5335510", day(1, 0), crate::clock::mins(60), c).len()
+        };
+        let all = fine(&[]);
+        assert!(all > 0);
+        let app = others_ran_fine(&s, "5335510", day(1, 0), crate::clock::mins(60), &[])[0]
+            .app_id
+            .clone();
+        let later = crash(day(30, 0), &app);
+        assert!(fine(&[&later]) < all);
+        let names = |c: &[&CrashEvent]| {
+            crate::insights::working_games(&s, c, "5335510", 60, day(30, 1))
+                .into_iter()
+                .map(|g| g.0)
+                .collect::<Vec<_>>()
+        };
+        assert!(names(&[]).contains(&app));
+        assert!(!names(&[&later]).contains(&app));
     }
 }

@@ -2,8 +2,8 @@
 name: Release
 run-name: ${{ inputs.title || github.event.head_commit.message || github.ref_name }}
 
-# Builds and publishes a release for a version tag (vX.Y.Z or vX.Y.Z-beta.N), as a pre-release
-# when it contains "-beta.". Normally started by CI after all tests pass on main; also runs if
+# Builds and publishes a release for a version tag (vX.Y.Z or vX.Y.Z-beta.N, vX.Y.Z-rc.N), as a pre-release
+# when it contains a "-". Normally started by CI after all tests pass on main; also runs if
 # a tag is pushed by hand (then it runs the tests itself first).
 on:
   push:
@@ -130,9 +130,7 @@ jobs:
       - name: Write release notes from CHANGELOG
         if: steps.ver.outputs.go == 'true'
         run: |
-          ver="${{ steps.ver.outputs.version }}"; base="${ver%%-*}"
-          awk -v v="$base" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "CachyPlay $ver" > notes.md
+          sh scripts/release-notes.sh "${{ steps.ver.outputs.version }}" > notes.md
 
       # Draft first, then upload everything, then publish: a release is never visible without its
       # signature, so updaters can't see a half-uploaded one.

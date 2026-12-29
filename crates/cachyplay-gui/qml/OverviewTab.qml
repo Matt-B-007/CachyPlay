@@ -81,6 +81,14 @@ ColumnLayout {
         id: askCard
         readonly property var ask: tab.p ? tab.p.ask : null
         visible: !!ask
+        // The likely answers first; "Something else" adds the rest of them right here.
+        property bool more: false
+        readonly property string start: ask ? ask.start : ""
+        onStartChanged: more = false
+        readonly property var kinds: {
+            const first = ask && ask.long ? ["fine", "froze", "crash", "black_screen"] : ["froze", "crash", "black_screen", "quit"]
+            return !more ? first : first.concat(Words.noteChoices.map(c => c[0]).filter(k => first.indexOf(k) < 0 && !(k === "fine" && ask && !ask.long)))
+        }
         lead: true
         title: !ask ? "" : ask.long ? tab.s.name + " ran " + Words.duration(ask.secs) + ". How did it end?"
              : tab.s.name + " closed after " + Words.duration(ask.secs) + ". What happened?"
@@ -90,12 +98,17 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
             spacing: Kirigami.Units.smallSpacing
-            CButton { visible: !!askCard.ask && askCard.ask.long; text: "It ran fine"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "fine") }
-            CButton { text: "The picture froze, sound kept going"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "froze") }
-            CButton { text: "It crashed"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "crash") }
-            CButton { text: "The screen stayed black"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "black_screen") }
-            CButton { visible: !askCard.ask || !askCard.ask.long; text: "I closed it myself"; run: () => App.setRunNote(tab.appId, tab.p.ask.start, "quit") }
-            CButton { text: "Something else"; run: () => { App.openRuns[tab.p.ask.start] = true; App.tab = "history"; App.touch() } }
+            Repeater {
+                model: askCard.kinds
+                CButton { required property var modelData; text: Words.noteText(modelData); run: () => App.setRunNote(tab.appId, tab.p.ask.start, modelData) }
+            }
+            CButton { visible: !askCard.more; text: "Something else"; run: () => { askCard.more = true } }
+        }
+        // For what no button says.
+        NavLink {
+            visible: askCard.more
+            text: "Say it in your own words"
+            run: () => { App.openRuns[tab.p.ask.start] = true; App.tab = "history"; App.touch() }
         }
     }
 
@@ -192,7 +205,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
                 WhenLabel { text: Words.when(modelData.kind === "run" ? modelData.start : modelData.at) }
-                Para { say: modelData.text }
+                // The same share of the width in every row, so the columns line up.
+                Para { Layout.preferredWidth: Kirigami.Units.gridUnit * 20; say: modelData.text }
                 Para {
                     // Shares the row with the words beside it (a fixed width held the card wider
                     // than the page with large text); both wrap as needed.

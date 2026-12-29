@@ -10,7 +10,11 @@ Rectangle {
     property string text: ""
     property color tint: Colors.muted
     property bool strong: false
-    implicitWidth: label.implicitWidth + Kirigami.Units.largeSpacing * 2
+    // The other words this label can have in its column: it's as wide as the longest of them, so
+    // the text beside it lines up from row to row.
+    property var among: []
+    FontMetrics { id: letters; font: label.font }
+    implicitWidth: Math.ceil(among.reduce((w, t) => Math.max(w, letters.advanceWidth(t)), label.implicitWidth)) + Kirigami.Units.largeSpacing * 2
     implicitHeight: label.implicitHeight + Kirigami.Units.smallSpacing
     radius: height / 2
     color: Colors.soft(tint)

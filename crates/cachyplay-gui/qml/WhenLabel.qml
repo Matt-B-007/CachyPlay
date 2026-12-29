@@ -10,6 +10,6 @@ import org.kde.kirigami as Kirigami
 QQC2.Label {
     id: when
     color: Colors.muted
-    TextMetrics { id: widest; font: when.font; text: "Yesterday, 23:59" }
+    TextMetrics { id: widest; font: when.font; text: App.hour12 ? "Yesterday, 12:59 PM" : "Yesterday, 23:59" }
     Layout.preferredWidth: Math.ceil(Math.max(widest.advanceWidth, implicitWidth)) + Kirigami.Units.smallSpacing
 }

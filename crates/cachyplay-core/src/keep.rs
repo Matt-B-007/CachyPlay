@@ -143,7 +143,7 @@ pub fn settings_for(ctx: &Ctx, game: &Game, facts: &Facts) -> Vec<Setting> {
 
 /// When the player typed the same graphics mode in another spelling (`-dx12` next to CachyPlay's
 /// `-force-d3d12`) that the game's engine doesn't read, so it does nothing.
-fn other_spelling_note(
+pub(crate) fn other_spelling_note(
     engine: crate::engine::Engine,
     own: &str,
     args: &[String],

@@ -5,8 +5,8 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// "Check this game": reads everything again with one press, asks only what no log can tell, and
-// gives one answer. An answered question checks again by itself. The same check is what a bug
+// "Check this game": reads everything again with one press, gives one answer, and asks what no
+// log can tell. An answered question checks again by itself. The same check is what a bug
 // report saves.
 QQC2.Dialog {
     id: dlg
@@ -38,14 +38,23 @@ QQC2.Dialog {
         return App.call("check_game", { app_id: id }).then(r => { if (id === dlg.appId) dlg.c = r }, e => { dlg.error = String(e) })
             .then(() => { checking = false })
     }
+    // Where a line in the list leads, and what its link says.
+    readonly property var places: ({ history: "See it in History", fixes: "See what to try", setup: "Write them down in Setup", pc: "See how to fix it" })
+    function go(place) {
+        close()
+        if (place === "pc") { App.ui.openSettings("pc"); return }
+        App.tab = place === "setup" ? "settings" : place
+        App.touch()
+    }
     /* Save an answer, then look again with it. */
     function answer(cmd, args) {
         checking = true
-        return App.call(cmd, Object.assign({ app_id: appId }, args)).catch(App.fail).then(look).then(() => App.afterChange(dlg.appId))
+        return App.call(cmd, Object.assign({ app_id: appId }, args)).catch(App.fail).then(look).then(() => { page.contentItem.contentY = 0 }).then(() => App.afterChange(dlg.appId))
     }
     function said(kind, online) { answer("set_run_note", { start: ask.start, kind: kind, online: online }) }
 
     contentItem: QQC2.ScrollView {
+        id: page
         contentWidth: availableWidth
         ColumnLayout {
             width: dlg.availableWidth
@@ -58,11 +67,34 @@ QQC2.Dialog {
             Para { visible: !dlg.c && !dlg.error; muted: true; say: "Reading the driver's errors, the last starts, heat and memory, the Proton, recent updates and this PC…" }
             Para { visible: !!dlg.error; color: Colors.bad; say: dlg.error }
 
+            // One answer.
+            Card {
+                visible: !!dlg.c
+                edge: dlg.c && dlg.c.trouble ? Colors.warn : Colors.good
+                title: "What it looks like"
+                Pill { visible: !!dlg.c && dlg.c.sure !== ""; text: dlg.c ? dlg.c.sure : ""; strong: true; tint: dlg.c && dlg.c.sure === "Likely" ? Colors.good : dlg.c && dlg.c.sure === "Possible" ? Colors.warn : Colors.muted }
+                Para { say: dlg.c ? dlg.c.what : ""; strong: true }
+                Para { visible: !!dlg.c && !!dlg.c.why; say: dlg.c && dlg.c.why ? dlg.c.why : "" }
+                Para { visible: !!dlg.c && !!dlg.c.by_itself; say: dlg.c && dlg.c.by_itself ? dlg.c.by_itself : "" }
+                Kirigami.Heading { text: "Next"; level: 4 }
+                Para { say: dlg.c ? dlg.c.next : "" }
+                Para { visible: !!dlg.c && !!dlg.c.fix_label; muted: true; small: true; say: dlg.c && dlg.c.fix_label ? "Fix it tries: " + dlg.c.fix_label + ". You can undo it." : "" }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
+                    spacing: Kirigami.Units.smallSpacing
+                    CButton { visible: !!dlg.c && !!dlg.c.fix_id && dlg.c.trouble; kind: "primary"; text: "Fix it"; enabled: !App.busy && !dlg.checking; run: () => { const id = dlg.appId; dlg.close(); App.fixIt(id) } }
+                    CButton { visible: !!dlg.c && dlg.c.trouble; text: "Everything to try"; run: () => { dlg.close(); App.tab = "fixes"; App.touch() } }
+                    CButton { text: "Save it as a bug report"; run: () => { const id = dlg.appId; dlg.close(); App.ui.openReport({ appId: id }) } }
+                }
+            }
+
             // Only what no log can tell.
             Card {
                 visible: !!dlg.c && (!!dlg.ask || dlg.c.ask_settings)
                 lead: true
                 title: "Only you can tell"
+                Para { muted: true; say: "Your answers can change the result above." }
                 Para { visible: !!dlg.ask; muted: true; say: dlg.ask ? "The last start: " + dlg.ask.when + "." : "" }
                 QQC2.Label { visible: !!dlg.ask && dlg.ask.ended; text: "How did it end?" }
                 Flow {
@@ -100,28 +132,6 @@ QQC2.Dialog {
                 }
             }
 
-            // One answer.
-            Card {
-                visible: !!dlg.c
-                edge: dlg.c && dlg.c.trouble ? Colors.warn : Colors.good
-                title: "What it looks like"
-                Pill { visible: !!dlg.c && dlg.c.sure !== ""; text: dlg.c ? dlg.c.sure : ""; strong: true; tint: dlg.c && dlg.c.sure === "Likely" ? Colors.good : dlg.c && dlg.c.sure === "Possible" ? Colors.warn : Colors.muted }
-                Para { say: dlg.c ? dlg.c.what : ""; strong: true }
-                Para { visible: !!dlg.c && !!dlg.c.why; say: dlg.c && dlg.c.why ? dlg.c.why : "" }
-                Para { visible: !!dlg.c && !!dlg.c.by_itself; say: dlg.c && dlg.c.by_itself ? dlg.c.by_itself : "" }
-                Kirigami.Heading { text: "Next"; level: 4 }
-                Para { say: dlg.c ? dlg.c.next : "" }
-                Para { visible: !!dlg.c && !!dlg.c.fix_label; muted: true; small: true; say: dlg.c && dlg.c.fix_label ? "Fix it tries: " + dlg.c.fix_label + ". You can undo it." : "" }
-                Flow {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
-                    spacing: Kirigami.Units.smallSpacing
-                    CButton { visible: !!dlg.c && !!dlg.c.fix_id && dlg.c.trouble; kind: "primary"; text: "Fix it"; enabled: !App.busy && !dlg.checking; run: () => { const id = dlg.appId; dlg.close(); App.fixIt(id) } }
-                    CButton { visible: !!dlg.c && dlg.c.trouble; text: "Everything to try"; run: () => { dlg.close(); App.tab = "fixes"; App.touch() } }
-                    CButton { text: "Save it as a bug report"; run: () => { const id = dlg.appId; dlg.close(); App.ui.openReport({ appId: id }) } }
-                }
-            }
-
             // What was looked at, and what's missing.
             Card {
                 visible: !!dlg.c
@@ -135,6 +145,7 @@ QQC2.Dialog {
                         Pill {
                             Layout.alignment: Qt.AlignTop
                             text: ({ ok: "Checked", found: "Look here", missing: "Missing" })[modelData.state]
+                            among: ["Checked", "Look here", "Missing"]
                             strong: true
                             tint: modelData.state === "ok" ? Colors.good : modelData.state === "found" ? Colors.warn : Colors.muted
                         }
@@ -143,6 +154,7 @@ QQC2.Dialog {
                             spacing: 0
                             Para { say: modelData.what; strong: true }
                             Para { say: modelData.detail; muted: true }
+                            NavLink { visible: !!modelData.place; text: dlg.places[modelData.place] || ""; run: () => dlg.go(modelData.place) }
                         }
                     }
                 }

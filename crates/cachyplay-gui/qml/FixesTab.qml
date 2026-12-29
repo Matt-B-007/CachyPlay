@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The Fixes tab: what's applied now (each with Undo), how the cause is being narrowed down, every
+// The Fixes tab: what's applied now (each with Undo), what to test next, every
 // suggestion, most likely first, what's ruled out, and how this game differs from ones that work.
 ColumnLayout {
     id: tab
@@ -16,6 +16,8 @@ ColumnLayout {
     readonly property var list: ins ? ins.suggestions : undefined
     readonly property bool working: { void App.rev; return Facts.isWorking(appId) }
     readonly property var shown: list ? (working ? list.filter(x => x.status !== "new") : list) : []
+    // One change at a time: while one is being tested, the others wait.
+    readonly property bool testing: !!ins && Facts.testingStage(ins.progress)
     readonly property int spare: list ? list.length - shown.length : 0
     spacing: Kirigami.Units.gridUnit
 
@@ -40,30 +42,12 @@ ColumnLayout {
         }
     }
 
-    // Find the cause: one change per start, each result recorded.
-    Card {
-        id: findCause
+    // Find the cause: what's being tested and what's next, in one line.
+    Para {
         readonly property var fc: tab.ins ? tab.ins.find_cause : null
-        visible: !tab.working && !!fc && fc.steps.length > 0
-        title: "Find the cause"
-        Para { say: findCause.fc ? findCause.fc.summary : "" }
-        Repeater {
-            model: App.keep(parent, "FixesTab.qml:51", findCause.fc ? findCause.fc.steps : [])
-            RowLayout {
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.largeSpacing
-                Pill {
-                    visible: Words.stepLabel[modelData.status] !== ""
-                    text: Words.stepLabel[modelData.status]
-                    strong: true
-                    tint: modelData.status === "ruled_out" ? Colors.muted : modelData.status === "helped" ? Colors.good
-                        : modelData.status === "testing" ? Colors.warn : Colors.accent
-                }
-                Para { say: modelData.title; muted: modelData.status === "ruled_out"; font.strikeout: modelData.status === "ruled_out" }
-            }
-        }
-        Para { muted: true; small: true; say: "One change per start. Each result is recorded, and anything that crashes anyway is crossed off, including things you try in Steam's launch options." }
+        visible: !tab.working && !!fc && (fc.steps.length > 0 || tab.testing)
+        strong: true
+        say: fc ? "One change per start. " + fc.summary : ""
     }
 
     Para {
@@ -81,7 +65,8 @@ ColumnLayout {
             ins: tab.ins
             sug: modelData
             number: index + 1
-            lead: index === 0 && modelData.status === "new"
+            waits: tab.testing
+            lead: index === 0 && modelData.status === "new" && !tab.testing
         }
     }
 

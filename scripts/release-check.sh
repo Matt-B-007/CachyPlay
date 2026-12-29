@@ -23,7 +23,7 @@ else
 fi
 
 step "CHANGELOG mentions $ver"
-grep -q "${ver#v}" CHANGELOG.md || fail "add $ver to CHANGELOG.md"
+sh scripts/release-notes.sh "$ver" >/dev/null || fail "add a section for $ver to CHANGELOG.md"
 
 step "Every CI check (scripts/check.sh)"
 sh scripts/check.sh || fail "scripts/check.sh failed (see above)"

@@ -24,12 +24,19 @@ QQC2.Dialog {
         opts = o
         game = o.appId ? Facts.gameById(o.appId) : null
         saved = null
-        summary.text = o.summary || ""
+        summary.text = o.summary || (o.problem ? "" : suggested())
         description.text = o.description || (o.problem ? o.problem + "\n\nWhat I expected: " : "")
         headerText = ""
         App.call("report_header").then(h => dlg.headerText = h, () => dlg.headerText = "")
         open()
         summary.forceActiveFocus()
+        summary.selectAll() // typing replaces it
+    }
+
+    /* "Halo Infinite crashes after 7–10 min", for a game that isn't working (yet). */
+    function suggested() {
+        const p = game && Facts.needsFixing(game.app_id) ? Facts.progressOf(game.app_id) : null
+        return p && p.trouble ? game.name + " " + p.trouble : ""
     }
 
     /* Save once per dialog; the other buttons reuse the saved file. */

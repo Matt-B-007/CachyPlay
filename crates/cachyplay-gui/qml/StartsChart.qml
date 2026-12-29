@@ -28,7 +28,7 @@ Card {
     readonly property int slot: Kirigami.Units.gridUnit * 2.5
     readonly property int barTop: Kirigami.Units.gridUnit
     readonly property int barArea: Kirigami.Units.gridUnit * 5
-    readonly property var barTint: ({ fine: Colors.good, crash: Colors.bad, problem: Colors.bad, short: Colors.warn, didnt_start: Colors.warn, running: Colors.accent, ok: Colors.muted })
+    readonly property var barTint: ({ fine: Colors.good, crash: Colors.bad, problem: Colors.bad, short: Colors.warn, running: Colors.accent, ok: Colors.muted })
 
     RowLayout {
         Layout.fillWidth: true
@@ -131,7 +131,7 @@ Card {
         color: Colors.text
         text: [[Colors.good, "Ran fine", true, 1], [Colors.bad, "Crashed", true, 1],
                [Colors.muted, "Cause unknown", card.runs.some(r => r.outcome === "unsure"), 1],
-               [Colors.warn, "Closed early", card.runs.some(r => r.outcome === "short" || r.outcome === "didnt_start"), 1],
+               [Colors.warn, "Closed early", card.runs.some(r => r.outcome === "short"), 1],
                [Colors.good, "CachyPlay off", card.runs.some(r => !r.through_cachyplay), 0.45],
                [Colors.accent, "Fix or game update", card.marks.some(m => m.m.what !== "driver"), 1],
                [Colors.warn, "Driver update", card.marks.some(m => m.m.what === "driver"), 1]]

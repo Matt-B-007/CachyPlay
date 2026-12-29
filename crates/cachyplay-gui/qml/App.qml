@@ -217,8 +217,16 @@ QtObject {
     }
 
     /* Changing two things before the next start hides which one helped: ask first. */
-    function okToStack(appId) {
+    /* Ask before a second change: while one is being tested, or when something was changed and the
+       game hasn't been started since. */
+    function okToStack(appId, onlyLogs) {
         const ins = insights[appId]
+        const p = ins && ins.progress
+        if (!onlyLogs && Facts.testingStage(p) && p.fix_label) {
+            return ui.confirm("Add another change while testing?",
+                "You're testing \"" + Words.changesText(p.fix_label) + "\" (" + Math.min(p.clean_runs, 3) + " of 3 clean runs). With another change on top, you won't know which one helped. Finish this test first, or apply it anyway.",
+                "Apply anyway")
+        }
         const changed = (ins && ins.changed_since_start) || []
         if (!changed.length) return Promise.resolve(true)
         return ui.confirm("Change another thing before testing?",
@@ -226,12 +234,15 @@ QtObject {
             "Apply anyway")
     }
 
-    function applyFix(appId, id) {
-        return okToStack(appId).then(function (ok) {
+    /* `before`: something to do once the player agreed, before applying. */
+    function applyFix(appId, id, before) {
+        // The one-start log changes nothing about how the game runs.
+        const sug = (Facts.suggestionsFor(appId) || []).find(x => x.id === id)
+        return okToStack(appId, id === "capture_proton_log" || !!(sug && sug.fix && sug.fix.temporary)).then(function (ok) {
             if (!ok) return
             busy = true
             touch()
-            return call("apply_fix", { app_id: appId, id: id }).then(m => toast(m, "success"), fail)
+            return (before ? before() : Promise.resolve()).then(() => call("apply_fix", { app_id: appId, id: id })).then(m => toast(m, "success"), fail)
                 .then(function () { busy = false; return afterChange(appId) })
         })
     }
@@ -262,10 +273,13 @@ QtObject {
     }
 
     function fixIt(appId) {
-        busy = true
-        touch()
-        return call("fix_it", { app_id: appId }).then(m => toast(m, "success"), fail)
-            .then(function () { busy = false; return afterChange(appId) })
+        return okToStack(appId).then(function (ok) {
+            if (!ok) return
+            busy = true
+            touch()
+            return call("fix_it", { app_id: appId }).then(m => toast(m, "success"), fail)
+                .then(function () { busy = false; return afterChange(appId) })
+        })
     }
 
     function setVerdict(appId, id, worked) {
@@ -486,7 +500,7 @@ QtObject {
     }
 
     function tryAgain(appId, id) {
-        return call("try_again", { app_id: appId, id: id }).catch(fail).then(() => applyFix(appId, id))
+        return applyFix(appId, id, () => call("try_again", { app_id: appId, id: id }).catch(fail))
     }
 
     function installSelf() { return call("install_self").then(m => toast(m, "success"), fail).then(() => load()) }

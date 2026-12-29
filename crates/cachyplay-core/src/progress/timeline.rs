@@ -60,10 +60,6 @@ pub fn timeline(ev: &Evidence, now: DateTime, limit: usize) -> Vec<Item> {
                     ),
                 )
             }
-            (_, Some(x), _) if x < 15 => (
-                "didnt_start",
-                format!("Didn't start (closed after {})", mins(x)),
-            ),
             (_, Some(x), _) if s.note.is_some_and(|n| n.graphics_problem()) => {
                 ("problem", format!("Problem · {}", mins(x)))
             }

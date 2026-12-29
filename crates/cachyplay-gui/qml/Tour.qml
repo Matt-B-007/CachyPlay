@@ -38,6 +38,8 @@ QQC2.Popup {
 
     function begin() {
         App.ui.closeSettings()
+        App.tab = "overview"
+        App.touch()
         // Steps 2 to 4 point at a game's page, so the tour opens one (the window starts on Library).
         const games = Facts.games()
         if (!App.selected && games.length) {

@@ -17,10 +17,10 @@ Para {
             return { text: u.latest.tag + " is available. You have v" + u.current + ".", tint: "new", label: "Update to " + u.latest.tag,
                      run: () => App.ui.openUpdateDialog({}) }
         if (u.newer_beta)
-            return { text: "You have the newest Stable version (v" + u.current + "). A newer beta, " + u.newer_beta.tag + ", is out.", tint: "new",
+            return { text: "You have the newest Stable version (v" + u.current + "). A newer " + Words.versionKind(u.newer_beta.tag).toLowerCase() + ", " + u.newer_beta.tag + ", is out.", tint: "new",
                      label: "Switch to Beta and update", run: () => App.setChannel("beta").then(() => App.ui.openUpdateDialog({})) }
         if (u.stable_now && u.kind === "user")
-            return { text: "You're on beta v" + u.current + ", which is newer than the newest Stable version (" + u.stable_now.tag + "). You'll get Stable updates from the next one on, or switch now.",
+            return { text: "You're on " + Words.versionKind(u.current).toLowerCase() + " v" + u.current + ", which is newer than the newest Stable version (" + u.stable_now.tag + "). You'll get Stable updates from the next one on, or switch now.",
                      tint: "new", label: "Switch to Stable now (" + u.stable_now.tag + ")", run: () => App.ui.openUpdateDialog({ toStable: true }) }
         if (u.skipped && u.latest)
             return { text: "You chose to skip " + u.latest.tag + ". You have v" + u.current + "; the next version will be offered.", tint: "",

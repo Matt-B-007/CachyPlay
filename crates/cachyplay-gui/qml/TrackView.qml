@@ -25,8 +25,8 @@ RowLayout {
                 : [at > 0 ? (firstBad && firstBad.outcome === "problem" ? "Had a problem" : "Crashed") : "Crashing",
                    firstBad ? Words.capitalise(Words.shortDay(firstBad.start)) + ", " + firstBad.text.replace(/^(graphics )?crash(ed)? /i, "") : "Found by CachyPlay"],
             [at > 1 ? "Tried a fix" : "Try a fix", at > 1 && fix ? Words.changesText(fix) : "You are here: pick the next one"],
-            [at > 2 ? "Tested" : "Testing", at > 2 ? Words.plural(p.clean_runs, "clean run") : at === 2 ? Math.min(p.clean_runs, 3) + " of 3 clean runs" : "3 clean runs of " + Words.duration(p.needed_secs)],
-            ["Works with a fix", at > 2 ? "Done. Nothing to do." : "After 3 clean runs"]
+            [at > 2 ? "Tested" : "Testing", at > 2 ? Words.plural(p.clean_runs, "clean run") : "Clean runs of " + Words.duration(p.needed_secs)],
+            ["Works with a fix", at > 2 ? "Done. Nothing to do." : "After 3 of them"]
         ]
     }
     visible: shown
@@ -39,6 +39,8 @@ RowLayout {
             required property int index
             readonly property bool done: index < track.at || (track.at === 3 && index === 3)
             readonly property bool now: index === track.at
+            // The crash is behind it, but it's no success: red, grey once the game works.
+            readonly property bool crash: index === 0 && done
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: Kirigami.Units.largeSpacing
@@ -47,11 +49,12 @@ RowLayout {
                 implicitHeight: implicitWidth
                 Layout.alignment: Qt.AlignTop
                 radius: width / 2
-                color: parent.done ? Colors.good : parent.now ? Colors.accent : Colors.hover
+                color: parent.crash ? (track.at === 3 ? Colors.hover : Colors.bad) : parent.done ? Colors.good : parent.now ? Colors.accent : Colors.hover
                 QQC2.Label {
                     anchors.centerIn: parent
-                    text: parent.parent.done ? "✓" : String(parent.parent.index + 1)
-                    color: parent.parent.done || parent.parent.now ? Colors.accentInk : Colors.muted
+                    text: parent.parent.crash ? "!" : parent.parent.done ? "✓" : String(parent.parent.index + 1)
+                    color: parent.parent.crash ? (track.at === 3 ? Colors.muted : Colors.onDanger)
+                         : parent.parent.done || parent.parent.now ? Colors.accentInk : Colors.muted
                     font.weight: Font.Bold
                 }
             }

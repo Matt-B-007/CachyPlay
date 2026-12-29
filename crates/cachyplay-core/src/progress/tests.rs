@@ -90,7 +90,7 @@ fn clean_run_is_twice_the_longest_crash() {
     let p = progress(&ev, t(NOW));
     assert_eq!(p.needed_secs, 18 * 60);
     assert!(
-        p.needed_text.contains("within 3 min–9 min"),
+        p.needed_text.contains("within 3–9 min"),
         "{}",
         p.needed_text
     );
@@ -674,7 +674,7 @@ fn timeline_reads_like_a_story() {
         .collect();
     assert_eq!(
         texts[0],
-        "Didn't start (closed after 0 s) | too short to count (needs 18 min)"
+        "Closed after 0 s | too short to count (needs 18 min)"
     );
     assert_eq!(texts[1], "No crash seen · 25 min | ✓ clean run 1 of 3");
     assert_eq!(texts[2], "-- Turned on: Start in Direct3D 12");
@@ -739,11 +739,16 @@ fn testing_has_one_name_and_its_length_is_explained() {
     let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
     let p = progress(&ev, t(NOW));
     assert!(p.headline.starts_with("Testing a fix: "), "{}", p.headline);
+    assert!(p.testing_a_change());
+    // It has been started: known while a change is on too, so no other Proton is suggested.
+    assert!(p.played);
+    assert!(!progress(&halo(), t(NOW)).testing_a_change());
     assert!(
-        p.needed_why.contains("within 3 min–9 min") && p.needed_why.contains("twice"),
+        p.needed_why.contains("within 3–9 min") && p.needed_why.contains("twice"),
         "{}",
         p.needed_why
     );
+    assert_eq!(p.trouble.as_deref(), Some("crashes after 3–9 min"));
     ev.sessions.push(session("2026-11-25 20:00:00", 25));
     let p = progress(&ev, t(NOW));
     assert_eq!(p.stage, Stage::SeemsToWork);

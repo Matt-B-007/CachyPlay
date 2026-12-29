@@ -22,19 +22,10 @@ pub fn developer_report(ev: &Evidence, driver: Option<&str>, gpu: Option<&str>) 
         ev.game_name, version
     ));
     if let Some(t) = &trouble {
-        let quick = t
-            .since
-            .iter()
-            .filter_map(|r| r.session.duration())
-            .map(|d| d.as_secs())
-            .min();
         lines.push(format!(
-            "Every start since {} fails ({} starts{}).",
+            "Every start since {} fails ({}).",
             t.first_bad().strftime("%b %-d"),
-            t.since.len(),
-            quick
-                .map(|s| format!(", the quickest after {s} seconds"))
-                .unwrap_or_default()
+            t.starts_text()
         ));
         if let Some(g) = t.last_good {
             lines.push(format!(

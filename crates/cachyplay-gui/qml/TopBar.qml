@@ -137,6 +137,12 @@ QQC2.ToolBar {
                         text: bar.waiting && bar.steamState === "running" ? "Apply now (restarts Steam)" : "Close Steam for me"
                         run: () => { steamPop.close(); bar.waiting && bar.steamState === "running" ? App.applyNow() : App.closeSteam() }
                     }
+                    CButton {
+                        visible: bar.steamFound && bar.waiting > 0 && bar.steamState === "running" && App.overview.steam.can_queue
+                        text: "Close Steam for me"
+                        tip: "Closes it and leaves it closed; the waiting changes go in then"
+                        run: () => { steamPop.close(); App.closeSteam() }
+                    }
                 }
             }
         }

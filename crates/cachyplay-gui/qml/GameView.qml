@@ -17,9 +17,13 @@ QQC2.ScrollView {
     readonly property var listed: { void App.rev; return Facts.gameById(App.selected) }
     readonly property var ins: { void App.rev; return Facts.insightsFor(App.selected) }
     readonly property bool ready: !!d && !!d.summary
-    // A change waiting for this game is on its switch card, with the same button.
-    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly && !(b.id === "waiting" && ready && d.summary.waiting)) }
+    // Changes waiting for Steam: Library has the notice, the game it's about has it on its switch
+    // card with the same button, and the top bar says how many wait on every page.
+    readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly && b.id !== "waiting") }
     readonly property var tabs: [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]]
+
+    // The full header and the progress track are Overview's; the other tabs get one slim line.
+    readonly property bool slim: { void App.rev; return App.tab !== "overview" }
 
     function nextTab(step) {
         const i = tabs.findIndex(t => t[0] === App.tab)
@@ -54,6 +58,7 @@ QQC2.ScrollView {
 
             GameHead {
                 id: head
+                slim: view.slim
                 visible: !!view.listed
                 Layout.fillWidth: true
                 d: view.ready ? view.d : null
@@ -62,7 +67,7 @@ QQC2.ScrollView {
             }
 
             TrackView {
-                visible: view.ready && !!view.ins
+                visible: view.ready && !!view.ins && !view.slim
                 Layout.fillWidth: true
                 d: view.ready ? view.d : null
                 ins: view.ins
@@ -80,7 +85,7 @@ QQC2.ScrollView {
                         required property var modelData
                         objectName: "tab-" + modelData[0]
                         readonly property var list: { void App.rev; return Facts.suggestionsFor(App.selected) }
-                        text: modelData[1] + (modelData[0] === "fixes" && list && list.length && Facts.needsFixing(App.selected) ? "  " + list.length : "")
+                        text: modelData[1] + (modelData[0] === "fixes" && list && list.length && Facts.needsFixing(App.selected) && !(view.ins && Facts.testingStage(view.ins.progress)) ? "  " + list.length : "")
                         onClicked: { App.tab = modelData[0]; App.touch() }
                     }
                 }

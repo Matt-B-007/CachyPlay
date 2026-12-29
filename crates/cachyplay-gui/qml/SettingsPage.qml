@@ -147,7 +147,7 @@ Item {
                 readonly property var c: modelData
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
-                Pill { text: Words.levelText[c.level]; tint: Colors.level(c.level); strong: true; Layout.alignment: Qt.AlignTop }
+                Pill { text: Words.levelText[c.level]; among: Object.values(Words.levelText); tint: Colors.level(c.level); strong: true; Layout.alignment: Qt.AlignTop }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
@@ -324,24 +324,15 @@ Item {
         id: keptSection
         Section {
             title: "Your game settings"
-            Para { say: "What CachyPlay applies to each game, written as Steam launch options. Paste a line into the game's Properties → Launch options in Steam to keep it without CachyPlay." }
+            Para { say: "What CachyPlay applies to each game can be written as Steam launch options, to keep it without CachyPlay. Each game's line is on its Setup tab; the copy on your Desktop has them all." }
             Para { visible: !!page.keptError; say: page.keptError }
             Para { visible: !!page.kept && page.kept.length === 0; muted: true; say: "No game has CachyPlay settings yet. Turn CachyPlay on for a game or apply a suggested fix." }
             Repeater {
                 model: App.keep(parent, "SettingsPage.qml:290", page.kept || [])
-                ColumnLayout {
+                NavLink {
                     required property var modelData
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    RowLayout {
-                        Para { say: modelData.name; strong: true }
-                        CButton { text: "Copy"; run: () => App.ui.copyText(modelData.launch_options) }
-                    }
-                    CodeText { text: modelData.launch_options }
-                    Repeater {
-                        model: App.keep(parent, "SettingsPage.qml:301", modelData.settings)
-                        Para { required property var modelData; muted: true; small: true; say: modelData.label + " (" + modelData.source + "): " + modelData.why }
-                    }
+                    text: modelData.name
+                    run: () => { App.openGame(modelData.app_id); App.tab = "settings"; App.touch() }
                 }
             }
             CButton {

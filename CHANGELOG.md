@@ -2,6 +2,85 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.66]
+
+Less on each page, in a better order.
+
+### Changed
+- **Test progress ("1 of 3") is in three places instead of five**: the game list, the line under the
+  game's name, and Stability.
+- **The notice that changes wait for Steam is on Library only.** The game it's about has it on its
+  CachyPlay switch, and the top bar counts them on every page. **Close Steam for me** is in the Steam
+  menu there; the notice keeps **Apply now (restarts Steam)**.
+- **Setup starts with the game's own settings.** What needs knowledge of launch options is last, under
+  **Advanced**: Try these settings, what CachyPlay changes, your tweaks and keeping them.
+- **"Crashed" in the progress steps is red with "!"**, not a green tick, and grey once the game works.
+- **"Something else"** shows the other answers right there instead of opening History.
+- **A bug report starts with a summary** when the game isn't working ("Halo Infinite crashes after
+  7–10 min"). It's selected, so typing replaces it.
+- The user guide and README use the buttons' current names.
+
+## [0.1.0-beta.65]
+
+One clear next step while a fix is being tested.
+
+### Changed
+- **While a fix is being tested, nothing pushes the next one.** The Fixes tab starts with "Testing
+  now: …" (it could name only the next fix), the other fixes' buttons are plain, and CachyPlay always
+  asks before a second change goes on top. The detailed log for one start doesn't ask: it changes
+  nothing in the game.
+- **Fixes, Setup and History have a slim header**: the game's name, status and switch on one line.
+  The cover, the next step, Check this game and the progress track are on Overview. While the game is
+  being played, "It's frozen: close it" stays on every tab.
+- **Check this game shows its answer first**, then the questions. Every "Look here" line has a link to
+  where something can be done about it.
+
+### Fixed
+- **Try again** forgot that a fix hadn't helped even when you then chose not to apply it.
+
+## [0.1.0-beta.64]
+
+The same things in fewer places. Nothing CachyPlay does to games changed.
+
+### Changed
+- **Applied fixes are listed once, on the Fixes tab**, each now with its exact setting. Setup says how
+  many there are and links there.
+- **"Find the cause" is one line**: what's being tested and what to try next. The suggestions below
+  it are the list, and what's ruled out keeps its own card.
+- **The launch options to keep a game's settings are on its Setup tab only.** Settings lists the games
+  with a link to each, and still saves a copy of them all to the Desktop.
+- The note that an option you typed in Steam does nothing for this game moved from Settings to the
+  fix it's about.
+
+### Removed
+- The testing checklists for beta.25 to beta.42, and outdated parts of `RELEASING.md`.
+
+## [0.1.0-beta.63]
+
+Repairs and polish.
+
+### Fixed
+- **Check this game** names everything the PC check found worth fixing, as the Library counts it. It
+  only knew the most serious level, and could say "no problems" next to "1 to look at".
+- **A game that crashed after its good run no longer counts as running fine**, in the text for the
+  developer, the comparison and the suggestions.
+- **Settings that only write logs or show numbers** (`PROTON_LOG=1`, `DXVK_HUD`) are no longer
+  offered as "the settings another game runs with".
+- **No other Proton is suggested while a change is being tested** (one change per start), or once the
+  game works with a fix. CachyPlay lost track of the game having been played while a change was on.
+- **A start that closed after a few seconds isn't a crash** until you say so or a log shows one.
+  Every page now calls it "closed early".
+- **A controller works in the Check this game window.**
+- **Release notes on GitHub** show the version's own section of this file; betas got none.
+
+### Changed
+- **Things line up**: the Proton column in Recent starts, the rows of the table in Setup, and the text
+  beside coloured labels. Times in 12-hour style get the room they need.
+- **Times are written one way**: "2 h 20 min", "2 h", "7–10 min".
+- **"How did it end?" has the same answers everywhere.**
+- The Library says when its count of games with driver crashes leaves out ones that work again.
+- The update window calls a release candidate a release candidate, and `RELEASING.md` explains them.
+
 ## [0.1.0-beta.62]
 
 ### Fixed

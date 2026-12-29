@@ -244,7 +244,7 @@ Item {
                             Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
                             spacing: Kirigami.Units.smallSpacing
                             Repeater {
-                                model: [["fine", "It ran fine"], ["froze", "The picture froze"], ["crash", "It crashed"], ["unsure", "Not sure"]]
+                                model: ["fine", "froze", "crash"].map(k => [k, Words.noteText(k)]).concat([["unsure", "Not sure"]])
                                 CButton { required property var modelData; text: modelData[1]; enabled: !page.busy; run: () => page.addTest(modelData[0]) }
                             }
                         }

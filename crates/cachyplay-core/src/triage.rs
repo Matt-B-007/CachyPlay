@@ -347,8 +347,9 @@ pub fn adjust(ev: &Evidence, out: &mut [Suggestion]) {
     let _ = ev;
 }
 
-/// "Find the cause": the testable suggestions in order, with their state.
-pub fn find_cause(ev: &Evidence, out: &[Suggestion]) -> FindCause {
+/// "Find the cause": the testable suggestions in order, with their state. `trying`: the change
+/// being tested now, which needn't be a suggestion any more (its crash may be too long ago).
+pub fn find_cause(ev: &Evidence, out: &[Suggestion], trying: Option<&str>) -> FindCause {
     let ruled = ruled_out(ev, out);
     let mut next_given = false;
     let steps: Vec<Step> = out
@@ -380,22 +381,23 @@ pub fn find_cause(ev: &Evidence, out: &[Suggestion]) -> FindCause {
             }
         })
         .collect();
-    let left: Vec<&str> = steps
-        .iter()
-        .filter(|s| matches!(s.status, "next" | "todo" | "testing"))
-        .map(|s| s.title.as_str())
-        .collect();
-    let summary = match (ruled.is_empty(), left.is_empty()) {
-        (true, _) => "Nothing ruled out yet. Try the steps in order, one per start.".to_string(),
-        (false, true) => format!(
-            "Ruled out: {}. No more tests on the list; report it (see below).",
-            ruled.join("; ")
-        ),
-        (false, false) => format!(
-            "Ruled out: {}. Left: {}.",
-            ruled.join("; "),
-            left.join("; ")
-        ),
+    // One line: what's being tested and what's next. The list itself is the suggestions below it,
+    // and what's ruled out has its own card.
+    let title = |status: &str| {
+        steps
+            .iter()
+            .find(|s| s.status == status)
+            .map(|s| s.title.as_str())
+    };
+    let summary = match (trying.or(title("testing")), title("next")) {
+        (Some(now), Some(next)) => {
+            format!("Testing now: {now}. If it doesn't help, next: {next}.")
+        }
+        (Some(now), None) => format!("Testing now: {now}."),
+        (None, Some(next)) => format!("Next: {next}."),
+        (None, None) => {
+            "Nothing left to test here. Tell the developer (at the end of History).".into()
+        }
     };
     FindCause {
         ruled_out: ruled,
@@ -971,9 +973,23 @@ mod tests {
         );
         // Four Xid 109s: report to NVIDIA.
         assert!(out.iter().any(|s| s.id == "report_nvidia"));
-        let fc = find_cause(&ev, &out);
-        assert!(fc.summary.starts_with("Ruled out:"), "{}", fc.summary);
-        assert!(fc.steps.iter().any(|s| s.status == "next"));
+        // A change on that's no suggestion any more still comes first.
+        let fc = find_cause(&ev, &out, Some("New NVIDIA graphics feature off"));
+        assert!(
+            fc.summary.starts_with(
+                "Testing now: New NVIDIA graphics feature off. If it doesn't help, next: "
+            ),
+            "{}",
+            fc.summary
+        );
+        let fc = find_cause(&ev, &out, None);
+        assert!(!fc.ruled_out.is_empty());
+        let next = fc.steps.iter().find(|s| s.status == "next").unwrap();
+        assert!(
+            fc.summary.contains(&format!("ext: {}.", next.title)),
+            "{}",
+            fc.summary
+        );
     }
 
     #[test]

@@ -558,7 +558,13 @@ pub fn insights(ctx: &crate::manage::Ctx, game: &crate::steam::Game) -> Insights
             (k > 0).then(|| crate::prefix::human_size(k))
         },
         has_prefix: ctx.steam.compatdata(game).is_some(),
-        find_cause: crate::triage::find_cause(&ev, &suggestions),
+        find_cause: crate::triage::find_cause(
+            &ev,
+            &suggestions,
+            prog.fix_label
+                .as_deref()
+                .filter(|_| prog.testing_a_change()),
+        ),
         layers: ev
             .layers
             .iter()
@@ -820,6 +826,13 @@ fn proton_pick(
             prog.stage,
             crate::progress::Stage::RunsFine | crate::progress::Stage::WorksWithFix
         );
+    // One change at a time: no other Proton while a change is being tested. The very first start
+    // still gets one, and so does CachyPlay's own tool until it has picked (it runs the game on it).
+    let undecided = crate::compat::via_cachyplay(ctx, &game.app_id)
+        && crate::compattool::first_pick(&ctx.paths, &game.app_id).is_none();
+    if prog.played && prog.testing_a_change() && !undecided {
+        return None;
+    }
     // It runs well on a Proton after failing on others: nothing to switch, even while that's still
     // being confirmed.
     if settled || super::proton::settled_on_a_good_one(ev, &super::proton::crashed_on(ev)) {

@@ -12,6 +12,9 @@ Card {
     property var ins: null
     property var sug: ({})
     property int number: 1
+    // Another change is being tested: this one can still be applied (App asks first), but nothing
+    // invites it.
+    property bool waits: false
     readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     readonly property bool queue: { void App.rev; return Facts.canQueueNow() }
     readonly property bool tool: Facts.viaTool(appId)
@@ -61,7 +64,7 @@ Card {
         }
         CButton {
             visible: !card.sug.switched && !!card.sug.switch_tool
-            kind: "primary"
+            kind: card.waits ? "" : "primary"
             text: card.sug.switch_tool ? (card.queue && !card.tool ? "Switch to " + card.sug.switch_tool.display + " when Steam closes" : "Switch to " + card.sug.switch_tool.display) : ""
             enabled: !card.blocked || card.queue || card.tool
             tip: card.tool ? "" : card.blocked
@@ -73,7 +76,7 @@ Card {
     // Reset the shader cache, with Undo.
     CButton {
         visible: card.sug.action === "reset_shader_cache"
-        kind: card.cacheItem ? "" : "primary"
+        kind: card.cacheItem || card.waits ? "" : "primary"
         text: card.cacheItem ? "Undo (put the old cache back)" : "Reset shader cache"
         run: () => card.cacheItem ? App.undoChange(card.appId, card.cacheItem) : App.resetShaderCache(card.appId)
     }
@@ -94,7 +97,7 @@ Card {
         Layout.preferredWidth: 0 // width from its place, not its contents (no layout loop)
         spacing: Kirigami.Units.smallSpacing
         CButton {
-            kind: card.applied || card.sug.try_again ? "" : "primary"
+            kind: card.applied || card.sug.try_again || card.waits ? "" : "primary"
             text: card.applied ? "Undo" : card.sug.try_again ? "Try again" : App.busy ? "Applying…" : "Apply fix"
             enabled: !App.busy
             run: () => card.applied ? App.undoChange(card.appId, card.applied)

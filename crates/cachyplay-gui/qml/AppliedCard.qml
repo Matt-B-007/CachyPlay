@@ -23,15 +23,20 @@ Card {
         RowLayout {
             required property var modelData
             readonly property var it: modelData
+            // The exact setting, and anything worth knowing about it.
+            readonly property var row: (card.d.changes || []).find(c => c.status === "your_fix" && c.setting === it.label) || null
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
-            Pill { text: Words.appliedKind[it.kind] || "Fix"; Layout.alignment: Qt.AlignTop }
+            Pill { text: Words.appliedKind[it.kind] || "Fix"; among: card.items.map(x => Words.appliedKind[x.kind] || "Fix"); Layout.alignment: Qt.AlignTop }
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 spacing: 0
                 Para {
-                    say: it.label.replace(/^Your settings: /, "") + (it.since ? " · since " + it.since : "") + (it.temporary ? " · for one start" : "")
+                    say: it.label.replace(/^Your settings: /, "") + (it.since ? " · since " + it.since.replace(/^(Today|Yesterday)/, w => w.toLowerCase()) : "") + (it.temporary ? " · for one start" : "")
                 }
+                Para { visible: !!row && !!row.why; muted: true; say: row ? row.why : "" }
+                WhyNote { visible: !!row && !!row.technical; summary: "Show the technical setting"; body: row ? row.technical || "" : "" }
                 Para { visible: !!it.worse; color: Colors.warn; say: it.worse ? "This made things worse for this game: " + it.worse + " Undo it." : "" }
             }
             CButton { kind: it.worse ? "primary" : ""; text: "Undo"; run: () => App.undoChange(card.d.summary.app_id, it) }

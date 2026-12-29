@@ -405,9 +405,9 @@ pub fn summary(ev: &Evidence, suggestions: &[Suggestion]) -> Summary {
                 )
             } else {
                 format!(
-                    "Every start since {} failed ({} times){crash_part}.",
+                    "Every start since {} failed ({}){crash_part}.",
                     day(t.first_bad()),
-                    n
+                    t.starts_text()
                 )
             },
         )

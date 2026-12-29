@@ -166,11 +166,7 @@ pub(super) fn check_game(app_id: String) -> CmdResult<cachyplay_core::checkup::C
         .steam
         .find_game(&app_id)
         .ok_or_else(|| format!("Game {app_id} is not installed"))?;
-    let problems: Vec<String> = pc_check()?
-        .into_iter()
-        .filter(|x| x.level == cachyplay_core::pccheck::Level::Bad)
-        .map(|x| x.title)
-        .collect();
+    let problems = cachyplay_core::pccheck::problems(&pc_check()?);
     Ok(cachyplay_core::checkup::run(&c, &g, &problems))
 }
 

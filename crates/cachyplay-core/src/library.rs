@@ -643,6 +643,11 @@ pub fn detail(ctx: &Ctx, game: &Game, facts: &Facts) -> GameDetail {
         }
     }
 
+    let engine = crate::engine::detect(&game.install_dir);
+    let own = status
+        .as_ref()
+        .map(|s| s.user_options.clone())
+        .unwrap_or_default();
     for f in crate::fixes::load(&ctx.paths, &game.app_id).fixes {
         let technical: Vec<String> = f
             .env
@@ -655,12 +660,14 @@ pub fn detail(ctx: &Ctx, game: &Game, facts: &Facts) -> GameDetail {
             technical: Some(technical.join(" ")),
             stock: "Off".into(),
             cachyplay: "On".into(),
+            // Only what's worth knowing beyond "you applied it".
             why: if f.temporary {
-                "A fix you applied from a suggestion. Temporary: undo it once you've saved a bug report.".into()
+                "Temporary: undo it once you've saved a bug report.".into()
             } else {
-                "A fix you applied from a suggestion. Undo it any time on the Fixes tab.".into()
+                crate::keep::other_spelling_note(engine, &own, &f.args).unwrap_or_default()
             },
-            status: "fix".into(),
+            // Listed on the Fixes tab, not in Setup's table.
+            status: "your_fix".into(),
         });
     }
     let user_options = status

@@ -33,9 +33,10 @@ QtObject {
         timer: "Something on a timer", unknown: "No clear cause"
     })
     readonly property var levelText: ({ ok: "OK", warn: "Worth fixing", bad: "Problem", info: "Good to know" })
-    readonly property var stepLabel: ({ ruled_out: "Ruled out", helped: "Helped", testing: "Testing", next: "Next", todo: "" })
-    readonly property var noteChoices: [["quit", "Closed it myself"], ["fine", "Ran fine"], ["froze", "Picture froze, sound kept going"], ["black_screen", "Black screen"],
-        ["stutter", "Stutter"], ["glitches", "Graphics glitches"], ["crash", "Crashed to desktop"], ["network", "Network lag"]]
+    // How a start ended: the same words wherever it's asked or shown.
+    readonly property var noteChoices: [["fine", "It ran fine"], ["quit", "I closed it myself"], ["froze", "The picture froze, sound kept going"], ["black_screen", "The screen stayed black"],
+        ["crash", "It crashed"], ["stutter", "It stuttered"], ["glitches", "The graphics glitched"], ["network", "Network lag"]]
+    function noteText(kind) { return (noteChoices.find(x => x[0] === kind) || [kind, kind])[1] }
     readonly property var channelName: ({ stable: "Stable", beta: "Beta" })
     readonly property var appliedKind: ({ fix: "Fix", settings: "Your settings", proton: "Proton", shader_cache: "Shader cache" })
     // "Didn't help" first: a game that crashes as it did before wasn't made worse by the change.
@@ -114,11 +115,17 @@ QtObject {
         return t ? Qt.formatDateTime(t, App.hour12 ? "MMM d, yyyy h:mm AP" : "MMM d, yyyy HH:mm") : iso || ""
     }
 
+    /* "2 h 23 min", "2 h", "4 min", "55 s": as the core writes it (history::duration_text). */
     function duration(secs) {
-        if (secs < 90) return Math.round(secs) + " s"
-        if (secs < 5400) return Math.round(secs / 60) + " min"
-        return (secs / 3600).toFixed(1) + " h"
+        const s = Math.max(0, Math.floor(secs))
+        if (s < 90) return s + " s"
+        if (s < 3570) return Math.floor((s + 30) / 60) + " min"
+        const m = Math.max(60, Math.floor(s / 60))
+        return Math.floor(m / 60) + " h" + (m % 60 ? " " + m % 60 + " min" : "")
     }
+
+    /* The label for a version that isn't a finished one. */
+    function versionKind(tag) { return /-rc\b/.test(tag || "") ? "Release candidate" : "Beta" }
 
     function statusText(g) {
         if (g.waiting) return "Waiting for Steam to close"

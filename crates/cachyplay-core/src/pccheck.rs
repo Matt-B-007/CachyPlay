@@ -160,6 +160,15 @@ fn has_lib32_vulkan(root: &Root, vendor: &str) -> bool {
     in_pacman || icd
 }
 
+/// What's worth fixing, by title: the ones the Library's "to look at" counts.
+pub fn problems(checks: &[Check]) -> Vec<String> {
+    checks
+        .iter()
+        .filter(|c| matches!(c.level, Level::Bad | Level::Warn))
+        .map(|c| c.title.to_string())
+        .collect()
+}
+
 /// Check the PC. `libraries` are the Steam library folders.
 pub fn pc_checks(root: &Root, libraries: &[PathBuf]) -> Vec<Check> {
     let mut out = Vec::new();
@@ -527,5 +536,21 @@ mod tests {
         put(&r, "/dev/ntsync", "");
         let c = pc_checks(&r, &[PathBuf::from("/home/m/.local/share/Steam")]);
         assert!(c.iter().all(|x| x.level == Level::Ok), "{c:#?}");
+    }
+
+    #[test]
+    fn everything_worth_fixing_is_a_problem() {
+        let t = tempfile::tempdir().unwrap();
+        let root = Root(t.path().to_path_buf());
+        fs::create_dir_all(root.p("/proc/sys/vm")).unwrap();
+        fs::write(root.p("/proc/sys/vm/max_map_count"), "65530\n").unwrap();
+        let checks = pc_checks(&root, &[]);
+        let count = checks
+            .iter()
+            .filter(|c| matches!(c.level, Level::Bad | Level::Warn))
+            .count();
+        let found = problems(&checks);
+        assert_eq!(found.len(), count);
+        assert!(found.iter().any(|x| x.contains("Memory map")), "{found:?}");
     }
 }

@@ -13,6 +13,9 @@ Card {
     id: card
     objectName: "switchCard"
     property var d: null
+    // One line, for the tabs after Overview: the note only when something's in the way.
+    property bool slim: false
+    pad: slim ? Kirigami.Units.largeSpacing : Kirigami.Units.gridUnit
     readonly property var s: d ? d.summary : ({})
     readonly property string blocked: { void App.rev; return Facts.editBlocked() }
     readonly property bool notInstalled: !!App.overview && !App.overview.installed_cli
@@ -48,13 +51,16 @@ Card {
     RowLayout {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
-        ColumnLayout {
-            spacing: 0
+        GridLayout {
+            columns: card.slim ? 2 : 1
+            rowSpacing: 0
+            columnSpacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
             QQC2.Label { text: "CachyPlay"; color: Colors.muted }
             QQC2.Label {
                 text: card.on ? "On" : "Off"
-                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.6
+                font.pointSize: Kirigami.Theme.defaultFont.pointSize * (card.slim ? 1 : 1.6)
+                Layout.fillWidth: true
                 font.weight: Font.Bold
                 color: card.on ? Colors.good : Colors.muted
                 Accessible.name: "CachyPlay is " + text.toLowerCase() + " for " + card.s.name
@@ -77,7 +83,7 @@ Card {
             }
         }
     }
-    Para { say: card.note; muted: true; small: true }
+    Para { visible: !card.slim || !!card.s.waiting || !card.canToggle || !!card.s.removed_in_steam || card.viaTool; say: card.note; muted: true; small: true }
     // Links wrap to the card's width (they'd otherwise ask for their whole line).
     // The same as "Apply now" in the Steam menu: every waiting change, one Steam restart, with the
     // same questions first (a game running, downloads).

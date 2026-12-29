@@ -838,7 +838,11 @@ pub fn suggest(ev: &Evidence) -> Vec<Suggestion> {
         for w in &ev.working {
             let envs: Vec<(String, String)> = crate::insights::env_settings(&w.launch_options)
                 .into_iter()
-                .filter(|(k, _)| crate::fixes::fix_env_allowed(k) && !mine.contains(k))
+                .filter(|(k, _)| {
+                    crate::fixes::fix_env_allowed(k)
+                        && !crate::fixes::only_shows(k)
+                        && !mine.contains(k)
+                })
                 .collect();
             if envs.is_empty() {
                 continue;

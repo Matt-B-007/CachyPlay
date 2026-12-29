@@ -12,7 +12,7 @@ Rectangle {
     property string title: ""
     property bool lead: false
     property color edge: lead ? Colors.accent : Colors.cardEdge
-    readonly property int pad: Kirigami.Units.gridUnit
+    property int pad: Kirigami.Units.gridUnit
     Layout.fillWidth: true
     // Its width comes from where it's placed, never from its words: they wrap to fit. (Letting
     // wrapping text set widths makes Qt's layouts go round in circles, give up, and leave cards

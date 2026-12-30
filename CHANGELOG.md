@@ -2,6 +2,40 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.68]
+
+One card, one chart, one question.
+
+### Added
+- **The last starts as bars on Overview**: the taller, the longer it ran; green had no crash, red
+  crashed. While a fix is tested, a dashed line shows how long a clean run is and empty bars show the
+  runs still to go. Each bar has its day and Proton, and opens that start in History.
+- **"How did it end?" when a game closes**, in a small window: three answers, then one follow-up only
+  if something went wrong. It asks only while a fix is being tested or in the first few starts after a
+  crash, never over a running game, and goes away when one starts. The same eight answers are saved as
+  before. Turn it off in Settings › General and the question waits on the game's page.
+
+### Changed
+- **Overview is one card**: how it's going in a sentence, the bars, and the next step with at most one
+  orange button. Everything else is a link under it. The bars replace the progress steps, Stability
+  and Recent starts.
+- **Moved, not removed**: performance recording is on Setup; the Proton to start on and Keep this fix
+  in Steam are on Fixes; what changed since the last start is on History; Check this game is the first
+  link on Overview.
+- **A fix tried without a crash before it** (for stutter, say) is asked about too.
+- The cover picture on a game's page is smaller, so the card fits without scrolling.
+- Bug reports say whether the question is on.
+
+### Security
+- The library behind desktop notices and the tray icon (zbus) is updated to 6.10.0, which fixes
+  RUSTSEC-2026-0740: one bad message could cut a program off from the desktop's message bus.
+
+### Checks
+- The window check looks for the parts each page must have (such as **Fix it** on a broken game), and
+  also visits a broken game, a game being played and the new question.
+- The practice games for the window check bring their own graphics add-on, so the broken one has its
+  **Fix it** on every PC. (beta.67 wasn't released: its check needed one installed on the PC.)
+
 ## [0.1.0-beta.66]
 
 Less on each page, in a better order.

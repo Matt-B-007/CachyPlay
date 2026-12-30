@@ -29,7 +29,16 @@ ColumnLayout {
         Para { muted: true; say: "CachyPlay found no crashes or problems for this game." }
     }
 
+    // Which Proton to start on, before a start has shown which works.
+    ProtonPickCard {
+        appId: tab.appId
+        pick: tab.ins ? tab.ins.proton_pick || null : null
+        current: tab.ins && tab.ins.this_setup && tab.ins.this_setup.tool ? tab.ins.this_setup.tool : ""
+    }
+
     AppliedCard { d: tab.d; ins: tab.ins }
+
+    KeepCard { d: tab.d; ins: tab.ins }
 
     Card {
         visible: !!tab.list && tab.list.length > 0 && tab.working

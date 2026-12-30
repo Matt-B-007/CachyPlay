@@ -20,7 +20,7 @@ QQC2.Popup {
     property int index: 0
 
     readonly property var sections: [
-        ["general", "General", "tray icon notifications new games install auto turn on automatically"],
+        ["general", "General", "tray icon notifications question how did it end closes ask new games install auto turn on automatically"],
         ["compat", "Steam compatibility tool", "compatibility tool proton switch steam restart experimental"],
         ["appearance", "Appearance", "theme dark light system colours big screen mode controller gamepad tv big picture larger"],
         ["updates", "Updates", "stable beta channel check version go back previous rollback daily automatic fix files"],

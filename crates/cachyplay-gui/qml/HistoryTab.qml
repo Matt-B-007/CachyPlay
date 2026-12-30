@@ -39,6 +39,27 @@ ColumnLayout {
         }
     }
 
+    // Several things changed since the last start: whatever happens next, nobody can say which did it.
+    Card {
+        readonly property var what: tab.ins ? tab.ins.changed_at_once || [] : []
+        visible: what.length > 1
+        edge: Colors.warn
+        title: what.length + " things changed since the last start"
+        Repeater { model: App.keep(parent, "HistoryTab.qml:changed", tab.ins ? tab.ins.changed_at_once || [] : []); Para { required property var modelData; say: "• " + modelData } }
+        Para { muted: true; say: "If it runs better or worse now, it won't be clear which one did it. That's fine if you only want it to work. To find the cause, change one thing at a time from here." }
+    }
+
+    // "CachyPlay changed 2 things for this game. See or undo."
+    RowLayout {
+        id: changedLine
+        readonly property var items: tab.ins ? (tab.ins.applied || []).filter(it => !it.temporary) : []
+        visible: items.length > 0
+        spacing: Kirigami.Units.largeSpacing
+        Kirigami.Icon { source: "checkmark"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth; color: Colors.good }
+        QQC2.Label { text: "CachyPlay changed " + (changedLine.items.length === 1 ? "1 thing" : changedLine.items.length + " things") + " for this game." }
+        NavLink { text: "See or undo"; run: () => { App.tab = "fixes"; App.touch() } }
+    }
+
     // Record every start.
     Card {
         visible: !!tab.pv && tab.pv.available

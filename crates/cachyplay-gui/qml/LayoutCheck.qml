@@ -141,6 +141,30 @@ Item {
         if (over && over.visible) scan(over)
     }
 
+    // The page must show this part ("fixIt" on a broken game): a button that's never there is no
+    // layout problem, so nothing else here would notice.
+    function wants(name) {
+        const seek = it => {
+            if (!shown(it)) return false
+            if (it.objectName === name) return true
+            for (let i = 0; i < it.children.length; i++) if (seek(it.children[i])) return true
+            return false
+        }
+        if (!seek(lc.win.contentItem)) note("\"" + name + "\" isn't on the page")
+    }
+
+    // A small window of its own: everything in it, and whether it's tall enough for it.
+    function other(w) {
+        const was = lc.page
+        lc.page = w.title
+        if (!w.visible) note("it didn't open")
+        scan(w.contentItem)
+        const r = shownRect(w.contentItem)
+        if (r && (r.x + r.width > w.width + slack || r.y + r.height > w.height + slack))
+            note("its contents (" + Math.round(r.width) + "×" + Math.round(r.height) + ") don't fit its " + Math.round(w.width) + "×" + Math.round(w.height))
+        lc.page = was
+    }
+
     // Every button in sight takes a real mouse press at its middle (let go outside it, so nothing
     // is clicked). One that doesn't is covered by something, seen or not.
     // Only buttons and the like. A scroll bar, number field, drop-down or text field is drawn by the

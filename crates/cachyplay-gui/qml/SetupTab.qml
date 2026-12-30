@@ -6,7 +6,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
 // The Setup tab, under four headings: this game's settings (its own, the graphics card), recording
-// and display (OBS, Gamescope, Vulkan add-ons), files and backups (saves, the Windows files), and
+// and display (performance, OBS, Gamescope, Vulkan add-ons), files and backups (saves, the Windows files), and
 // advanced (settings to try, what CachyPlay changes, your own tweaks, keeping it all without
 // CachyPlay).
 ColumnLayout {
@@ -81,6 +81,8 @@ ColumnLayout {
     }
 
     Kirigami.Heading { text: "Recording and display"; level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
+
+    PerformanceCard { d: tab.d; ins: tab.ins }
 
     // OBS game capture.
     Card {
@@ -283,7 +285,7 @@ ColumnLayout {
         Para {
             muted: true
             say: tab.d.fix_home && !tab.d.fix_home.in_steam
-                ? "\"Keep this fix in Steam\" on the Overview tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
+                ? "\"Keep this fix in Steam\" on the Fixes tab does this for you, with Undo. Or paste this into the game's Launch options in Steam yourself."
                 : "Paste this into the game's Launch options in Steam. Uninstalling with \"Keep the settings\" does this for you."
         }
         Para { visible: tab.s.enabled; color: Colors.warn; say: "Pasting this replaces CachyPlay's part of the launch options, so CachyPlay turns off for this game. To test settings and keep CachyPlay on, use \"Try these settings\" above." }

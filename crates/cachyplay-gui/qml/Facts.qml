@@ -78,7 +78,7 @@ QtObject {
         const p = progressOf(appId)
         if (!p) return ""
         if (p.playing_secs !== null && p.playing_secs !== undefined && !Words.stageLabelText[p.stage]) return "Playing now"
-        if (testingStage(p)) return "Testing a fix" // how far it is: the game list, the line below the name, Stability
+        if (testingStage(p)) return "Testing a fix" // how far it is: the game list and the card on Overview
         if (p.stage === "not_working" && p.broke_after) return "Stopped working after a driver update"
         return Words.stageLabelText[p.stage] || ""
     }
@@ -135,5 +135,34 @@ QtObject {
         if (p.steam_fix) return { by_cachyplay: false, in_steam: true, can_undo: false, launch_options: "", typed: p.steam_fix }
         if (p.fix_label && p.fix_label.startsWith("Switch to ")) return null
         return d.fix_home
+    }
+
+    /* The next step in a sentence: what to do now, or that there's nothing to do. */
+    function nextText(d, ins, playing) {
+        const sum = ins ? ins.summary : null
+        const p = ins ? ins.progress : null
+        const testing = testingStage(p)
+        if (!d || !sum) return ""
+        const sm = d.summary
+        if (playing >= 0) {
+            const mins = Math.max(0, Math.round(playing / 60))
+            if (testing && !p.playing_counts) return "Playing now, " + mins + " min in. " + Words.notCountingText(sm) + "."
+            if (testing) {
+                return playing >= p.needed_secs
+                    ? "Playing now, " + mins + " min in. This run is clean: it counts once you quit."
+                    : "Playing now, " + mins + " min in. Keep playing: " + Math.ceil((p.needed_secs - playing) / 60) + " more min and this run counts."
+            }
+            return "Playing now, " + mins + " min in."
+        }
+        if (testing) {
+            const left = Math.max(1, 3 - p.clean_runs)
+            const dur = Words.duration(p.needed_secs)
+            return "Play " + dur + " without a crash" + (left === 1 ? " once more" : ", " + left + " more times (about " + Words.duration(left * Math.round(p.needed_secs / 60) * 60) + " of play)") + ", and the fix is confirmed."
+        }
+        if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place."
+        if (!sm.enabled && ["grey", "green"].indexOf(sum.light) >= 0)
+            return "Nothing to do."
+        if (["grey", "green"].indexOf(sum.light) >= 0) return "Nothing to do. CachyPlay checks every start."
+        return sum.todo || sum.what
     }
 }

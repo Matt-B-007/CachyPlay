@@ -228,6 +228,7 @@ mod tests {
         );
         let s: Settings = serde_json::from_value(v.clone()).unwrap();
         assert!(s.daily_check, "the daily check is on unless turned off");
+        assert!(s.ask_on_close, "the question is on unless turned off");
         assert!(!s.tray, "the tray is off unless turned on");
         let (_, again) = migrate(v);
         assert!(!again, "already current");

@@ -5,9 +5,9 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// The top of a game: cover, name, status chip, what to do now, what it runs on, and the
-// CachyPlay switch (the one way to turn CachyPlay on or off for a game). In a narrow window the
-// switch moves under the name, so the name, status and next step keep room to read.
+// The top of a game: cover, name, status chip, what it runs on, and the CachyPlay switch (the one
+// way to turn CachyPlay on or off for a game). In a narrow window the switch moves under the name,
+// so the name and status keep room to read.
 GridLayout {
     id: head
     property var d: null
@@ -23,11 +23,9 @@ GridLayout {
     readonly property string label: { void App.rev; return d ? Facts.stageLabel(appId) : "" }
     readonly property string chipLight: label ? Facts.stageLight(appId, sum ? sum.light : (s ? s.light : "grey")) : (listed ? listed.light : "grey")
     readonly property int playing: { void App.rev; return Facts.livePlaying(appId) }
-    readonly property bool testing: Facts.testingStage(p)
-    readonly property bool briefShows: { void App.rev; return App.tab === "overview" && !!ins && !!sum && Facts.needsAction(ins) }
-    // Cover (7) + switch (15) + at least 14 grid units for the name and status.
+    // Cover (5) + switch (15) + at least 14 grid units for the name and status.
     // From the space it's placed in, not its own width (which depends on the column count).
-    readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 36
+    readonly property bool narrow: (parent ? parent.width : width) < Kirigami.Units.gridUnit * 34
     columns: slim || narrow ? 2 : 3
     columnSpacing: Kirigami.Units.gridUnit
     rowSpacing: Kirigami.Units.gridUnit
@@ -37,8 +35,8 @@ GridLayout {
         Layout.row: 0
         Layout.column: 0
         Layout.rowSpan: head.narrow ? 2 : 1
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 7
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 10.5
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 4.7
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 7
         Layout.alignment: Qt.AlignTop
         appId: head.appId
         name: head.s ? head.s.name : ""
@@ -77,39 +75,22 @@ GridLayout {
             }
         }
 
-        // The one sentence under the title: what to do now.
+        // While it's being played, on every tab but Overview (its card says this).
         ColumnLayout {
-            objectName: "headStatus"
-            // While it's being played, on every tab: "It's frozen: close it" is here.
-            visible: !!head.ins && !!head.d && !!head.sum && head.nextText() !== "" && (!head.slim || head.playing >= 0)
+            visible: head.slim && head.playing >= 0 && !!head.ins && !!head.d && !!head.sum
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
-            Para { say: head.nextText(); visible: say !== "" }
-            WhyNote {
-                visible: head.testing && head.playing < 0
-                summary: head.p ? "Why " + Words.duration(head.p.needed_secs) + "?" : ""
-                body: head.p ? (head.p.needed_why || "A clean run is " + head.p.needed_text + ".") : ""
-            }
+            Para { say: head.ins && head.d && head.sum ? Facts.nextText(head.d, head.ins, head.playing) : "" }
             // A frozen game can't be quit from inside. Steam's own games only: CachyPlay finds
             // their programs by Steam's number.
             CButton {
                 objectName: "closeFrozen"
-                visible: head.playing >= 0 && Words.launcherName(head.appId) === "Steam"
+                visible: Words.launcherName(head.appId) === "Steam"
                 text: "It's frozen: close it"
                 tip: "Ends the game and writes down that it froze"
                 enabled: !App.busy
                 run: () => App.closeFrozen(head.appId, head.s ? head.s.name : "this game")
             }
-        }
-
-        // One button for everything CachyPlay can find out about this game.
-        CButton {
-            objectName: "checkGame"
-            visible: !!head.d && !!head.ins && !head.slim
-            icon.name: "search"
-            text: "Check this game"
-            tip: "Reads everything again (errors, heat, Proton, updates, this PC), asks what only you know, and says what to do"
-            run: () => App.ui.openCheck(head.appId, head.s ? head.s.name : "this game")
         }
 
         // The setup line, then the engine. The line takes the width its words need (up to the whole
@@ -161,32 +142,5 @@ GridLayout {
         Layout.fillWidth: head.narrow
         Layout.alignment: Qt.AlignTop
         d: head.d
-    }
-
-    function nextText() {
-        if (!d || !sum) return ""
-        const sm = d.summary
-        if (playing >= 0) {
-            const mins = Math.max(0, Math.round(playing / 60))
-            if (testing && !p.playing_counts) return "Playing now, " + mins + " min in. " + Words.notCountingText(sm) + "."
-            if (testing) {
-                return playing >= p.needed_secs
-                    ? "Playing now, " + mins + " min in. This run is clean: it counts once you quit."
-                    : "Playing now, " + mins + " min in. Keep playing: " + Math.ceil((p.needed_secs - playing) / 60) + " more min and this run counts."
-            }
-            return "Playing now, " + mins + " min in."
-        }
-        if (testing) {
-            const left = Math.max(1, 3 - p.clean_runs)
-            const dur = Words.duration(p.needed_secs)
-            return "Play " + dur + " without a crash" + (left === 1 ? " once more" : ", " + left + " more times (about " + Words.duration(left * Math.round(p.needed_secs / 60) * 60) + " of play)") + ", and the fix is confirmed."
-        }
-        if (p && p.stage === "works_with_fix") return "Nothing to do: it works with the fix in place."
-        if (!sm.enabled && ["grey", "green"].indexOf(sum.light) >= 0)
-            return "Nothing to do."
-        if (["grey", "green"].indexOf(sum.light) >= 0) return "Nothing to do. CachyPlay checks every start."
-        // The brief right below says what happened and what to do; it isn't said twice.
-        if (briefShows) return ""
-        return sum.todo || sum.what
     }
 }

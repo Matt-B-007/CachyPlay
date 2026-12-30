@@ -653,6 +653,24 @@ fn main() {
     write(&home.join("kernel.log"), &kernel);
     write(&home.join("proc/1/comm"), "steam\n");
 
+    // A graphics add-on that loads into every game, so the broken game has a one-click fix ("Graphics
+    // add-ons off") on every PC, not only where such an add-on happens to be installed.
+    jwrite(
+        &home.join(".local/share/vulkan/implicit_layer.d/demo-overlay.json"),
+        &json!({
+            "file_format_version": "1.0.0",
+            "layer": {
+                "name": "VK_LAYER_DEMO_overlay",
+                "type": "GLOBAL",
+                "library_path": "/nonexistent/libdemo-overlay.so",
+                "api_version": "1.3.0",
+                "implementation_version": "1",
+                "description": "Demo overlay",
+                "disable_environment": { "DISABLE_DEMO_OVERLAY": "1" },
+            },
+        }),
+    );
+
     // CachyPlay's own records.
     write(
         &config.join("settings.json"),

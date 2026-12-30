@@ -14,29 +14,29 @@ fix you can undo, and checks that the fix really works.
 ## The game page
 
 - **The status** under the game's name: *Runs fine*, *Not working*, *Testing a fix · 1 of 3*,
-  *Works with a fix* or *Not using CachyPlay*. The same words are used in the game list and on the
-  track. A green dot and *Playing now* show while the game is running.
-- **The sentence under it** says what to do now. While a fix is tested it says how long to play
-  and how many more times; **Why 10 min?** explains where that length comes from.
-- **The line under that** says what the game runs on ("GE-Proton11-12, Direct3D 12"), with the
+  *Works with a fix* or *Not using CachyPlay*. The same words are used in the game list. A green dot and *Playing now* show while the game is running.
+- **The line under it** says what the game runs on ("GE-Proton11-12, Direct3D 12"), with the
   **engine tag** when CachyPlay recognises the engine from the game's files: *Unity 6*, *Unreal
   Engine*, *Godot 4.3*, *Slipspace*. Click it to see which graphics options that engine reads. For
   engines whose options aren't known, CachyPlay counts every spelling (`-dx12`, `-d3d12`,
   `-force-d3d12`) as the same.
-- **The track** (for a game that has crashed) shows where it is on the way to working: Crashed,
-  Tried a fix, Testing, Works with a fix.
-- **Overview**:
-  - **CachyPlay changed N things for this game**, with **See or undo**, when something is in place.
-  - **Stability**: what's happening now. While a fix is being tested, the bar fills as you play
-    and shows how far this run is from counting. Crashed starts are striped as well as red.
-  - **Performance**: how smoothly the game ran in its latest recording, or how to record one.
-    While a crash is being dealt with, it's one line: "Stutters? Record the next start."
-  - **Recent starts**: the last few starts, fixes and game updates.
+- **Overview**: one card.
+  - **The headline** says how it's going ("It crashed the last four times you played", "Two more clean
+    runs and it's confirmed", "It works on Proton 10.0-4 by itself"), with what that's based on.
+  - **The bars** are its last starts, oldest first: the taller, the longer it ran. Green had no crash,
+    red crashed or had a problem, amber closed early. The dashed line is how long a clean run is, and
+    empty bars are the clean runs still to go. Under each bar are its day and its Proton. Click a bar
+    for that start's details in History.
+  - **The next step** is under the bars, with at most one orange button: **Fix it** on a broken game.
+    While a fix is tested, **Undo this change** is there, and **Why 28 min?** explains how long a clean
+    run is.
+  - **The links** lead to everything else: Check this game, Other fixes, Performance, All starts.
 - **Fixes**: what CachyPlay suggests and what's in place, each with Undo.
   While one fix is being tested, the others wait: CachyPlay asks before adding a second one.
-- **Setup**: the game's own settings, recording and display, backups, and under **Advanced** your own
+- **Setup**: the game's own settings, performance recording and display, backups, and under **Advanced** your own
   launch options to try without changing Steam's.
-- **History**: every start, recordings, and the chart of recent starts.
+- **History**: every start, what changed since the last one, recordings, and a chart with fixes and
+  updates marked in it.
 
 ## When a game crashes
 
@@ -61,13 +61,22 @@ you, in the window and on the desktop.
 If a start only counts when something is true (for example the problem only happens online), say
 so on the History tab.
 
-### "What happened?"
+### "How did it end?"
 
-If a game closes within a minute right after a change, the game page asks what happened:
+Some things no log can tell: a frozen picture often leaves nothing. So when a game closes and only you
+can know how, a small window asks:
 
-- **It crashed** or **The screen stayed black**: that start counts against the change.
-- **I closed it myself**: that start is left out, so it doesn't count against anything.
-- **Something else** shows the other answers, such as stutter or network lag.
+- **It ran fine**: the start counts. After a very short start it's **I closed it myself**, and the
+  start is left out.
+- **It froze or crashed**, then which: the picture froze, the screen stayed black, or it crashed. That
+  start counts against the fix being tested.
+- **It ran badly**, then how: stutter, graphics glitches or network lag.
+
+It asks only while a fix is being tested, or for the first few starts after a crash. A game that works
+isn't asked about each time. It never opens over a running game, and goes away if you start one.
+**Ask me later** leaves the question on the game's page. CachyPlay has to be running for the window
+(open, minimized or in the tray). To turn it off: Settings › General › **Ask how a game ended when it
+closes**; then the question waits on the game's page.
 
 Open any start in History to add **What did you see?** in your own words ("picture froze on match
 load, sound kept going"). It shows next to that start in bug reports. If you change something
@@ -77,7 +86,7 @@ own changes and in bug reports, so later starts are read with it in mind.
 
 ### Check this game
 
-The button under a game's name reads everything CachyPlay can find out, again: driver errors, the
+The first link on a game's Overview reads everything CachyPlay can find out, again: driver errors, the
 last starts, heat, power and memory, the Proton, recent changes, Proton's log and this PC. It asks
 what no log can tell, then says what it looks like, how sure it is and what to do next. **Save it as
 a bug report** puts the same check in a file.
@@ -87,12 +96,12 @@ a bug report** puts the same check in a file.
 If the picture stops and the sound keeps going, open CachyPlay (Alt+Tab, or another desktop) and
 press **It's frozen: close it** on the game's page. It asks first, because unsaved progress is
 lost, then ends the game and writes the freeze down. If you closed it another way, pick **The picture
-froze, sound kept going** under What happened?. A freeze can leave nothing in any log, so in a game
+froze, sound kept going** when CachyPlay asks how it ended. A freeze can leave nothing in any log, so in a game
 that froze, only starts you say ran fine count as clean runs.
 
 ## When a game stutters
 
-On the Overview, **Record next start** records the next time you play. Nothing shows on screen.
+On the Setup tab, **Record next start** records the next time you play. Nothing shows on screen.
 Recording needs MangoHud (`sudo pacman -S mangohud`) and the CachyPlay switch on for that game.
 
 After you quit, CachyPlay shows:
@@ -272,7 +281,7 @@ See [PRIVACY.md](PRIVACY.md) for what CachyPlay reads and writes.
 ## Proton versions
 
 - **Before the first start**: a game that hasn't shown which Proton works gets a suggestion on its
-  Overview, with how sure it is and why (fixes for the game inside GE-Proton or proton-cachyos, its
+  Fixes tab, with how sure it is and why (fixes for the game inside GE-Proton or proton-cachyos, its
   anti-cheat, Direct3D 12, its launcher, old video files, similar games that ran well here). With no
   evidence it says so. Nothing changes until you press **Use …**.
 - **Which one a game runs on**: CachyPlay doesn't switch a game's Proton by itself. A game stays on

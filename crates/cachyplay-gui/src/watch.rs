@@ -149,6 +149,131 @@ fn settle_ended(p: &Paths, c: &Ctx) {
         .spawn(move || cachyplay_core::wrapper::settle_now(&p, &id));
 }
 
+/// A question about a start that just ended, for the small window ("how-ended").
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct Question {
+    app_id: String,
+    name: String,
+    start: String,
+    when: String,
+    secs: i64,
+    long: bool,
+    after: String,
+}
+
+/// The question's window is open: look more often, so it goes away soon after a game starts.
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// It was answered or put off.
+pub(super) fn question_done() {
+    ASKING.store(false, Ordering::Relaxed);
+}
+
+/// What to do about asking right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asking {
+    /// A game is running: never over a game. The question stays on the game's page.
+    Never,
+    /// The game's programs are still closing.
+    Wait,
+    Now,
+}
+
+/// How long a game may take to close, and to have its crash written down, before it's asked about.
+const SETTLE: Duration = Duration::from_secs(3);
+const GIVE_UP: Duration = Duration::from_secs(120);
+
+pub(super) fn may_ask(running: bool, still_closing: bool, since: Duration) -> Asking {
+    if running || since > GIVE_UP {
+        Asking::Never
+    } else if still_closing || since < SETTLE {
+        Asking::Wait
+    } else {
+        Asking::Now
+    }
+}
+
+/// Whether any game is being played (as far as Steam's log knows).
+fn a_game_runs(sessions: &[cachyplay_core::crashmatch::Session]) -> bool {
+    let now = cachyplay_core::clock::now_local();
+    sessions.iter().any(|s| {
+        s.end.is_none()
+            && cachyplay_core::clock::between(s.start, now) < cachyplay_core::clock::hours(12)
+    })
+}
+
+/// The start that ended last, if it did so in the last few minutes.
+fn just_ended(
+    sessions: &[cachyplay_core::crashmatch::Session],
+) -> Option<&cachyplay_core::crashmatch::Session> {
+    let now = cachyplay_core::clock::now_local();
+    sessions
+        .iter()
+        .filter(|s| s.end.is_some())
+        .max_by_key(|s| s.end)
+        .filter(|s| {
+            s.end.is_some_and(|e| {
+                cachyplay_core::clock::between(e, now) < cachyplay_core::clock::secs(300)
+            })
+        })
+}
+
+/// The question about that start, when only the player can tell how it ended and it matters.
+fn question_about(c: &Ctx, s: &cachyplay_core::crashmatch::Session) -> Option<Question> {
+    let game = c.steam.find_game(&s.app_id)?;
+    let p = cachyplay_core::advice::insights(c, &game).progress;
+    let ask = p.ask.filter(|_| p.ask_on_close)?;
+    (ask.start == cachyplay_core::notes::key(s.start)).then_some(Question {
+        app_id: game.app_id,
+        name: game.name,
+        start: ask.start,
+        when: ask.when,
+        secs: ask.secs,
+        long: ask.long,
+        after: ask.after,
+    })
+}
+
+/// Open the question's window when a game has just closed, and close it when one starts.
+fn ask_how_it_ended(p: &Paths, c: &Ctx, ended_at: &mut Option<Instant>, asked: &mut String) {
+    let open = ASKING.load(Ordering::Relaxed);
+    if ended_at.is_none() && !open {
+        return;
+    }
+    let sessions = c.sessions();
+    let running = a_game_runs(&sessions);
+    if open && running {
+        ASKING.store(false, Ordering::Relaxed);
+        crate::shell::log("a game started: the question about the last one is put away");
+        crate::shell::emit("how-ended-close", ());
+    }
+    let Some(at) = *ended_at else { return };
+    let last = just_ended(&sessions);
+    let closing = last.is_some_and(|s| {
+        !cachyplay_core::frozen::game_processes(&c.proc_root, &s.app_id).is_empty()
+    });
+    match may_ask(running, closing, at.elapsed()) {
+        Asking::Wait => {}
+        Asking::Never => *ended_at = None,
+        Asking::Now => {
+            *ended_at = None;
+            if !update::Settings::load_read_only(p).ask_on_close {
+                return;
+            }
+            let Some(q) = last.and_then(|s| question_about(c, s)) else {
+                return;
+            };
+            let key = format!("{} {}", q.app_id, q.start);
+            if *asked != key {
+                *asked = key;
+                ASKING.store(true, Ordering::Relaxed);
+                crate::shell::log(&format!("asked how {} ended ({})", q.name, q.start));
+                crate::shell::emit("how-ended", &q);
+            }
+        }
+    }
+}
+
 /// Tell the player a game crashed or didn't start: which game, what happened and the next step,
 /// with a button that opens the game's page.
 fn crash_notice(c: &Result<&Ctx, String>, status: &tray::Status) {
@@ -194,12 +319,18 @@ pub(super) fn watch() {
     // Games started and ended, to write down what a start showed even with CachyPlay off for it.
     let mut starts_seen: Option<u128> = None;
     let mut recording: Option<Recording> = None;
+    // When a start ended that hasn't been looked at for the question yet, and the last one asked.
+    let mut ended_at: Option<Instant> = None;
+    let mut asked = String::new();
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(p) = paths() else { continue };
         let visible = VISIBLE.load(Ordering::Relaxed);
         let waiting_now = !live::queue(&p).is_empty();
-        let every = watch_interval(visible, FOCUSED.load(Ordering::Relaxed), waiting_now);
+        let mut every = watch_interval(visible, FOCUSED.load(Ordering::Relaxed), waiting_now);
+        if ended_at.is_some() || ASKING.load(Ordering::Relaxed) {
+            every = every.min(Duration::from_secs(2));
+        }
         let due = last_look.elapsed() >= every;
         if !(due || (visible && CHECK_NOW.swap(false, Ordering::Relaxed))) {
             continue;
@@ -261,12 +392,14 @@ pub(super) fn watch() {
                 keep_proton_builds(&p, c);
                 if starts_seen.is_some() {
                     settle_ended(&p, c);
+                    ended_at = Some(Instant::now());
                 }
                 starts_seen = Some(starts);
             }
         }
         if let Ok(c) = &c {
             keep_recording(&p, c, &mut recording);
+            ask_how_it_ended(&p, c, &mut ended_at, &mut asked);
         }
         let token = c.as_ref().map(|c| live::token(c)).unwrap_or_default();
 

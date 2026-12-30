@@ -171,6 +171,8 @@ Item {
             title: "General"
             Check { text: "Turn CachyPlay on for games I install from now on"; checked: !!page.st.auto_on_new; onToggled: App.setAppSetting("auto_on_new", checked) }
             Para { muted: true; say: "CachyPlay then adds a new game's fixes (and any heads-up fix you accept) from its very first start, without you turning its switch on. It changes the new game's launch options in Steam (waiting for Steam to close if it's open). Games you already have are left as they are." }
+            Check { objectName: "askOnClose"; text: "Ask how a game ended when it closes"; checked: page.st.ask_on_close !== false; onToggled: App.setAppSetting("ask_on_close", checked) }
+            Para { muted: true; say: "A small window with three answers, only while a fix is being tested or when the logs can't tell how a start ended. It never opens over a running game. CachyPlay has to be running: open, minimized or in the tray. Off, the question waits on the game's page." }
             Check { text: "Show CachyPlay's status in the system tray"; checked: !!page.st.tray; onToggled: App.setAppSetting("tray", checked) }
             Para { muted: true; say: "The tray icon lights up while a game runs, gets an amber dot while a fix is being tested or an update is ready, and a red dot after a crash. On or off, a crash also brings a desktop notification that names the game and the next step; clicking it opens the game." }
             Check {

@@ -449,3 +449,40 @@ fn controller_buttons_and_sticks() {
     assert_eq!(pad::axis_buttons(Abs::ABS_RZ, 0.9), vec![("rt", true)]);
     assert!(pad::axis_buttons(Abs::ABS_MISC, 1.0).is_empty());
 }
+
+/// "How did it end?" never opens over a game, waits for the game's programs to close, and gives up
+/// when that takes too long.
+#[test]
+fn the_question_waits_and_never_opens_over_a_game() {
+    let s = Duration::from_secs;
+    assert_eq!(may_ask(true, false, s(5)), Asking::Never);
+    assert_eq!(may_ask(true, true, s(1)), Asking::Never);
+    assert_eq!(may_ask(false, true, s(30)), Asking::Wait);
+    assert_eq!(may_ask(false, false, s(1)), Asking::Wait);
+    assert_eq!(may_ask(false, false, s(5)), Asking::Now);
+    assert_eq!(may_ask(false, true, s(200)), Asking::Never);
+}
+
+/// The question's answers save the same things as always: every kind of answer the core knows is
+/// in one of its steps, and nothing else.
+#[test]
+fn the_question_offers_every_answer_there_is() {
+    let files = qml_files();
+    let text = |n: &str| files.iter().find(|(f, _)| f == n).unwrap().1.clone();
+    let words = text("Words.qml");
+    let line = words
+        .split("noteChoices: ")
+        .nth(1)
+        .and_then(|r| r.split("]]").next())
+        .unwrap();
+    let kinds: Vec<&str> = line
+        .split("[\"")
+        .skip(1)
+        .filter_map(|x| x.split('"').next())
+        .collect();
+    assert_eq!(kinds.len(), 8, "{kinds:?}");
+    let q = text("EndQuestion.qml");
+    for k in kinds {
+        assert!(q.contains(&format!("\"{k}\"")), "{k} can't be answered");
+    }
+}

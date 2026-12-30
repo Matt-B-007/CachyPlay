@@ -20,7 +20,7 @@ QQC2.Popup {
     readonly property var steps: [
         ["rail", "Your games", "Grouped as Needs you, Testing a fix, Working, Started, not sure yet, and Other games (not played yet). Green runs fine (with or without a fix), amber is testing a fix, red isn't working, grey isn't known yet. Library at the top shows everything at a glance."],
         ["switchCard", "The CachyPlay switch", "Turns CachyPlay on or off for this game. It's the one place to do that, and turning it off puts Steam's launch options back."],
-        ["brief", "What happened, why, what to do", "For the game you pick: what happened, why, and the next step, with one main button. When a game works with a fix, this shows where the fix lives and can keep it in Steam."],
+        ["brief", "What happened and what to do", "For the game you pick: what happened, its last starts as bars (the taller, the longer it ran), and the next step with one main button. Everything else is a link below."],
         ["tab-fixes", "The Fixes tab", "Every suggestion, ruled-out tries, and what's applied right now with an Undo button for each."],
         ["settingsButton", "Settings", "Updates, the PC check, appearance and privacy. Help (?) has bug reports, shortcuts and this tour. Press Ctrl+K any time to search everything."]
     ]
@@ -54,8 +54,7 @@ QQC2.Popup {
     function place() {
         // The overlay sits in the window's root item, which holds everything else too.
         const root = parent ? parent.parent : null
-        // No brief when the game doesn't need fixing: its status is the header's line instead.
-        target = find(root, steps[step][0]) || (steps[step][0] === "brief" ? find(root, "headStatus") : null)
+        target = find(root, steps[step][0])
         const W = parent.width, H = parent.height
         if (target) {
             App.ui.scrollTo(target)

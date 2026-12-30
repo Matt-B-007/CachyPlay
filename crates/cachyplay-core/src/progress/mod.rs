@@ -79,6 +79,11 @@ pub struct Progress {
     /// A short start right after a change that the player hasn't described yet: the window asks
     /// "What happened?" about it.
     pub ask: Option<AskStart>,
+    /// Worth a question the moment the game closes (`ask` is about that start): a fix is being
+    /// tested, or it had trouble lately and hasn't run well three times since. A game that works
+    /// isn't asked about after every start.
+    #[serde(skip)]
+    pub ask_on_close: bool,
     /// The start going on now uses the fix being tested, so it can count once it ends.
     pub playing_counts: bool,
     pub online_only: bool,
@@ -556,6 +561,34 @@ fn changes_together(ev: &Evidence, newest: DateTime) -> Vec<String> {
 pub const PLAYED_ENOUGH_MINUTES: u64 = 15;
 
 pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
+    let mut p = where_it_stands(ev, now);
+    let all = starts(ev);
+    // While a change is being tested its longer starts are asked about too, crash or no crash
+    // before it: only the player can say whether it helped.
+    if p.ask.is_none() && p.testing_a_change() {
+        p.ask = ask_about(&all, None, true, now).filter(|a| {
+            p.changed_at
+                .is_some_and(|at| crate::notes::key(at).as_str() < a.start.as_str())
+        });
+    }
+    p.ask_on_close = p.ask.is_some()
+        && match p.stage {
+            Stage::Testing | Stage::SeemsToWork | Stage::NotWorking | Stage::Unknown => true,
+            Stage::WorksWithFix => false,
+            Stage::RunsFine => {
+                let well = all
+                    .iter()
+                    .rev()
+                    .take_while(|s| !s.bad())
+                    .filter(|s| s.secs().is_some_and(|x| x >= history::SHORT))
+                    .count();
+                well <= RUNS_FOR_WORKS
+            }
+        };
+    p
+}
+
+fn where_it_stands(ev: &Evidence, now: DateTime) -> Progress {
     let all = starts(ev);
     let (needed, range) = clean_length(ev, now);
     let needed_text = match range {
@@ -658,6 +691,7 @@ pub fn progress(ev: &Evidence, now: DateTime) -> Progress {
     let ask = ask_about(&all, changed.as_ref(), range.is_some(), now);
     let mut p = Progress {
         ask,
+        ask_on_close: false,
         stage: Stage::Unknown,
         light: Light::Grey,
         headline: String::new(),

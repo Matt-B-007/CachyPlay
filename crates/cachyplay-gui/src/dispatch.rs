@@ -80,7 +80,7 @@ commands!(
     ];
     plain: [
         app_info(), whats_new(), restart_app(), set_visible(visible: bool),
-        set_focused(focused: bool), last_crash(), dismiss_crash(), log_ui_error(message: String),
+        set_focused(focused: bool), question_done(), last_crash(), dismiss_crash(), log_ui_error(message: String),
         desktop_notice(title: String, body: String)
     ]
 );

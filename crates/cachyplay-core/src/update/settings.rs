@@ -54,6 +54,10 @@ pub struct Settings {
     /// The one-time "still running in the tray" message has been shown.
     #[serde(default)]
     pub close_to_tray_told: bool,
+    /// "How did it end?" in a small window when a game closes and only the player can tell. On
+    /// unless turned off.
+    #[serde(default = "yes")]
+    pub ask_on_close: bool,
 }
 
 pub(super) fn yes() -> bool {
@@ -77,6 +81,7 @@ impl Default for Settings {
             gamepad: true,
             close_to_tray: false,
             close_to_tray_told: false,
+            ask_on_close: true,
         }
     }
 }

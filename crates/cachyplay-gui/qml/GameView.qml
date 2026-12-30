@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// A game's page: the header with the CachyPlay switch, the progress track, and the tabs.
+// A game's page: the header with the CachyPlay switch, and the tabs.
 QQC2.ScrollView {
     id: view
     objectName: "gameView"
@@ -22,7 +22,7 @@ QQC2.ScrollView {
     readonly property var notices: { void App.rev; return Notices.banners().filter(b => !b.noticeOnly && b.id !== "waiting") }
     readonly property var tabs: [["overview", "Overview"], ["fixes", "Fixes"], ["settings", "Setup"], ["history", "History"]]
 
-    // The full header and the progress track are Overview's; the other tabs get one slim line.
+    // The full header is Overview's; the other tabs get one slim line.
     readonly property bool slim: { void App.rev; return App.tab !== "overview" }
 
     function nextTab(step) {
@@ -63,13 +63,6 @@ QQC2.ScrollView {
                 Layout.fillWidth: true
                 d: view.ready ? view.d : null
                 listed: view.listed
-                ins: view.ins
-            }
-
-            TrackView {
-                visible: view.ready && !!view.ins && !view.slim
-                Layout.fillWidth: true
-                d: view.ready ? view.d : null
                 ins: view.ins
             }
 

@@ -1106,3 +1106,76 @@ fn a_proton_chosen_in_steam_isnt_confirmed_by_silence() {
     let p = progress(&ev, t(NOW));
     assert_eq!((p.stage, p.clean_runs), (Stage::WorksWithFix, 3));
 }
+
+/// When a game closes, the question comes up only while it can change something: a fix being tested,
+/// or trouble lately. A game that works is left alone.
+#[test]
+fn the_question_on_closing_is_only_for_games_in_doubt() {
+    // Testing a fix: yes, and once answered, no more.
+    let mut ev = with_fix(halo(), "2026-11-25 19:00:00");
+    ev.sessions.push(session("2026-11-25 20:00:00", 25));
+    assert!(progress(&ev, t(NOW)).ask_on_close);
+    say(&mut ev, "2026-11-25 20:00:00", "fine");
+    assert!(!progress(&ev, t(NOW)).ask_on_close);
+    // The fix is confirmed: the next start isn't asked about on closing.
+    ev.sessions.push(session("2026-11-25 20:40:00", 60));
+    ev.sessions.push(session("2026-11-25 22:00:00", 60));
+    let p = progress(&ev, t(NOW));
+    assert_eq!(p.stage, Stage::WorksWithFix);
+    assert!(!p.ask_on_close);
+    // While it's being played there's nothing to ask yet.
+    let mut playing = session("2026-11-26 09:00:00", 0);
+    playing.end = None;
+    ev.sessions.push(playing);
+    assert!(!progress(&ev, t(NOW)).ask_on_close);
+    // No trouble and nothing being tested: never.
+    let one = session("2026-11-25 20:00:00", 25);
+    let quiet = Evidence {
+        app_id: one.app_id.clone(),
+        sessions: vec![one],
+        ..Default::default()
+    };
+    assert!(!progress(&quiet, t(NOW)).ask_on_close);
+}
+
+/// It crashed, then ran without a crash and with nothing changed: asked about a few times, since a
+/// frozen picture leaves nothing in the logs, then left alone.
+#[test]
+fn after_a_crash_the_next_few_starts_are_asked_about() {
+    let first = session("2026-11-24 20:00:00", 25);
+    let mut ev = Evidence {
+        app_id: first.app_id.clone(),
+        sessions: vec![first],
+        ..Default::default()
+    };
+    say(&mut ev, "2026-11-24 20:00:00", "crash");
+    for (n, start) in [
+        "2026-11-25 10:00:00",
+        "2026-11-25 12:00:00",
+        "2026-11-25 14:00:00",
+        "2026-11-25 16:00:00",
+    ]
+    .iter()
+    .enumerate()
+    {
+        ev.sessions.push(session(start, 60));
+        assert_eq!(progress(&ev, t(NOW)).ask_on_close, n < 3, "start {n}");
+    }
+}
+
+/// A fix tried without any crash before it (for stutter, say): its longer starts are asked about,
+/// the ones from before it aren't.
+#[test]
+fn a_change_without_a_crash_before_it_is_asked_about_too() {
+    let before = session("2026-11-25 10:00:00", 25);
+    let quiet = Evidence {
+        app_id: before.app_id.clone(),
+        sessions: vec![before],
+        ..Default::default()
+    };
+    let mut ev = with_fix(quiet, "2026-11-25 19:00:00");
+    assert!(progress(&ev, t(NOW)).ask.is_none());
+    ev.sessions.push(session("2026-11-25 20:00:00", 25));
+    let p = progress(&ev, t(NOW));
+    assert!(p.ask_on_close && p.ask.is_some_and(|a| a.start == "2026-11-25T20:00:00"));
+}

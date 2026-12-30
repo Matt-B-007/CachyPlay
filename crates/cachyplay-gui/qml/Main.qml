@@ -67,6 +67,8 @@ Kirigami.ApplicationWindow {
     AskDialog { id: ask }
     ReportDialog { id: reportDialog }
     CheckDialog { id: checkDialog }
+    EndDialog { id: endDialog }
+    EndWindow { id: endWindow }
     UpdateDialog { id: updateDialog }
     UninstallDialog { id: uninstallDialog }
     ShortcutsDialog { id: shortcutsDialog }
@@ -86,10 +88,12 @@ Kirigami.ApplicationWindow {
         function confirm(title, text, okLabel) { return ask.confirm(title, text, okLabel) }
         function choose(title, text, choices, cancelLabel) { return ask.choose(title, text, choices, cancelLabel || "Cancel") }
         function openReport(opts) { reportDialog.openFor(opts || {}) }
+        function openEnd(q) { endDialog.openFor(q) }
+        function showStart(appId, start) { win.showStart(appId, start) }
         function openCheck(appId, name) { checkDialog.openFor(appId, name) }
         /* The popup on top (for the controller), or null. */
     function topPopup() {
-        const all = [tour, searchEverything, ask, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+        const all = [tour, searchEverything, ask, endDialog, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
                      whatsNewDialog, aboutDialog].concat(topBar.popups())
         let top = null
         for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
@@ -111,7 +115,7 @@ Kirigami.ApplicationWindow {
         function startTour() { tour.begin() }
         function startTourSoon() { tourSoon.start() }
         function copyText(text, done, action) { win.copyText(text, done, action) }
-        function blocked() { return win.typing() || ask.visible || reportDialog.visible || checkDialog.visible || updateDialog.visible || uninstallDialog.visible }
+        function blocked() { return win.typing() || ask.visible || endDialog.visible || endWindow.visible || reportDialog.visible || checkDialog.visible || updateDialog.visible || uninstallDialog.visible }
         function happened(name, data) { win.happened(name, data) }
         function scrollTo(item) { win.scrollTo(item) }
         property alias padMode: win.padMode
@@ -142,7 +146,13 @@ Kirigami.ApplicationWindow {
             () => {}, // the same, with its answer
             () => checkDialog.close(),
             () => { App.tab = "fixes"; App.touch() },
-            () => { const g = Facts.games().find(x => Facts.livePlaying(x.app_id) >= 0); if (g) App.openGame(g.app_id) },
+            // How its last start ended: the question, its second step, the same in its own small
+            // window, and the page once the answer is that it froze (broken again, with "Fix it").
+            () => { App.tab = "overview"; App.touch(); endDialog.openFor(walk.question) },
+            () => { endDialog.step = "bad" },
+            () => { endDialog.close(); endWindow.openFor(walk.question) },
+            () => { layoutCheck.other(endWindow); endWindow.leave(); App.setRunNote("7770010", App.insights["7770010"].progress.ask.start, "froze") },
+            () => { const g = Facts.games().find(x => Words.statusText(x) === "Playing now"); if (g) App.openGame(g.app_id) },
             () => { App.closeFrozen("", "a game") },
             () => { ask.close(); App.goHome() },
             () => win.openSettings(""),
@@ -176,17 +186,26 @@ Kirigami.ApplicationWindow {
                 }
             }
         ]
+        readonly property var question: ({ app_id: "7770010", name: "Harbor Lights", start: "", when: "Today, 9:37 PM", secs: 3000, long: true, after: "" })
         readonly property var names: ["a game's Overview", "Fixes", "Setup", "History", "Overview", "another game",
-            "a game waiting for Steam", "a game that froze", "checking a game", "the finished check", "after the check", "its Fixes", "a game being played", "the question before closing a frozen game",
+            "a game waiting for Steam", "a game that froze", "checking a game", "the finished check", "after the check", "its Fixes", "how did it end", "how did it end, step 2", "behind the small question window", "a game that is broken", "a game being played", "the question before closing a frozen game",
             "Library", "Settings", "Settings › About", "a friend's case", "Help a friend", "search", "Report a problem", "What's new", "About", "Keyboard shortcuts",
             "the tour", "the tour, step 2", "after the tour"]
+        // What each page has to show, looked for once it has been seen.
+        readonly property var parts: ({
+            "a game's Overview": ["brief", "headline", "startBars", "undoChange", "answerEnd", "moreLinks"],
+            "another game": ["headline", "startBars", "copyShare"],
+            "how did it end": ["brief"],
+            "a game that is broken": ["headline", "startBars", "fixIt", "link-report"],
+            "a game being played": ["headline", "startBars", "closeFrozen"]
+        })
         onTriggered: {
             const i = Math.min(step++, steps.length - 1)
             steps[i]()
             // Look at each page at three widths before moving on.
             if (i < names.length) {
                 walk.stop()
-                layoutCheck.check(names[i], () => walk.start())
+                layoutCheck.check(names[i], () => { for (const part of parts[names[i]] || []) layoutCheck.wants(part); walk.start() })
             }
         }
     }
@@ -194,11 +213,23 @@ Kirigami.ApplicationWindow {
 
     /* The popup on top (for the controller), or null. */
     function topPopup() {
-        const all = [tour, searchEverything, ask, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
+        const all = [tour, searchEverything, ask, endDialog, checkDialog, reportDialog, updateDialog, uninstallDialog, shortcutsDialog,
                      whatsNewDialog, aboutDialog].concat(topBar.popups())
         let top = null
         for (const p of all) if (p.opened && (!top || p.z >= top.z)) top = p
         return top
+    }
+
+    /* A start's details in History, brought to the front (from the small question window). */
+    function showStart(appId, start) {
+        App.openRuns[start] = true
+        win.show()
+        win.raise()
+        win.requestActivate()
+        if (App.selected !== appId) App.openGame(appId)
+        else showGames()
+        App.tab = "history"
+        App.touch()
     }
 
     function openFriends() {
@@ -241,10 +272,23 @@ Kirigami.ApplicationWindow {
             win.raise()
             win.requestActivate()
             if (data && data.app_id) App.openGame(String(data.app_id))
+        } else if (name === "how-ended") {
+            // A game closed and only the player can tell how: in this window when it's the one in
+            // use, else in a small one of its own.
+            if (App.info.window_check) return
+            // (Hidden in the tray, a window can still say it's active.)
+            const inUse = win.active && win.visible && win.visibility !== Window.Minimized
+            if (inUse && !ui.blocked()) endDialog.openFor(data)
+            else endWindow.openFor(data)
+        } else if (name === "how-ended-close") {
+            if (endWindow.visible) endWindow.leave()
+            endDialog.close()
         } else if (name === "quit") {
             Qt.quit()
         } else if (name === "pad") {
-            if (win.active && App.settings.gamepad !== false) Pad.press(String(data), win)
+            if (App.settings.gamepad === false) return
+            if (endWindow.active) endWindow.pad(String(data))
+            else if (win.active) Pad.press(String(data), win)
         } else if (name === "pad-connected") {
             if (App.settings.gamepad !== false)
                 toasts.show("Controller connected. D-pad moves, A chooses, B goes back. Start opens Settings.", "info", null)
